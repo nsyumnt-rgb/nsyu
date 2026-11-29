@@ -3,6 +3,7 @@ import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-do
 import { usePortalStore } from "../store/portalStore";
 import { useAuthStore } from "../store/authStore";
 import { getMarketCart, syncGuestCartToServer } from "../api/marketplace";
+import { useWishlistStore } from "../store/wishlistStore";
 import BusinessFooter from "./BusinessFooter";
 import MobileBottomNav from "../components/MobileBottomNav";
 import LoginModal from "../components/LoginModal";
@@ -15,6 +16,7 @@ export default function MarketLayout() {
   const accountType = useAuthStore((s) => s.accountType);
 
   const [cartCount, setCartCount] = useState<number>(0);
+  const wishCount = useWishlistStore((s) => s.totalCount);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [loginModalOpen, setLoginModalOpen] = useState(false);
@@ -159,6 +161,23 @@ export default function MarketLayout() {
                 </NavLink>
               ))}
             </nav>
+
+            {/* Wishlist Icon Button */}
+            <Link
+              to="/market/wishlist"
+              className="relative shrink-0 w-10 h-10 sm:w-11 sm:h-11 rounded-xl border border-border bg-white hover:border-rose-300 hover:bg-rose-50/60 hover:shadow-soft text-navy-950 transition-all duration-200 flex items-center justify-center group"
+              title="My wishlist"
+              aria-label="My wishlist"
+            >
+              <svg className="w-5 h-5 group-hover:scale-110 transition-transform text-navy-900" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z" />
+              </svg>
+              {wishCount > 0 && (
+                <span className="absolute -top-1.5 -right-1.5 min-w-[20px] h-5 px-1 rounded-full bg-rose-600 text-white text-[11px] font-extrabold flex items-center justify-center ring-2 ring-white">
+                  {wishCount}
+                </span>
+              )}
+            </Link>
 
             {/* Cart Icon Button */}
             <Link

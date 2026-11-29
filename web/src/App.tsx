@@ -18,6 +18,7 @@ const MarketShop = lazy(() => import("./pages/market/MarketShop"));
 const MarketProduct = lazy(() => import("./pages/market/MarketProduct"));
 const MarketCart = lazy(() => import("./pages/market/MarketCart"));
 const MarketCheckout = lazy(() => import("./pages/market/MarketCheckout"));
+const MarketWishlist = lazy(() => import("./pages/market/MarketWishlist"));
 
 // Auth Pages (3 Roles: Super Admin, Owner, Customer)
 const Login = lazy(() => import("./pages/Login"));
@@ -93,6 +94,7 @@ export default function App() {
             <Route path="/market/p/:shopId/:productId" element={<MarketProduct />} />
             <Route path="/market/cart" element={<MarketCart />} />
             <Route path="/market/checkout" element={<MarketCheckout />} />
+            <Route path="/market/wishlist" element={<MarketWishlist />} />
           </Route>
 
           {/* Single Unified Login & Registration */}

@@ -112,6 +112,18 @@ async function main() {
     r = await get("/categories");
     const chargers = r.json.data.find((c: any) => c.name === "Chargers");
     check("categories merged with counts", chargers?.count === 3, r.json.data);
+
+    console.log("Wishlist lookups");
+    r = await get(`/products?ids=${a1.id},${b1.id},999999`);
+    check("ids → only those saved products", r.status === 200 && r.json.data.length === 2 && r.json.data.every((x: any) => [a1.id, b1.id].includes(x.productId)), r.json.data.map((x: any) => x.productId));
+    r = await get(`/products?ids=${b3.id}`);
+    check("saved product never shows from a suspended shop", r.status === 200 && r.json.data.every((x: any) => x.shop.code !== "SUSP"), r.json.data.map((x: any) => x.shop.code));
+    r = await get("/products?ids=");
+    check("empty ids → nothing (not everything)", r.status === 200 && r.json.data.length === 0, r.json.pagination);
+    r = await get("/shops?codes=ALPHA,SUSP,NOPE");
+    check("codes → only saved active shops", r.status === 200 && r.json.data.length === 1 && r.json.data[0].code === "ALPHA", r.json.data);
+    r = await get("/shops?codes=");
+    check("empty codes → no shops", r.status === 200 && r.json.data.length === 0, r.json.data);
   } finally {
     server.close();
     await sequelize.close();

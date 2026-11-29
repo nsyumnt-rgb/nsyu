@@ -86,7 +86,7 @@ function toListing(r: any) {
 
 /**
  * GET /api/marketplace/products
- *   ?q= &category= (name) &shopId= &minPrice= &maxPrice= &inStock=true
+ *   ?q= &category= (name) &shopId= &ids=1,2 &minPrice= &maxPrice= &inStock=true
  *   &sort=relevance|newest|price_asc|price_desc &page= &limit=
  */
 export async function searchListings(req: Request, res: Response) {
@@ -108,6 +108,14 @@ export async function searchListings(req: Request, res: Response) {
     if (req.query.shopId) {
       where.push("s.id = :shopId");
       rep.shopId = Number(req.query.shopId);
+    }
+    // ?ids=1,2,3 — the products a shopper saved to their wishlist (max 100)
+    if (req.query.ids !== undefined) {
+      const ids = [...new Set(String(req.query.ids).split(",").map((x) => Number(x)).filter((n) => Number.isInteger(n) && n > 0))].slice(0, 100);
+      where.push(ids.length ? "p.id IN (:ids)" : "1 = 0");
+      if (ids.length) rep.ids = ids;
+      rep.limit = 200; // a wishlist comes back in one page: each saved product, from every shop selling it
+      rep.offset = 0;
     }
     const min = Number(req.query.minPrice);
     if (req.query.minPrice !== undefined && req.query.minPrice !== "" && Number.isFinite(min)) {
@@ -190,6 +198,12 @@ export async function listMarketShops(req: Request, res: Response) {
     if (q) {
       where += " AND (LOWER(s.name) LIKE :q OR LOWER(COALESCE(s.address, '')) LIKE :q)";
       rep.q = `%${q}%`;
+    }
+    // ?codes=A,B — the shops a shopper saved to their wishlist (max 100)
+    if (req.query.codes !== undefined) {
+      const codes = [...new Set(String(req.query.codes).split(",").map((x) => x.trim()).filter(Boolean))].slice(0, 100);
+      where += codes.length ? " AND s.code IN (:codes)" : " AND 1 = 0";
+      if (codes.length) rep.codes = codes;
     }
     const rows = await sequelize.query(
       `SELECT s.id, s.name, s.code, s.address, s.phone, s.logo,

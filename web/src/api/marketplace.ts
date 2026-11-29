@@ -86,6 +86,19 @@ export async function getMarketShops(params?: { q?: string; page?: number; limit
   return res.data;
 }
 
+/** Wishlist: the saved products (every shop that sells each one) and saved shops, fetched live. */
+export async function getWishlistListings(productIds: number[]): Promise<MarketListing[]> {
+  if (!productIds.length) return [];
+  const res = await marketApi.get("/marketplace/products", { params: { ids: productIds.slice(0, 100).join(","), limit: 100 } });
+  return res.data?.data || [];
+}
+
+export async function getWishlistShops(codes: string[]): Promise<MarketShop[]> {
+  if (!codes.length) return [];
+  const res = await marketApi.get("/marketplace/shops", { params: { codes: codes.slice(0, 100).join(","), limit: 100 } });
+  return res.data?.data || [];
+}
+
 export async function getMarketShop(code: string): Promise<MarketShopDetail> {
   const res = await marketApi.get(`/marketplace/shops/${encodeURIComponent(code)}`);
   return res.data?.data;
