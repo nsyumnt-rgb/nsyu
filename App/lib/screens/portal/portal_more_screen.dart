@@ -14,60 +14,121 @@ class PortalMoreScreen extends StatefulWidget {
 }
 
 class _PortalMoreScreenState extends State<PortalMoreScreen> {
+  final _nameCtrl = TextEditingController();
   final _emailCtrl = TextEditingController();
   final _addressCtrl = TextEditingController();
+  final _gstinCtrl = TextEditingController();
+  final _whatsappCtrl = TextEditingController();
   bool _saving = false;
+  bool _filled = false;
 
   @override
   void initState() {
     super.initState();
-    final cust = context.read<CustomerPortalProvider>().customer;
-    final dbMetrics = context.read<CustomerPortalProvider>().dashboardData;
-    final email = cust?['email']?.toString() ?? dbMetrics?['email']?.toString() ?? 'nazim1581994@gmail.com';
-    final address = cust?['address']?.toString() ?? dbMetrics?['address']?.toString() ?? 'H 33 Vaishali, Ghaziabad';
-    _emailCtrl.text = email;
-    _addressCtrl.text = address;
+    _fillFrom(context.read<CustomerPortalProvider>().customer);
   }
 
-  void _syncControllers(String email, String address) {
-    if (_emailCtrl.text.isEmpty && email.isNotEmpty) {
-      _emailCtrl.text = email;
-    }
-    if (_addressCtrl.text.isEmpty && address.isNotEmpty) {
-      _addressCtrl.text = address;
-    }
+  /// Fills the form once, from the customer's saved profile (never from sample data).
+  void _fillFrom(Map<String, dynamic>? cust) {
+    if (_filled || cust == null || cust.isEmpty) return;
+    _filled = true;
+    _nameCtrl.text = cust['name']?.toString() ?? '';
+    _emailCtrl.text = cust['email']?.toString() ?? '';
+    _addressCtrl.text = cust['address']?.toString() ?? '';
+    _gstinCtrl.text = cust['gstin']?.toString() ?? '';
+    _whatsappCtrl.text = cust['whatsappNumber']?.toString() ?? '';
   }
 
   @override
   void dispose() {
+    _nameCtrl.dispose();
     _emailCtrl.dispose();
     _addressCtrl.dispose();
+    _gstinCtrl.dispose();
+    _whatsappCtrl.dispose();
     super.dispose();
   }
 
   Future<void> _handleSave() async {
+    final name = _nameCtrl.text.trim().replaceAll(RegExp(r'\s+'), ' ');
     final email = _emailCtrl.text.trim();
+    final gstin = _gstinCtrl.text.replaceAll(RegExp(r'\s+'), '').toUpperCase();
+    if (name.length < 2) {
+      showAppSnackBar(context, 'Please enter your name', isError: true);
+      return;
+    }
     if (email.isNotEmpty && !RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(email)) {
       showAppSnackBar(context, 'Please enter a valid email address', isError: true);
+      return;
+    }
+    if (gstin.isNotEmpty && !RegExp(r'^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$').hasMatch(gstin)) {
+      showAppSnackBar(context, 'GSTIN must be 15 characters, like 22AAAAA0000A1Z5', isError: true);
       return;
     }
 
     setState(() => _saving = true);
     try {
+      // Empty values are sent on purpose: they clear an optional field.
       await context.read<CustomerPortalProvider>().updateProfile(
-        email: email.isNotEmpty ? email : null,
-        address: _addressCtrl.text.trim().isNotEmpty ? _addressCtrl.text.trim() : null,
+        name: name,
+        email: email,
+        address: _addressCtrl.text.trim(),
+        gstin: gstin,
+        whatsappNumber: _whatsappCtrl.text.trim(),
       );
+      _gstinCtrl.text = gstin;
       if (mounted) {
-        showAppSnackBar(context, 'Profile information updated successfully!');
+        showAppSnackBar(context, 'Profile updated');
       }
     } catch (e) {
       if (mounted) {
-        showAppSnackBar(context, 'Failed to update profile: $e', isError: true);
+        showAppSnackBar(context, e.toString().replaceFirst('Exception: ', ''), isError: true);
       }
     } finally {
       if (mounted) setState(() => _saving = false);
     }
+  }
+
+  Widget _profileField(
+    TextEditingController ctrl,
+    String label,
+    String hint,
+    IconData icon, {
+    TextInputType? keyboard,
+    int maxLines = 1,
+    int? maxLength,
+    String? helper,
+    bool upper = false,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: TextField(
+        controller: ctrl,
+        keyboardType: keyboard,
+        maxLines: maxLines,
+        maxLength: maxLength,
+        textCapitalization: upper ? TextCapitalization.characters : TextCapitalization.words,
+        decoration: InputDecoration(
+          labelText: label,
+          hintText: hint,
+          helperText: helper,
+          counterText: '',
+          prefixIcon: Icon(icon, size: 18, color: AppColors.textSecondary),
+          filled: true,
+          fillColor: AppColors.bg,
+          contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(10),
+            borderSide: const BorderSide(color: AppColors.border),
+          ),
+          enabledBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(10),
+            borderSide: const BorderSide(color: AppColors.border),
+          ),
+          isDense: true,
+        ),
+      ),
+    );
   }
 
   void _showChangePasswordDialog() {
@@ -325,28 +386,22 @@ class _PortalMoreScreenState extends State<PortalMoreScreen> {
     final cust = portal.customer;
     final dbMetrics = portal.dashboardData;
 
-    final customerEmail = cust?['email']?.toString() ??
-        dbMetrics?['email']?.toString() ??
-        (auth.isCustomer && auth.userEmail.isNotEmpty ? auth.userEmail : 'nazim1581994@gmail.com');
-    final customerAddress = cust?['address']?.toString() ??
-        dbMetrics?['address']?.toString() ??
-        'H 33 Vaishali, Ghaziabad';
-    _syncControllers(customerEmail, customerAddress);
+    _fillFrom(cust);
 
     final shop = (cust?['shop'] as Map<String, dynamic>?) ?? (dbMetrics?['shop'] as Map<String, dynamic>?) ?? {};
     final shopName = cust?['shopName']?.toString() ?? dbMetrics?['shopName']?.toString() ?? shop['name']?.toString() ?? 'NSYU';
     final customerName = cust?['name']?.toString() ??
         dbMetrics?['customerName']?.toString() ??
-        (auth.userName.isNotEmpty && auth.userName != 'NSYU' ? auth.userName : 'Mohd Zakir');
+        (auth.userName.isNotEmpty && auth.userName != 'NSYU' ? auth.userName : 'Customer');
     final mobileNumber = cust?['phone']?.toString() ??
         dbMetrics?['mobileNumber']?.toString() ??
         (auth.isCustomer && auth.registeredMobile?.isNotEmpty == true ? auth.registeredMobile! : '—');
     final balance = parseDouble(cust?['currentBalance'] ??
         cust?['current_balance'] ??
         dbMetrics?['outstandingBalance'] ??
-        (portal.currentBalance > 0 ? portal.currentBalance : 120.0));
+        portal.currentBalance);
     final openingBal = parseDouble(cust?['opening_balance'] ?? cust?['openingBalance']);
-    final initials = customerName.isNotEmpty ? customerName.substring(0, 1).toUpperCase() : 'Z';
+    final initials = customerName.isNotEmpty ? customerName.substring(0, 1).toUpperCase() : 'C';
 
     return Scaffold(
       backgroundColor: AppColors.bg,
@@ -520,7 +575,7 @@ class _PortalMoreScreenState extends State<PortalMoreScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   const Text(
-                    'CONTACT & DELIVERY DETAILS',
+                    'YOUR DETAILS',
                     style: TextStyle(
                       fontSize: 10.5,
                       fontWeight: FontWeight.bold,
@@ -529,6 +584,15 @@ class _PortalMoreScreenState extends State<PortalMoreScreen> {
                     ),
                   ),
                   const SizedBox(height: 14),
+                  _profileField(_nameCtrl, 'Full name / Business name', 'e.g. Sharma Electronics', Icons.person_outline,
+                      maxLength: 100, helper: 'Shown on your bills from this shop'),
+                  _profileField(_whatsappCtrl, 'WhatsApp number (optional)', 'Leave empty to use $mobileNumber',
+                      Icons.chat_outlined,
+                      keyboard: TextInputType.phone,
+                      maxLength: 20,
+                      helper: 'Only if your WhatsApp is on a different number'),
+                  _profileField(_gstinCtrl, 'GSTIN (optional)', '22AAAAA0000A1Z5', Icons.receipt_long_outlined,
+                      maxLength: 15, upper: true, helper: '15 characters, printed on GST bills'),
                   TextField(
                     controller: _emailCtrl,
                     keyboardType: TextInputType.emailAddress,

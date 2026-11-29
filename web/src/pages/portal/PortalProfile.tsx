@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { usePortalStore } from "../../store/portalStore";
-import { updatePortalProfileApi, logoutCustomerApi, changePortalPasswordApi } from "../../api/portal";
+import { updatePortalProfileApi, getPortalProfileApi, logoutCustomerApi, changePortalPasswordApi } from "../../api/portal";
 import { apiErrorMessage } from "../../api/client";
 import { getPortalMessagePrefsApi, updatePortalMessagePrefsApi, type PortalMessagePrefs } from "../../api/portal";
 import { Switch } from "../../components/ui";
@@ -11,8 +11,25 @@ export default function PortalProfile() {
   const customer = usePortalStore((s) => s.customer);
   const updateCustomerProfile = usePortalStore((s) => s.updateCustomerProfile);
 
+  const [name, setName] = useState(customer?.name || "");
   const [email, setEmail] = useState(customer?.email || "");
   const [address, setAddress] = useState(customer?.address || "");
+  const [gstin, setGstin] = useState(customer?.gstin || "");
+  const [whatsapp, setWhatsapp] = useState(customer?.whatsappNumber || "");
+
+  // Fill the form from the latest saved profile (the page can open before it has loaded).
+  useEffect(() => {
+    getPortalProfileApi()
+      .then((c) => {
+        if (!c) return;
+        setName(c.name || "");
+        setEmail(c.email || "");
+        setAddress(c.address || "");
+        setGstin(c.gstin || "");
+        setWhatsapp(c.whatsappNumber || "");
+      })
+      .catch(() => {});
+  }, []);
   const [saving, setSaving] = useState(false);
   const [success, setSuccess] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -23,12 +40,30 @@ export default function PortalProfile() {
     setError(null);
     setSuccess(false);
 
+    if (name.trim().length < 2) {
+      setError("Please enter your name");
+      setSaving(false);
+      return;
+    }
     try {
-      await updatePortalProfileApi({
-        email: email.trim() || undefined,
-        address: address.trim() || undefined,
+      // Empty strings are sent on purpose: they clear an optional field.
+      const res = await updatePortalProfileApi({
+        name: name.trim(),
+        email: email.trim(),
+        address: address.trim(),
+        gstin: gstin.replace(/\s+/g, "").toUpperCase(),
+        whatsappNumber: whatsapp.trim(),
       });
-      updateCustomerProfile({ email, address });
+      const d = res?.data || {};
+      setName(d.name ?? name);
+      setGstin(d.gstin || "");
+      updateCustomerProfile({
+        name: d.name ?? name,
+        email: d.email ?? null,
+        address: d.address ?? null,
+        gstin: d.gstin ?? null,
+        whatsappNumber: d.whatsappNumber ?? "",
+      });
       setSuccess(true);
       setTimeout(() => setSuccess(false), 3000);
     } catch (err: any) {
@@ -83,16 +118,19 @@ export default function PortalProfile() {
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
-            <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1.5">
+            <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">
               Full Name / Business Name
             </label>
             <input
               type="text"
-              disabled
-              value={customer?.name || ""}
-              className="w-full px-3.5 py-2.5 bg-slate-100 border border-slate-200 rounded-xl text-sm font-bold text-slate-700 cursor-not-allowed"
+              required
+              maxLength={100}
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="e.g. Sharma Electronics"
+              className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500 transition"
             />
-            <span className="text-[10px] text-slate-400 mt-1 block">Contact shop staff to change account name</span>
+            <span className="text-[10px] text-slate-400 mt-1 block">Shown on your bills from this shop</span>
           </div>
 
           <div>
@@ -105,21 +143,24 @@ export default function PortalProfile() {
               value={customer?.phone ? `+91 ${customer.phone}` : ""}
               className="w-full px-3.5 py-2.5 bg-slate-100 border border-slate-200 rounded-xl text-sm font-bold text-slate-700 cursor-not-allowed"
             />
-            <span className="text-[10px] text-slate-400 mt-1 block">Primary login number</span>
+            <span className="text-[10px] text-slate-400 mt-1 block">Login number. Ask the shop to change it.</span>
           </div>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
-            <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1.5">
-              GSTIN (Tax ID)
+            <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">
+              GSTIN (optional)
             </label>
             <input
               type="text"
-              disabled
-              value={customer?.gstin || "Not provided"}
-              className="w-full px-3.5 py-2.5 bg-slate-100 border border-slate-200 rounded-xl text-sm font-mono text-slate-700 cursor-not-allowed"
+              maxLength={15}
+              value={gstin}
+              onChange={(e) => setGstin(e.target.value.toUpperCase())}
+              placeholder="22AAAAA0000A1Z5"
+              className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-mono uppercase text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500 transition"
             />
+            <span className="text-[10px] text-slate-400 mt-1 block">15 characters. Printed on your GST bills.</span>
           </div>
 
           <div>
@@ -137,6 +178,22 @@ export default function PortalProfile() {
               </span>
             </div>
           </div>
+        </div>
+
+        <div>
+          <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">
+            WhatsApp Number (optional)
+          </label>
+          <input
+            type="tel"
+            inputMode="tel"
+            maxLength={20}
+            value={whatsapp}
+            onChange={(e) => setWhatsapp(e.target.value)}
+            placeholder={customer?.phone ? "Same as login: " + customer.phone : "10-digit mobile number"}
+            className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500 transition"
+          />
+          <span className="text-[10px] text-slate-400 mt-1 block">Only if your WhatsApp is on a different number. Leave empty to use your login number.</span>
         </div>
 
         <div>

@@ -9,6 +9,7 @@ export interface PortalCustomer {
   email?: string | null;
   address?: string | null;
   gstin?: string | null;
+  whatsappNumber?: string;
   currentBalance: number;
   shop: {
     id: number;

@@ -257,7 +257,7 @@ export async function getPortalDashboardApi() {
   return res.data?.data;
 }
 
-export async function updatePortalProfileApi(data: { email?: string; address?: string }) {
+export async function updatePortalProfileApi(data: { name?: string; email?: string; address?: string; gstin?: string; whatsappNumber?: string }) {
   const res = await portalApi.patch("/customer-portal/me", data);
   return res.data;
 }

@@ -105,6 +105,20 @@ async function main() {
     ok(oldPw.status === 401 || oldPw.status === 400, "old password no longer works", oldPw.status);
     ok((await cp({ currentPassword: "x", newPassword: "whatever-1" }, "")).status === 401, "change password needs a signed-in customer");
     ok([401, 403].includes((await cp({ currentPassword: "x", newPassword: "whatever-1" }, tokA)).status), "owner/staff tokens can't use customer change password");
+    // Customer edits their own profile: name, GSTIN, WhatsApp number, email, address
+    const me0 = (await call("GET", "/customer-portal/me", tokC)).json.data;
+    let up = await call("PATCH", "/customer-portal/me", tokC, { name: "  Ravi   Kumar Traders ", gstin: "22aaaaa0000a1z5", whatsappNumber: "98765 43210", address: "Shop 4, Main Road" });
+    ok(up.status === 200 && up.json.data.name === "Ravi Kumar Traders" && up.json.data.gstin === "22AAAAA0000A1Z5" && up.json.data.whatsappNumber === "98765 43210", "profile: name, GSTIN and WhatsApp number saved", up.text);
+    const me1 = (await call("GET", "/customer-portal/me", tokC)).json.data;
+    ok(me1.name === "Ravi Kumar Traders" && me1.gstin === "22AAAAA0000A1Z5" && me1.whatsappNumber === "98765 43210" && me1.phone === me0.phone, "profile: changes show on reload; login mobile unchanged", me1);
+    ok((await call("PATCH", "/customer-portal/me", tokC, { gstin: "12345" })).status === 400, "profile: wrong GSTIN refused");
+    ok((await call("PATCH", "/customer-portal/me", tokC, { whatsappNumber: "123" })).status === 400, "profile: wrong WhatsApp number refused");
+    ok((await call("PATCH", "/customer-portal/me", tokC, { name: " " })).status === 400, "profile: empty name refused");
+    ok((await call("PATCH", "/customer-portal/me", tokC, { email: "not-an-email" })).status === 400, "profile: wrong email refused");
+    ok((await call("PATCH", "/customer-portal/me", tokC, { phone: "9999999999", currentBalance: 0 })).status === 200 && (await call("GET", "/customer-portal/me", tokC)).json.data.phone === me0.phone, "profile: mobile and balance can't be changed by the customer");
+    up = await call("PATCH", "/customer-portal/me", tokC, { gstin: "", whatsappNumber: "", address: "" });
+    ok(up.status === 200 && up.json.data.gstin === null && up.json.data.whatsappNumber === "" && up.json.data.address === null, "profile: optional fields can be cleared", up.text);
+    await call("PATCH", "/customer-portal/me", tokC, { name: me0.name, email: me0.email || "", address: me0.address || "" });
     const det = await call("GET", `/customer-portal/catalog/products/${prod.id}`, tokC);
     ok(det.status === 200 && !/purchase_?price/i.test(det.text), "product details load without cost price", det.status);
     let cart = await call("PUT", `/customer-portal/cart/items/${prod.id}`, tokC, { quantity: 2 });

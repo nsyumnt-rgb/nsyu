@@ -11,6 +11,8 @@ import {
   Shop,
 } from "../models";
 import { streamBillPdf } from "../utils/pdf";
+import { getPreference } from "../utils/messaging/engine";
+import { normalizeWhatsAppNumber } from "../utils/messaging/whatsapp";
 
 function round2(n: number): number {
   return Math.round(n * 100) / 100;
@@ -460,6 +462,7 @@ export async function getPortalProfile(req: Request, res: Response) {
         email: customer.email,
         address: customer.address,
         gstin: customer.gstin,
+        whatsappNumber: (await getPreference(req.customer!.ownerId, customer.id, false))?.whatsapp_number || "",
         currentBalance: round2(Number(customer.current_balance || 0)),
         shop: shop
           ? {
@@ -480,22 +483,54 @@ export async function getPortalProfile(req: Request, res: Response) {
 
 /**
  * PATCH /api/customer-portal/me
- * Allows customer to update email and address only.
+ * The customer edits their own details: name, email, address, GSTIN and WhatsApp number.
+ * The login mobile number and the balance stay with the shop. An empty value clears an optional field.
  */
+const GSTIN_RE = /^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/;
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
 export async function updatePortalProfile(req: Request, res: Response) {
   try {
-    const customerId = req.customer!.customerId;
-    const { email, address } = req.body;
+    const { customerId, ownerId } = req.customer!;
+    const b = req.body || {};
 
     const customer = await Customer.findByPk(customerId);
     if (!customer) {
       return res.status(404).json({ success: false, message: "Customer not found" });
     }
 
-    if (email !== undefined) customer.email = email ? String(email).trim() : null;
-    if (address !== undefined) customer.address = address ? String(address).trim() : null;
+    if (b.name !== undefined) {
+      const name = String(b.name || "").replace(/\s+/g, " ").trim();
+      if (name.length < 2) return res.status(400).json({ success: false, message: "Please enter your name" });
+      if (name.length > 100) return res.status(400).json({ success: false, message: "Name is too long (max 100 letters)" });
+      customer.name = name;
+    }
+    if (b.email !== undefined) {
+      const email = String(b.email || "").trim().toLowerCase();
+      if (email && !EMAIL_RE.test(email)) return res.status(400).json({ success: false, message: "Please enter a valid email address" });
+      customer.email = email || null;
+    }
+    if (b.address !== undefined) {
+      const address = String(b.address || "").trim();
+      if (address.length > 500) return res.status(400).json({ success: false, message: "Address is too long" });
+      customer.address = address || null;
+    }
+    if (b.gstin !== undefined) {
+      const gstin = String(b.gstin || "").replace(/\s+/g, "").toUpperCase();
+      if (gstin && !GSTIN_RE.test(gstin)) return res.status(400).json({ success: false, message: "GSTIN must be 15 characters, like 22AAAAA0000A1Z5" });
+      customer.gstin = gstin || null;
+    }
+
+    let pref: any = null;
+    if (b.whatsappNumber !== undefined) {
+      const raw = String(b.whatsappNumber || "").trim();
+      if (raw && !normalizeWhatsAppNumber(raw)) return res.status(400).json({ success: false, message: "WhatsApp number is not valid" });
+      pref = await getPreference(ownerId, customerId);
+      if (pref) await pref.update({ whatsapp_number: raw || null });
+    }
 
     await customer.save();
+    if (!pref) pref = await getPreference(ownerId, customerId, false);
 
     return res.json({
       success: true,
@@ -506,6 +541,8 @@ export async function updatePortalProfile(req: Request, res: Response) {
         phone: customer.phone,
         email: customer.email,
         address: customer.address,
+        gstin: customer.gstin,
+        whatsappNumber: pref?.whatsapp_number || "",
       },
     });
   } catch (err: any) {

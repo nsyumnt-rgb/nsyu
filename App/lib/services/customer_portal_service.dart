@@ -633,19 +633,29 @@ class CustomerPortalService {
     throw Exception('Failed to load profile');
   }
 
-  Future<void> updateProfile({String? email, String? address}) async {
+  /// Saves the customer's own details. An empty string clears an optional field.
+  /// Throws with the server's message when something is not accepted.
+  Future<void> updateProfile({String? name, String? email, String? address, String? gstin, String? whatsappNumber}) async {
     final url = Uri.parse('$_portalBaseUrl/me');
     final res = await authenticatedPatch(
       url,
       body: {
+        if (name != null) 'name': name.trim(),
         if (email != null) 'email': email.trim(),
         if (address != null) 'address': address.trim(),
+        if (gstin != null) 'gstin': gstin.trim(),
+        if (whatsappNumber != null) 'whatsappNumber': whatsappNumber.trim(),
       },
     );
-    if (res.statusCode == 200) {
-      final body = jsonDecode(res.body) as Map<String, dynamic>;
-      _customerData = (body['data'] as Map<String, dynamic>?) ?? _customerData;
+    Map<String, dynamic> body = {};
+    try {
+      body = jsonDecode(res.body) as Map<String, dynamic>;
+    } catch (_) {}
+    if (res.statusCode != 200 || body['success'] == false) {
+      throw Exception(body['message']?.toString() ?? 'Could not save your profile (HTTP ${res.statusCode})');
     }
+    final saved = (body['data'] as Map<String, dynamic>?) ?? {};
+    _customerData = {...?_customerData, ...saved};
   }
 }
 

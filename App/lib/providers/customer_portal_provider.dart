@@ -201,8 +201,8 @@ class CustomerPortalProvider extends ChangeNotifier {
     return res;
   }
 
-  Future<void> updateProfile({String? email, String? address}) async {
-    await _service.updateProfile(email: email, address: address);
+  Future<void> updateProfile({String? name, String? email, String? address, String? gstin, String? whatsappNumber}) async {
+    await _service.updateProfile(name: name, email: email, address: address, gstin: gstin, whatsappNumber: whatsappNumber);
     _customer = _service.customerData;
     notifyListeners();
   }
