@@ -13,6 +13,7 @@ import NetworkStatusBanner from "./components/NetworkStatusBanner";
 
 /* Lazy-loaded Pages */
 // Market Pages (Customer B2C Ordering)
+const Reports = lazy(() => import("./pages/Reports"));
 const MarketHome = lazy(() => import("./pages/market/MarketHome"));
 const MarketSearch = lazy(() => import("./pages/market/MarketSearch"));
 const MarketShops = lazy(() => import("./pages/market/MarketShops"));
@@ -195,7 +196,7 @@ export default function App() {
               <Route path="suppliers" element={<Navigate to="/app/settings/inventory" replace />} />
               <Route path="suppliers/:id" element={<Navigate to="/app/settings/inventory" replace />} />
               <Route path="shops" element={<Navigate to="/app/settings/shop" replace />} />
-              <Route path="reports" element={<Navigate to="/app" replace />} />
+              <Route path="reports" element={<Reports />} />
               <Route path="roles" element={<Navigate to="/app/settings" replace />} />
               <Route path="staff" element={<Navigate to="/app/settings" replace />} />
             </Route>

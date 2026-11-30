@@ -193,33 +193,23 @@ export default function ReportsSection() {
         if (resProf?.data?.data) setProfitData(resProf.data.data);
         if (resSales?.data?.data) setSalesData(resSales.data.data);
       } else if (activeDomain === "business") {
-        if (activeSubReport === "Customer") {
-          const [resSales, resCust] = await Promise.all([
-            getSalesReport(params).catch(() => null),
-            getCustomerOutstandingReport(params).catch(() => null),
-          ]);
-          if (resSales?.data?.data) setSalesData(resSales.data.data);
-          if (resCust?.data?.data) setCustomerDuesData(resCust.data.data);
-        } else if (activeSubReport === "Supplier") {
-          const [resPurch, resSupp] = await Promise.all([
-            getPurchaseReport(params).catch(() => null),
-            getSupplierOutstandingReport(params).catch(() => null),
-          ]);
-          if (resPurch?.data?.data) setPurchaseData(resPurch.data.data);
-          if (resSupp?.data?.data) setSupplierDuesData(resSupp.data.data);
-        } else if (activeSubReport === "Orders") {
-          const res = await getOrderReport(params);
-          setOrderData(res.data?.data);
-        } else if (activeSubReport === "Wholesale") {
-          const res = await getWholesaleReport(params);
-          setWholesaleData(res.data?.data);
-        } else if (activeSubReport === "Employee") {
-          const res = await getSalesReport(params);
-          setSalesData(res.data?.data);
-        } else if (activeSubReport === "Audit") {
-          const res = await getAuditReport(params);
-          setAuditData(res.data?.data);
-        }
+        // All business sub-reports show on one page, so load them together.
+        const [resSales, resCust, resPurch, resSupp, resOrd, resWhole, resAudit] = await Promise.all([
+          getSalesReport(params).catch(() => null),
+          getCustomerOutstandingReport(params).catch(() => null),
+          getPurchaseReport(params).catch(() => null),
+          getSupplierOutstandingReport(params).catch(() => null),
+          getOrderReport(params).catch(() => null),
+          getWholesaleReport(params).catch(() => null),
+          getAuditReport(params).catch(() => null),
+        ]);
+        if (resSales?.data?.data) setSalesData(resSales.data.data);
+        if (resCust?.data?.data) setCustomerDuesData(resCust.data.data);
+        if (resPurch?.data?.data) setPurchaseData(resPurch.data.data);
+        if (resSupp?.data?.data) setSupplierDuesData(resSupp.data.data);
+        if (resOrd?.data?.data) setOrderData(resOrd.data.data);
+        if (resWhole?.data?.data) setWholesaleData(resWhole.data.data);
+        if (resAudit?.data?.data) setAuditData(resAudit.data.data);
       }
     } catch (err: any) {
       setError(err?.response?.data?.message || err?.message || "Failed to load report data");
@@ -230,7 +220,7 @@ export default function ReportsSection() {
 
   useEffect(() => {
     loadData();
-  }, [activeDomain, activeSubReport, dateRange, fromDate, toDate, shopId, activeShop?.id]);
+  }, [activeDomain, dateRange, fromDate, toDate, shopId, activeShop?.id]);
 
   // When domain changes, pick its primary report
   const handleDomainChange = (domain: ReportDomain) => {
@@ -687,48 +677,7 @@ export default function ReportsSection() {
       {/* ─────────────────────────────────────────────────────────────────── */}
       {/* 2-COLUMN DASHBOARD LAYOUT (Sidebar + Main Reporting Canvas)         */}
       {/* ─────────────────────────────────────────────────────────────────── */}
-      <div className="flex flex-col lg:flex-row gap-6 min-h-[700px]">
-        {/* LEFT SUB-REPORT NAVIGATOR */}
-        <aside className="w-full lg:w-64 shrink-0 bg-white border border-slate-200/90 rounded-2xl p-4 shadow-2xs space-y-3 h-fit">
-          <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
-            <div className="flex items-center gap-2">
-              <span className="text-base text-emerald-700">{activeDomainMeta.icon}</span>
-              <h2 className="font-extrabold text-sm text-slate-900">{activeDomainMeta.title}</h2>
-            </div>
-            <span className="text-[11px] font-bold text-slate-400">
-              {activeDomainMeta.reports.length} Reports
-            </span>
-          </div>
-
-          <p className="text-[11px] text-slate-500 font-medium leading-relaxed">
-            {activeDomainMeta.description}
-          </p>
-
-          <nav className="space-y-1 pt-1 max-h-[520px] overflow-y-auto pr-1">
-            {activeDomainMeta.reports.map((reportName, idx) => {
-              const isSubActive = activeSubReport === reportName;
-              return (
-                <button
-                  key={reportName}
-                  type="button"
-                  onClick={() => setActiveSubReport(reportName)}
-                  className={`w-full text-left px-3 py-2 rounded-xl text-xs font-semibold transition flex items-center justify-between gap-2 cursor-pointer ${
-                    isSubActive
-                      ? "bg-emerald-50 text-emerald-900 font-bold border border-emerald-200"
-                      : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"
-                  }`}
-                >
-                  <div className="flex items-center gap-2 truncate">
-                    <span className="text-[10px] font-mono text-slate-400">{idx + 1}.</span>
-                    <span className="truncate">{reportName}</span>
-                  </div>
-                  {isSubActive && <span className="text-emerald-700 text-xs">●</span>}
-                </button>
-              );
-            })}
-          </nav>
-        </aside>
-
+      <div className="min-h-[700px]">
         {/* MAIN REPORTING CANVAS */}
         <div className="flex-1 min-w-0 space-y-6">
           {/* Active Report Header Bar */}
@@ -742,8 +691,9 @@ export default function ReportsSection() {
                 <span className="text-xs font-bold text-slate-500">Live Database</span>
               </div>
               <h2 className="text-lg sm:text-xl font-black text-slate-900 tracking-tight mt-1">
-                {activeSubReport}
+                {activeDomainMeta.title}
               </h2>
+              <p className="text-xs text-slate-500 font-medium mt-0.5">{activeDomainMeta.reports.join(" · ")}</p>
             </div>
 
             <div className="text-xs font-bold text-slate-500 flex items-center gap-2">
@@ -755,13 +705,20 @@ export default function ReportsSection() {
           {loading ? (
             <div className="bg-white border border-slate-200/90 rounded-2xl p-16 flex flex-col items-center justify-center text-slate-500 space-y-3">
               <div className="w-9 h-9 border-3 border-emerald-600 border-t-transparent rounded-full animate-spin" />
-              <p className="text-xs font-bold">Querying live database records for {activeSubReport}…</p>
+              <p className="text-xs font-bold">Querying live database records for {activeDomainMeta.title}…</p>
             </div>
           ) : error ? (
             <div className="bg-rose-50 border border-rose-200 rounded-2xl p-6 text-rose-800 text-xs font-semibold">
               {error}
             </div>
-                    ) : activeDomain === "sales" ? (
+          ) : (
+            activeDomainMeta.reports.map((activeSubReport, subIdx) => (
+              <section key={activeSubReport} className="space-y-3">
+                <h3 className="flex items-center gap-2 text-base font-black text-slate-900 pt-2">
+                  <span className="text-[11px] font-mono text-slate-400">{subIdx + 1}.</span>
+                  {activeSubReport}
+                </h3>
+                {activeDomain === "sales" ? (
             /* ───────────────────────────────────────────────────────────── */
             /* MENU 1: SALES REPORT (Sales, Product-wise, SKU-wise, Returns) */
             /* ───────────────────────────────────────────────────────────── */
@@ -1809,12 +1766,12 @@ export default function ReportsSection() {
                         auditData.logs.map((log: any) => (
                           <tr key={log.id} className="hover:bg-slate-50 transition">
                             <td className="py-2.5 px-3 font-mono text-[11px] text-slate-500">
-                              {new Date(log.created_at).toLocaleString("en-IN")}
+                              {new Date(log.createdAt || log.created_at).toLocaleString("en-IN")}
                             </td>
                             <td className="py-2.5 px-3 font-bold text-slate-900">{log.action}</td>
-                            <td className="py-2.5 px-3">{log.entity}</td>
+                            <td className="py-2.5 px-3">{log.entity_type || log.module || "—"}</td>
                             <td className="py-2.5 px-3 font-mono">{log.entity_id}</td>
-                            <td className="py-2.5 px-3 font-semibold text-emerald-700">User #{log.user_id || "System"}</td>
+                            <td className="py-2.5 px-3 font-semibold text-emerald-700">{log.actor_type ? `${log.actor_type.charAt(0).toUpperCase()}${log.actor_type.slice(1)} #${log.actor_id ?? ""}` : "System"}</td>
                           </tr>
                         ))
                       ) : (
@@ -1891,6 +1848,9 @@ export default function ReportsSection() {
                 This report draws directly from your database records. Adjust date filters or export using the top buttons.
               </p>
             </div>
+                )}
+              </section>
+            ))
           )}
         </div>
       </div>

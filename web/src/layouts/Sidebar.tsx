@@ -52,6 +52,7 @@ const NAV_ITEMS: NavItem[] = [
     hidden: !FEATURES.showOrdersMenu,
     icon: ico("M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z", "M3 6h18", "M16 10a4 4 0 0 1-8 0"),
   },
+  { to: "/app/reports", label: "Reports", module: "reports", icon: ico("M3 3v18h18", "M7 16v-4", "M12 16V8", "M17 16v-7") },
 ];
 
 const SETTINGS_ITEM: NavItem = {
