@@ -4,6 +4,7 @@ import { resolveAssetUrl } from "../api/client";
 import { addListingToMarketCart, type MarketListing } from "../api/marketplace";
 import { useWishlistStore } from "../store/wishlistStore";
 import { ProductPlaceholder } from "./ProductArt";
+import ViewProductItemModal from "./ViewProductItemModal";
 
 /** Rupees with Indian grouping; whole amounts without ".00". */
 export const rupees = (n: number) => {
@@ -35,6 +36,13 @@ export default function MarketCard({
   const [failed, setFailed] = useState(false);
   const [adding, setAdding] = useState(false);
   const [added, setAdded] = useState(false);
+  const [showViewModal, setShowViewModal] = useState(false);
+
+  function handleOpenView(e: React.MouseEvent) {
+    e.preventDefault();
+    e.stopPropagation();
+    setShowViewModal(true);
+  }
 
   const img = resolveAssetUrl(listing.imageUrl);
   const href = listingHref(listing);
@@ -55,7 +63,10 @@ export default function MarketCard({
   async function handleAddToCart(e: React.MouseEvent) {
     e.preventDefault();
     e.stopPropagation();
+    await handleAddToCartDirect();
+  }
 
+  async function handleAddToCartDirect() {
     setAdding(true);
     try {
       await addListingToMarketCart(listing, 1);
@@ -90,24 +101,48 @@ export default function MarketCard({
           </span>
         )}
 
-        {/* Top-Right Wishlist Heart Button */}
+        {/* Top-Right Action Stack: Heart & 👁️ View */}
+        <div className="absolute right-1.5 top-1.5 z-10 flex flex-col gap-1.5">
+          {/* Wishlist Heart Button */}
+          <button
+            type="button"
+            onClick={handleToggleWishlist}
+            aria-label={isWishlisted ? "Remove from wishlist" : "Add to wishlist"}
+            className={`w-6 h-6 rounded-full flex items-center justify-center transition-all duration-150 active:scale-90 shadow-2xs ${
+              isWishlisted
+                ? "bg-rose-50 text-rose-600 ring-1 ring-rose-200"
+                : "text-slate-400 hover:text-rose-600 bg-white/80 hover:bg-white"
+            }`}
+          >
+            <svg
+              className={`w-3.5 h-3.5 ${isWishlisted ? "fill-rose-600 stroke-rose-600" : "fill-none stroke-current"}`}
+              viewBox="0 0 24 24"
+              strokeWidth="2"
+            >
+              <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
+            </svg>
+          </button>
+
+          {/* 👁️ Quick View Product Button */}
+          <button
+            type="button"
+            onClick={handleOpenView}
+            aria-label="View product item"
+            title="View product item (icon & photo)"
+            className="w-6 h-6 rounded-full bg-white/90 hover:bg-white text-slate-700 hover:text-slate-900 shadow-2xs flex items-center justify-center text-[11px] transition-all duration-150 active:scale-90 cursor-pointer"
+          >
+            👁️
+          </button>
+        </div>
+
+        {/* Hover Quick View Overlay Pill */}
         <button
           type="button"
-          onClick={handleToggleWishlist}
-          aria-label={isWishlisted ? "Remove from wishlist" : "Add to wishlist"}
-          className={`absolute right-1.5 top-1.5 z-10 w-6 h-6 rounded-full flex items-center justify-center transition-all duration-150 active:scale-90 ${
-            isWishlisted
-              ? "bg-rose-50 text-rose-600 ring-1 ring-rose-200"
-              : "text-slate-400 hover:text-rose-600 bg-white/80"
-          }`}
+          onClick={handleOpenView}
+          className="absolute inset-x-3 bottom-2 py-1 px-2.5 rounded-lg bg-white/95 hover:bg-white text-slate-800 text-[11px] font-bold shadow-md opacity-0 group-hover:opacity-100 transition-all duration-200 flex items-center justify-center gap-1 backdrop-blur-xs z-10 cursor-pointer"
         >
-          <svg
-            className={`w-3.5 h-3.5 ${isWishlisted ? "fill-rose-600 stroke-rose-600" : "fill-none stroke-current"}`}
-            viewBox="0 0 24 24"
-            strokeWidth="2"
-          >
-            <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
-          </svg>
+          <span>👁️</span>
+          <span>Quick View</span>
         </button>
 
         {/* Product Image Link */}
@@ -162,44 +197,82 @@ export default function MarketCard({
           </div>
         </div>
 
-        {/* Add to Cart Button */}
-        <button
-          type="button"
-          onClick={handleAddToCart}
-          disabled={!listing.inStock || adding}
-          className={`w-full py-2 px-3 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition shadow-xs cursor-pointer ${
-            added
-              ? "bg-[#064E3B] text-white"
-              : listing.inStock
-              ? "bg-[#047857] hover:bg-[#064E3B] text-white active:scale-[0.98]"
-              : "bg-slate-100 text-slate-400 cursor-not-allowed"
-          }`}
-        >
-          {adding ? (
-            <div className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
-          ) : added ? (
-            <>
-              <span>✓</span>
-              <span>Added to Cart</span>
-            </>
-          ) : (
-            <>
-              <svg
-                className="w-3.5 h-3.5"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2.2"
-              >
-                <path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z" />
-                <line x1="3" y1="6" x2="21" y2="6" />
-                <path d="M16 10a4 4 0 0 1-8 0" />
-              </svg>
-              <span>{listing.inStock ? "Add to Cart" : "Out of Stock"}</span>
-            </>
-          )}
-        </button>
+        {/* Action Row: 👁️ View + Add to Cart */}
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={handleOpenView}
+            aria-label="View product"
+            title="View product item (icon & photo)"
+            className="h-9 px-2.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 flex items-center justify-center text-xs font-bold transition shadow-2xs shrink-0 active:scale-95 cursor-pointer"
+          >
+            <span>👁️</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleAddToCart}
+            disabled={!listing.inStock || adding}
+            className={`flex-1 py-2 px-3 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition shadow-xs cursor-pointer ${
+              added
+                ? "bg-[#064E3B] text-white"
+                : listing.inStock
+                ? "bg-[#047857] hover:bg-[#064E3B] text-white active:scale-[0.98]"
+                : "bg-slate-100 text-slate-400 cursor-not-allowed"
+            }`}
+          >
+            {adding ? (
+              <div className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
+            ) : added ? (
+              <>
+                <span>✓</span>
+                <span>Added to Cart</span>
+              </>
+            ) : (
+              <>
+                <svg
+                  className="w-3.5 h-3.5"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.2"
+                >
+                  <path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z" />
+                  <line x1="3" y1="6" x2="21" y2="6" />
+                  <path d="M16 10a4 4 0 0 1-8 0" />
+                </svg>
+                <span>{listing.inStock ? "Add to Cart" : "Out of Stock"}</span>
+              </>
+            )}
+          </button>
+        </div>
       </div>
+
+      {/* 👁️ VIEW PRODUCT ITEM MODAL */}
+      {showViewModal && (
+        <ViewProductItemModal
+          product={{
+            id: listing.productId,
+            name: listing.name,
+            sku: listing.sku || `SKU-${listing.productId}`,
+            category: listing.category ? { id: 0, name: listing.category } : null,
+            brand: listing.brand || "",
+            selling_price: listing.price,
+            mrp: listing.mrp,
+            images: (listing as any).images?.length
+              ? (listing as any).images
+              : listing.imageUrl
+              ? [{ id: 1, url: listing.imageUrl, is_primary: true }]
+              : [],
+          } as any}
+          onClose={() => setShowViewModal(false)}
+          onAddToCart={() => {
+            handleAddToCartDirect();
+            setShowViewModal(false);
+          }}
+          viewPageHref={href}
+        />
+      )}
 
     </div>
   );
