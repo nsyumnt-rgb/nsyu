@@ -116,6 +116,20 @@ export function ProductCard({
           <span className="absolute left-3 bottom-3 px-2 py-0.5 rounded-md bg-rose-600 text-white text-[11.5px] font-bold tracking-wide shadow-sm">{off}% OFF</span>
         )}
         {out && <span className="absolute inset-x-3 top-1/2 -translate-y-1/2 text-center py-1.5 rounded-lg bg-white/90 text-[12px] font-semibold text-slate-600">Out of stock</span>}
+
+        {/* Hover Quick View Overlay Pill */}
+        <button
+          type="button"
+          onClick={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            setShowViewModal(true);
+          }}
+          className="absolute inset-x-3 bottom-2 py-1 px-2.5 rounded-lg bg-white/95 hover:bg-white text-slate-800 text-[11px] font-bold shadow-md opacity-0 group-hover:opacity-100 transition-all duration-200 flex items-center justify-center gap-1 backdrop-blur-xs z-10 cursor-pointer"
+        >
+          <span>👁️</span>
+          <span>Quick View</span>
+        </button>
       </Link>
 
       <button
@@ -126,16 +140,6 @@ export function ProductCard({
         className={`absolute left-2.5 top-2.5 w-9 h-9 rounded-full bg-white/95 shadow-sm ring-1 ring-slate-200/70 flex items-center justify-center transition active:scale-90 ${wished ? "text-rose-600" : "text-slate-400 hover:text-rose-500"}`}
       >
         <HeartIcon filled={wished} className="w-[18px] h-[18px]" />
-      </button>
-
-      <button
-        type="button"
-        onClick={() => setShowViewModal(true)}
-        aria-label="View product"
-        title="View product item (icon & photo)"
-        className="absolute right-2.5 top-2.5 w-9 h-9 rounded-full bg-white/95 shadow-sm ring-1 ring-slate-200/70 flex items-center justify-center text-sm text-slate-700 hover:text-slate-900 transition active:scale-90 z-10"
-      >
-        👁️
       </button>
 
       <div className="flex flex-col flex-1 p-3 sm:p-3.5">
@@ -169,34 +173,23 @@ export function ProductCard({
             </div>
             {off > 0 && <div className="mt-1 text-[12px] text-slate-400 line-through tabular">{inr(mrp)}</div>}
           </div>
-          <div className="flex items-center gap-1.5 shrink-0">
+          {qty > 0 ? (
+            <div className="flex items-center rounded-xl bg-brand-600 text-white h-10 shadow-brand">
+              <button type="button" disabled={updating} onClick={() => onQty(qty - 1)} className="w-8 h-full text-[17px] font-bold disabled:opacity-60" aria-label="Decrease quantity">−</button>
+              <span className="w-6 text-center text-[13.5px] font-bold tabular">{updating ? "…" : qty}</span>
+              <button type="button" disabled={updating || (stock !== null && qty >= stock)} onClick={() => { bumpCart(); onQty(qty + 1); }} className="w-8 h-full text-[17px] font-bold disabled:opacity-40" aria-label="Increase quantity">+</button>
+            </div>
+          ) : (
             <button
               type="button"
-              onClick={() => setShowViewModal(true)}
-              aria-label="View product"
-              title="View product item (icon & photo)"
-              className="w-10 h-10 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 flex items-center justify-center text-sm transition shadow-2xs active:scale-90 cursor-pointer"
+              disabled={updating || out}
+              onClick={add}
+              aria-label={`Add ${product.name} to cart`}
+              className="w-10 h-10 shrink-0 rounded-xl bg-brand-600 text-white flex items-center justify-center shadow-brand transition hover:bg-brand-700 active:scale-90 disabled:bg-slate-200 disabled:text-slate-400 disabled:shadow-none cursor-pointer"
             >
-              👁️
+              {updating ? <span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" /> : <CartIcon className="w-[18px] h-[18px]" />}
             </button>
-            {qty > 0 ? (
-              <div className="flex items-center rounded-xl bg-brand-600 text-white h-10 shadow-brand">
-                <button type="button" disabled={updating} onClick={() => onQty(qty - 1)} className="w-8 h-full text-[17px] font-bold disabled:opacity-60" aria-label="Decrease quantity">−</button>
-                <span className="w-6 text-center text-[13.5px] font-bold tabular">{updating ? "…" : qty}</span>
-                <button type="button" disabled={updating || (stock !== null && qty >= stock)} onClick={() => { bumpCart(); onQty(qty + 1); }} className="w-8 h-full text-[17px] font-bold disabled:opacity-40" aria-label="Increase quantity">+</button>
-              </div>
-            ) : (
-              <button
-                type="button"
-                disabled={updating || out}
-                onClick={add}
-                aria-label={`Add ${product.name} to cart`}
-                className="w-10 h-10 shrink-0 rounded-xl bg-brand-600 text-white flex items-center justify-center shadow-brand transition hover:bg-brand-700 active:scale-90 disabled:bg-slate-200 disabled:text-slate-400 disabled:shadow-none cursor-pointer"
-              >
-                {updating ? <span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" /> : <CartIcon className="w-[18px] h-[18px]" />}
-              </button>
-            )}
-          </div>
+          )}
         </div>
       </div>
 
@@ -267,68 +260,60 @@ export function CatalogCard({
   };
   const list = layout === "list";
 
-  const action = (
-    <div className={`flex items-center gap-2 ${list ? "w-auto shrink-0" : "w-full"}`}>
+  const action =
+    qty > 0 ? (
+      <div className={`flex items-center justify-between rounded-xl bg-brand-700 text-white h-11 ${list ? "w-40" : "w-full"}`}>
+        <button type="button" disabled={updating} onClick={() => onQty(qty - 1)} className="w-11 h-full text-[18px] font-bold disabled:opacity-60" aria-label={`Remove one ${product.name}`}>−</button>
+        <span className="text-[13.5px] font-bold tabular">{updating ? "…" : `${qty} in cart`}</span>
+        <button type="button" disabled={updating || (stock !== null && qty >= stock)} onClick={() => { bumpCart(); onQty(qty + 1); }} className="w-11 h-full text-[18px] font-bold disabled:opacity-40" aria-label={`Add one more ${product.name}`}>+</button>
+      </div>
+    ) : (
       <button
         type="button"
-        onClick={() => setShowViewModal(true)}
-        aria-label="View product"
-        title="View product item (icon & photo)"
-        className="h-11 w-11 shrink-0 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 flex items-center justify-center text-sm font-bold transition shadow-2xs active:scale-95 cursor-pointer"
+        disabled={updating || out}
+        onClick={add}
+        aria-label={`Add ${product.name} to cart`}
+        className={`h-11 rounded-xl bg-brand-700 hover:bg-brand-800 text-white text-[14px] font-bold inline-flex items-center justify-center gap-2 shadow-sm transition active:scale-[0.98] disabled:bg-slate-200 disabled:text-slate-500 disabled:shadow-none ${list ? "w-40" : "w-full"} cursor-pointer`}
       >
-        👁️
+        {updating ? <span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" /> : <CartIcon className="w-[18px] h-[18px]" />}
+        {out ? "Out of stock" : "Add to Cart"}
       </button>
-      {qty > 0 ? (
-        <div className={`flex items-center justify-between rounded-xl bg-brand-700 text-white h-11 ${list ? "w-40" : "flex-1"}`}>
-          <button type="button" disabled={updating} onClick={() => onQty(qty - 1)} className="w-11 h-full text-[18px] font-bold disabled:opacity-60" aria-label={`Remove one ${product.name}`}>−</button>
-          <span className="text-[13.5px] font-bold tabular">{updating ? "…" : `${qty} in cart`}</span>
-          <button type="button" disabled={updating || (stock !== null && qty >= stock)} onClick={() => { bumpCart(); onQty(qty + 1); }} className="w-11 h-full text-[18px] font-bold disabled:opacity-40" aria-label={`Add one more ${product.name}`}>+</button>
-        </div>
-      ) : (
-        <button
-          type="button"
-          disabled={updating || out}
-          onClick={add}
-          aria-label={`Add ${product.name} to cart`}
-          className={`h-11 rounded-xl bg-brand-700 hover:bg-brand-800 text-white text-[14px] font-bold inline-flex items-center justify-center gap-2 shadow-sm transition active:scale-[0.98] disabled:bg-slate-200 disabled:text-slate-500 disabled:shadow-none ${list ? "w-40" : "flex-1"} cursor-pointer`}
-        >
-          {updating ? <span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" /> : <CartIcon className="w-[18px] h-[18px]" />}
-          {out ? "Out of stock" : "Add to Cart"}
-        </button>
-      )}
-    </div>
-  );
+    );
 
   return (
     <div className={`group relative bg-white rounded-2xl border border-border p-4 transition hover:shadow-lift hover:border-brand-200 ${list ? "flex flex-col sm:flex-row sm:items-center gap-4" : "flex flex-col gap-4"}`}>
-      <div className="absolute right-3 top-3 flex items-center gap-1.5 z-10">
-        <button
-          type="button"
-          onClick={() => setShowViewModal(true)}
-          aria-label="View product"
-          title="View product item (icon & photo)"
-          className="w-8 h-8 rounded-full bg-white/90 hover:bg-white text-slate-700 hover:text-slate-900 shadow-2xs flex items-center justify-center text-xs transition active:scale-90 cursor-pointer ring-1 ring-slate-200/60"
-        >
-          👁️
-        </button>
-        <button
-          type="button"
-          onClick={() => toggleWish(product.id)}
-          aria-pressed={wished}
-          aria-label={wished ? "Remove from wishlist" : "Add to wishlist"}
-          className={`w-8 h-8 rounded-full flex items-center justify-center transition ${wished ? "text-rose-600" : "text-slate-300 hover:text-rose-500"}`}
-        >
-          <HeartIcon filled={wished} className="w-[18px] h-[18px]" />
-        </button>
-      </div>
+      <button
+        type="button"
+        onClick={() => toggleWish(product.id)}
+        aria-pressed={wished}
+        aria-label={wished ? "Remove from wishlist" : "Add to wishlist"}
+        className={`absolute right-3 top-3 w-8 h-8 rounded-full flex items-center justify-center transition ${wished ? "text-rose-600" : "text-slate-300 hover:text-rose-500"}`}
+      >
+        <HeartIcon filled={wished} className="w-[18px] h-[18px]" />
+      </button>
       <div className="flex gap-4 min-w-0 flex-1">
-        <Link ref={imgBox} to={href} className="w-24 h-24 sm:w-28 sm:h-28 shrink-0 rounded-xl bg-[#F3F4F2] overflow-hidden flex items-center justify-center" aria-label={`View ${product.name}`}>
-          {img && !imgFailed ? (
-            <img src={img} alt={product.name} loading="lazy" onError={() => setImgFailed(true)} className={`w-full h-full object-contain p-1.5 mix-blend-multiply transition-transform duration-300 group-hover:scale-105 ${out ? "opacity-50 grayscale" : ""}`} />
-          ) : (
-            <ProductPlaceholder name={product.name} category={product.category?.name} brand={product.brand} compact />
-          )}
-        </Link>
+        <div className="relative w-24 h-24 sm:w-28 sm:h-28 shrink-0 rounded-xl bg-[#F3F4F2] overflow-hidden flex items-center justify-center group/img">
+          <Link ref={imgBox} to={href} className="w-full h-full flex items-center justify-center" aria-label={`View ${product.name}`}>
+            {img && !imgFailed ? (
+              <img src={img} alt={product.name} loading="lazy" onError={() => setImgFailed(true)} className={`w-full h-full object-contain p-1.5 mix-blend-multiply transition-transform duration-300 group-hover:scale-105 ${out ? "opacity-50 grayscale" : ""}`} />
+            ) : (
+              <ProductPlaceholder name={product.name} category={product.category?.name} brand={product.brand} compact />
+            )}
+          </Link>
+          {/* Hover Quick View Overlay Pill */}
+          <button
+            type="button"
+            onClick={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              setShowViewModal(true);
+            }}
+            className="absolute inset-x-1 bottom-1 py-0.5 px-1.5 rounded-md bg-white/95 hover:bg-white text-slate-800 text-[10px] font-bold shadow-xs opacity-0 group-hover:opacity-100 transition-all duration-200 flex items-center justify-center gap-0.5 backdrop-blur-xs z-10 cursor-pointer"
+          >
+            <span>👁️</span>
+            <span>Quick View</span>
+          </button>
+        </div>
         <div className="min-w-0 flex-1 pr-6">
           <Link to={href} title={product.name} className="block text-[14.5px] font-bold text-navy-900 leading-snug line-clamp-2 hover:text-brand-700">
             {product.name}
