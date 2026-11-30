@@ -6,8 +6,9 @@ interface ProductItemIconProps {
   category?: string | null;
   sku?: string | null;
   imageUrl?: string | null;
-  size?: "sm" | "md" | "lg";
+  size?: "sm" | "md" | "lg" | "xl" | "2xl";
   className?: string;
+  iconOnly?: boolean;
 }
 
 export default function ProductItemIcon({
@@ -17,6 +18,7 @@ export default function ProductItemIcon({
   imageUrl,
   size = "md",
   className = "",
+  iconOnly = false,
 }: ProductItemIconProps) {
   const [imgFailed, setImgFailed] = useState(false);
 
@@ -24,16 +26,20 @@ export default function ProductItemIcon({
     sm: "w-8 h-8 rounded-lg text-xs p-1",
     md: "w-12 h-12 rounded-xl text-sm p-2",
     lg: "w-16 h-16 rounded-2xl text-base p-2.5",
+    xl: "w-24 h-24 rounded-3xl text-xl p-4",
+    "2xl": "w-32 h-32 rounded-3xl text-3xl p-6",
   }[size];
 
   const iconSizes = {
     sm: "w-4 h-4",
     md: "w-6 h-6",
     lg: "w-8 h-8",
+    xl: "w-12 h-12",
+    "2xl": "w-16 h-16",
   }[size];
 
-  // If a valid image URL is provided and has not errored
-  if (imageUrl && !imgFailed) {
+  // If a valid image URL is provided, iconOnly is not requested, and has not errored
+  if (imageUrl && !iconOnly && !imgFailed) {
     return (
       <div
         className={`${sizeClasses} bg-white border border-gray-200 flex items-center justify-center shrink-0 shadow-xs overflow-hidden ${className}`}

@@ -21,6 +21,7 @@ import { usePosStore } from "../store/posStore";
 import { getCategoryAlias } from "../utils/categoryAlias";
 import type { Category, InventoryTransaction, Product, ProductVisibility } from "../types";
 import VisibilityBadge from "../components/VisibilityBadge";
+import ProductItemIcon from "../components/ProductItemIcon";
 import { VISIBILITY_META, effectiveVisibility, isPosVisible, visibilityPatch } from "../utils/productVisibility";
 
 // Helper for formatting INR currency
@@ -2378,19 +2379,20 @@ export default function Inventory({
                             className="max-h-full max-w-full object-contain transition-transform duration-300 group-hover:scale-110"
                           />
                         ) : (
-                          <div className="flex flex-col items-center justify-center text-slate-300 text-center p-4">
-                            <div className="w-16 h-16 rounded-2xl bg-slate-100 flex items-center justify-center text-slate-400 mb-2">
-                              <svg className="w-8 h-8 stroke-current" viewBox="0 0 24 24" fill="none" strokeWidth="1.5">
-                                <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
-                                <circle cx="8.5" cy="8.5" r="1.5" />
-                                <polyline points="21 15 16 10 5 21" />
-                              </svg>
-                            </div>
-                            <span className="text-xs font-bold text-slate-500">
-                              No Photo Uploaded
+                          <div className="flex flex-col items-center justify-center text-center p-4">
+                            <ProductItemIcon
+                              name={viewProduct.name}
+                              category={viewProduct.category?.name || viewProduct.brand}
+                              sku={viewProduct.sku}
+                              size="xl"
+                              iconOnly={true}
+                              className="mb-2 shadow-xs"
+                            />
+                            <span className="text-xs font-bold text-slate-700">
+                              {viewProduct.category?.name || "Product Category Icon"}
                             </span>
                             <span className="text-[11px] text-slate-400 mt-0.5">
-                              Click "Edit Details" to upload a photo / icon
+                              No store photo uploaded yet
                             </span>
                           </div>
                         )}

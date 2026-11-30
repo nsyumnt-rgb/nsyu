@@ -13,6 +13,7 @@ import { listCategories, createCategory } from "../api/categories";
 import { apiErrorMessage, resolveAssetUrl } from "../api/client";
 import ProductPhotos from "../components/ProductPhotos";
 import BulkProductEditorModal from "../components/BulkProductEditorModal";
+import ViewProductItemModal from "../components/ViewProductItemModal";
 import { useAuthStore } from "../store/authStore";
 import { usePosStore } from "../store/posStore";
 import { byRecentChange } from "../utils/productRecency";
@@ -24,11 +25,6 @@ import type { Category, Product } from "../types";
 function coverOf(p: Product): string | null {
   const imgs = p.images || [];
   return (imgs.find((i) => i.is_primary) || imgs[0])?.url || null;
-}
-
-function formatINR(amount?: number | null): string {
-  if (amount === undefined || amount === null) return "—";
-  return "₹ " + Number(amount).toLocaleString("en-IN");
 }
 
 // Product Device Icons matching the screenshot thumbnails
@@ -456,6 +452,12 @@ function ProductsInner() {
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+  }
+
+  // Open View Product Item Modal (Showing only Product Icon & Product Photo)
+  function openViewProductItem(p: Product) {
+    setActiveProduct(p);
+    setShowViewModal(true);
   }
 
   // Open Edit Modal
@@ -945,7 +947,7 @@ function ProductsInner() {
                 key={p.id}
                 className="bg-white rounded-2xl border border-slate-200 hover:border-emerald-300 shadow-xs hover:shadow-md transition p-2.5 sm:p-3 flex flex-col justify-between group relative"
               >
-                <div className="cursor-pointer" onClick={() => setQuickViewProduct(p)}>
+                <div className="cursor-pointer" onClick={() => openViewProductItem(p)}>
                   {/* Image Container with Top-Right Status Badge */}
                   <div className="w-full aspect-square max-h-36 sm:h-32 bg-slate-50/70 rounded-xl mb-2 flex items-center justify-center overflow-hidden relative">
                     {/* Status Badge in top right */}
@@ -989,12 +991,21 @@ function ProductsInner() {
                   </div>
                 </div>
 
-                {/* Bottom Action Bar: Full Width Add to Cart */}
-                <div className="mt-2.5">
+                {/* Bottom Action Bar: View Item & Add to Cart */}
+                <div className="mt-2.5 flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => openViewProductItem(p)}
+                    className="py-1.5 sm:py-2 px-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl text-[11px] sm:text-xs transition flex items-center justify-center gap-1 shrink-0"
+                    title="View Product Item (Icon & Photo)"
+                  >
+                    <span>👁️</span>
+                    <span className="hidden sm:inline">View</span>
+                  </button>
                   <button
                     type="button"
                     onClick={() => handleAddToCart(p)}
-                    className="w-full py-1.5 sm:py-2 bg-[#047857] hover:bg-emerald-700 active:scale-95 text-white font-bold rounded-xl text-[11px] sm:text-xs transition shadow-xs flex items-center justify-center gap-1"
+                    className="flex-1 py-1.5 sm:py-2 bg-[#047857] hover:bg-emerald-700 active:scale-95 text-white font-bold rounded-xl text-[11px] sm:text-xs transition shadow-xs flex items-center justify-center gap-1"
                   >
                     <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                       <circle cx="9" cy="21" r="1" />
@@ -1033,8 +1044,30 @@ function ProductsInner() {
                 return (
                   <tr key={p.id} className="hover:bg-slate-50 transition">
                     <td className="p-3">
-                      <div className="font-bold text-slate-900">{p.name}</div>
-                      <div className="text-[10px] text-slate-400 font-mono">{p.brand || "—"}</div>
+                      <div className="flex items-center gap-2.5">
+                        <button
+                          type="button"
+                          onClick={() => openViewProductItem(p)}
+                          className="shrink-0 group/thumb cursor-pointer relative"
+                          title="Click to view product icon & photo"
+                        >
+                          <ProductThumbnail name={p.name} category={p.category?.name} imageUrl={coverOf(p)} />
+                          <span className="absolute inset-0 bg-black/25 rounded-xl opacity-0 group-hover/thumb:opacity-100 flex items-center justify-center text-white text-[10px] transition">
+                            👁️
+                          </span>
+                        </button>
+                        <div className="min-w-0">
+                          <button
+                            type="button"
+                            onClick={() => openViewProductItem(p)}
+                            className="font-bold text-slate-900 hover:text-emerald-700 transition text-left block truncate max-w-[200px]"
+                            title="Click to view product icon & photo"
+                          >
+                            {p.name}
+                          </button>
+                          <div className="text-[10px] text-slate-400 font-mono truncate">{p.brand || "—"}</div>
+                        </div>
+                      </div>
                     </td>
                     <td className="p-3 font-mono text-slate-500">{p.sku}</td>
                     <td className="p-3 text-slate-600">{p.category?.name || "—"}</td>
@@ -1054,7 +1087,15 @@ function ProductsInner() {
                         {p.status}
                       </span>
                     </td>
-                    <td className="p-3 text-right space-x-1">
+                    <td className="p-3 text-right space-x-1.5 whitespace-nowrap">
+                      <button
+                        type="button"
+                        onClick={() => openViewProductItem(p)}
+                        className="px-2 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-semibold transition"
+                        title="View product item (icon & photo)"
+                      >
+                        👁️ View
+                      </button>
                       <button
                         type="button"
                         onClick={() => handleAddToCart(p)}
@@ -1090,13 +1131,14 @@ function ProductsInner() {
               <div key={p.id} className="mobile-card flex flex-col gap-2.5">
                 <div className="flex items-start gap-3">
                   <div
-                    onClick={() => setQuickViewProduct(p)}
+                    onClick={() => openViewProductItem(p)}
                     className="w-12 h-12 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-center overflow-hidden shrink-0 cursor-pointer"
+                    title="Click to view product icon & photo"
                   >
                     {img ? (
                       <img src={img} alt="" className="w-full h-full object-contain p-1" loading="lazy" />
                     ) : (
-                      <span className="text-slate-400 font-bold text-sm">{p.name.charAt(0)}</span>
+                      <ProductThumbnail name={p.name} category={p.category?.name} />
                     )}
                   </div>
                   <div className="min-w-0 flex-1">
@@ -1108,8 +1150,9 @@ function ProductsInner() {
                     </div>
                     <button
                       type="button"
-                      onClick={() => setQuickViewProduct(p)}
-                      className="text-[13.5px] font-bold text-navy-900 leading-snug text-left line-clamp-2"
+                      onClick={() => openViewProductItem(p)}
+                      className="text-[13.5px] font-bold text-navy-900 leading-snug text-left line-clamp-2 hover:text-emerald-700 transition"
+                      title="Click to view product icon & photo"
                     >
                       {p.name}
                     </button>
@@ -1129,6 +1172,14 @@ function ProductsInner() {
                     ● {p.status === "active" ? "Active" : "Draft"}
                   </span>
                   <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => openViewProductItem(p)}
+                      className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs flex items-center gap-1"
+                      title="View product item (icon & photo)"
+                    >
+                      👁️ View
+                    </button>
                     <button
                       type="button"
                       onClick={() => openEdit(p)}
@@ -1178,65 +1229,14 @@ function ProductsInner() {
         </div>
       )}
 
-      {/* Quick View Product Modal */}
+      {/* Quick View Product Item Modal (Shows only product icon and product photo) */}
       {quickViewProduct && (
-        <div className="fixed inset-0 z-50 bg-navy-950/50 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4">
-          <div className="bg-white rounded-3xl max-w-md w-full p-5 sm:p-6 shadow-pop animate-scale-in max-h-[92dvh] overflow-y-auto border border-border space-y-4">
-            <div className="flex items-center justify-between pb-2 border-b border-slate-100">
-              <h3 className="font-black text-slate-900 text-sm">Product Overview</h3>
-              <button onClick={() => setQuickViewProduct(null)} className="text-slate-400 hover:text-slate-600 font-bold">✕</button>
-            </div>
-            <div className="space-y-3 text-xs">
-              <div>
-                <span className="text-slate-400 block text-[10px] uppercase font-bold">Name</span>
-                <span className="font-bold text-slate-900 text-sm">{quickViewProduct.name}</span>
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <span className="text-slate-400 block text-[10px] uppercase font-bold">SKU</span>
-                  <span className="font-mono font-bold text-slate-800">{quickViewProduct.sku}</span>
-                </div>
-                <div>
-                  <span className="text-slate-400 block text-[10px] uppercase font-bold">Barcode</span>
-                  <span className="font-mono font-bold text-slate-800">{quickViewProduct.barcode || "—"}</span>
-                </div>
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <span className="text-slate-400 block text-[10px] uppercase font-bold">Selling Price</span>
-                  <span className="font-black text-emerald-800 text-base">₹{Number(quickViewProduct.selling_price).toFixed(2)}</span>
-                </div>
-                <div>
-                  <span className="text-slate-400 block text-[10px] uppercase font-bold">Current Stock</span>
-                  <span className="font-black text-slate-900 text-base">{Number(quickViewProduct.stocks?.[0]?.current_stock ?? 0)} units</span>
-                </div>
-              </div>
-            </div>
-            <div className="flex justify-between items-center pt-3 border-t border-slate-100">
-              <button
-                type="button"
-                onClick={() => {
-                  const p = quickViewProduct;
-                  setQuickViewProduct(null);
-                  openEdit(p);
-                }}
-                className="px-3 py-1.5 border border-slate-200 text-slate-700 font-bold rounded-xl text-xs hover:bg-slate-50"
-              >
-                Edit Details
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  handleAddToCart(quickViewProduct);
-                  setQuickViewProduct(null);
-                }}
-                className="px-4 py-1.5 bg-[#047857] hover:bg-emerald-700 text-white font-bold rounded-xl text-xs shadow-xs"
-              >
-                Add to Cart
-              </button>
-            </div>
-          </div>
-        </div>
+        <ViewProductItemModal
+          product={quickViewProduct}
+          onClose={() => setQuickViewProduct(null)}
+          onEdit={(p) => openEdit(p)}
+          onAddToCart={(p) => handleAddToCart(p)}
+        />
       )}
 
 
@@ -1617,69 +1617,17 @@ function ProductsInner() {
         </div>
       )}
 
-      {/* VIEW PRODUCT MODAL */}
+      {/* VIEW PRODUCT ITEM MODAL (Shows only product icon and product photo) */}
       {showViewModal && activeProduct && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/40 backdrop-blur-xs">
-          <div className="bg-white rounded-2xl shadow-xl border border-slate-200/90 w-full max-w-lg overflow-hidden animate-in fade-in zoom-in-95 duration-150">
-            <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100">
-              <div className="flex items-center gap-3">
-                <ProductThumbnail name={activeProduct.name} category={activeProduct.category?.name} imageUrl={coverOf(activeProduct)} />
-                <div>
-                  <h3 className="text-base font-bold text-slate-800">{activeProduct.name}</h3>
-                  <p className="text-xs text-slate-400 font-mono">{activeProduct.sku}</p>
-                </div>
-              </div>
-              <button
-                onClick={() => setShowViewModal(false)}
-                className="text-slate-400 hover:text-slate-600 p-1.5 rounded-lg"
-              >
-                ✕
-              </button>
-            </div>
-
-            <div className="p-6 space-y-4 text-xs">
-              <div className="grid grid-cols-2 gap-3 bg-slate-50 p-4 rounded-xl border border-slate-100">
-                <div>
-                  <span className="text-slate-400 block">Category</span>
-                  <span className="font-semibold text-slate-800">{activeProduct.category?.name || "—"}</span>
-                </div>
-                <div>
-                  <span className="text-slate-400 block">Brand</span>
-                  <span className="font-semibold text-slate-800">{activeProduct.brand || "—"}</span>
-                </div>
-                <div>
-                  <span className="text-slate-400 block">Purchase Price</span>
-                  <span className="font-semibold text-slate-800">{formatINR(activeProduct.purchase_price)}</span>
-                </div>
-                <div>
-                  <span className="text-slate-400 block">Selling Price</span>
-                  <span className="font-semibold text-blue-600">{formatINR(activeProduct.selling_price)}</span>
-                </div>
-                <div>
-                  <span className="text-slate-400 block">Current Stock</span>
-                  <span className="font-bold text-emerald-600">
-                    {activeProduct.stocks?.[0]?.current_stock ?? 0} units
-                  </span>
-                </div>
-                <div>
-                  <span className="text-slate-400 block">Profit Margin</span>
-                  <span className="font-semibold text-emerald-600">
-                    {formatINR(Number(activeProduct.selling_price) - Number(activeProduct.purchase_price))}
-                  </span>
-                </div>
-              </div>
-
-              <div className="flex justify-end pt-2">
-                <button
-                  onClick={() => setShowViewModal(false)}
-                  className="px-4 py-2 bg-slate-100 text-slate-700 font-semibold rounded-lg hover:bg-slate-200 transition-colors"
-                >
-                  Close
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
+        <ViewProductItemModal
+          product={activeProduct}
+          onClose={() => {
+            setShowViewModal(false);
+            setActiveProduct(null);
+          }}
+          onEdit={(p) => openEdit(p)}
+          onAddToCart={(p) => handleAddToCart(p)}
+        />
       )}
 
       {/* DELETE CONFIRMATION MODAL */}
