@@ -13,6 +13,7 @@ import {
   setPrimaryProductImage,
   replaceProductImage,
   deleteProductImage,
+  reorderProductImages,
   setProductLocation,
   getProductLocationHistory,
   listProductsCustomerView,
@@ -60,6 +61,7 @@ router.post("/questions/:id/answer", requirePermission("products", "edit"), answ
 
 // Images
 router.post("/:productId/images", requirePermission("products", "edit"), productImageUpload.array("images", 10), uploadProductImages);
+router.put("/:productId/images/reorder", requirePermission("products", "edit"), reorderProductImages);
 router.put("/images/:imageId", requirePermission("products", "edit"), productImageUpload.single("image"), replaceProductImage);
 router.delete("/images/:imageId", requirePermission("products", "edit"), deleteProductImage);
 router.put("/images/:imageId/primary", requirePermission("products", "edit"), setPrimaryProductImage);

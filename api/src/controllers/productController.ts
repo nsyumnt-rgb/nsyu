@@ -440,6 +440,39 @@ export async function deleteProductImage(req: Request, res: Response) {
   return res.json({ success: true, message: "Image deleted" });
 }
 
+/** Reorder product photos by updating their sort_order (1st, 2nd, 3rd, 4th, etc.). */
+export async function reorderProductImages(req: Request, res: Response) {
+  const productId = Number(req.params.productId);
+  const { imageIds } = req.body;
+  if (!Array.isArray(imageIds)) {
+    return res.status(400).json({ success: false, message: "imageIds array is required" });
+  }
+
+  const product = await Product.findOne({ where: { id: productId, owner_id: req.auth!.ownerId } });
+  if (!product) {
+    return res.status(404).json({ success: false, message: "Product not found" });
+  }
+
+  // Update sort_order for each image in the order given
+  await Promise.all(
+    imageIds.map((id: number, idx: number) =>
+      ProductImage.update(
+        { sort_order: idx },
+        { where: { id, product_id: productId } }
+      )
+    )
+  );
+
+  const images = await ProductImage.findAll({
+    where: { product_id: productId },
+    order: [["sort_order", "ASC"], ["id", "ASC"]],
+  });
+
+  await logAudit({ req, module: "products", action: "reorder_images", entityType: "Product", entityId: productId, details: { imageIds } });
+
+  return res.json({ success: true, data: images });
+}
+
 /* ---------------- Location ---------------- */
 
 export async function setProductLocation(req: Request, res: Response) {

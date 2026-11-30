@@ -67,6 +67,10 @@ export function deleteProductImage(imageId: number) {
   return api.delete<ApiEnvelope<null>>(`/products/images/${imageId}`);
 }
 
+export function reorderProductImages(productId: number, imageIds: number[]) {
+  return api.put<ApiEnvelope<ProductImage[]>>(`/products/${productId}/images/reorder`, { imageIds });
+}
+
 /* ---------------- Location ---------------- */
 
 export function setProductLocation(productId: number, payload: { shopId: number; rack?: string; shelf?: string; bin?: string }) {
