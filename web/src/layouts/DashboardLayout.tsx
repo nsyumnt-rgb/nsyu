@@ -4,6 +4,7 @@ import Topbar from "./Topbar";
 import Sidebar from "./Sidebar";
 import BusinessFooter from "./BusinessFooter";
 import MobileBottomNav from "../components/MobileBottomNav";
+import ErrorBoundary from "../components/ErrorBoundary";
 
 export default function DashboardLayout() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -17,7 +18,9 @@ export default function DashboardLayout() {
         <Sidebar open={sidebarOpen} onClose={() => setSidebarOpen(false)} />
         <main className="min-w-0 flex-1 w-full max-w-full px-3 py-4 sm:px-6 sm:py-7 lg:px-8 xl:px-10 pb-28 md:pb-10 overflow-x-clip">
           <div className="mx-auto w-full max-w-[1560px] page-enter overflow-x-clip">
-            <Outlet />
+            <ErrorBoundary fallbackTitle="Module Error">
+              <Outlet />
+            </ErrorBoundary>
           </div>
         </main>
       </div>

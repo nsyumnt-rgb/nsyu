@@ -56,7 +56,7 @@ export interface DemandForecastItem {
   soldLast30Days: number;
   dailyVelocity: number;
   estimatedDaysUntilStockout: number;
-  urgency: "out_of_stock" | "critical" | "warning" | "healthy";
+  urgency: "out_of_stock" | "critical" | "warning" | "healthy" | "dead_stock";
   recommendedReorderQty: number;
 }
 

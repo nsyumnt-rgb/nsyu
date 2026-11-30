@@ -10,6 +10,7 @@ import {
   InventoryTransaction,
   Shop,
   Supplier,
+  Category,
 } from "../models";
 import { getAllowedFields } from "../middleware/permission";
 
@@ -575,6 +576,12 @@ export async function getDemandForecast(req: Request, res: Response) {
           as: "stocks",
           ...(shopId ? { where: { shop_id: shopId }, required: false } : {}),
         },
+        {
+          model: Category,
+          as: "category",
+          attributes: ["id", "name"],
+          required: false,
+        },
       ],
     });
 
@@ -601,18 +608,34 @@ export async function getDemandForecast(req: Request, res: Response) {
       else if (daysToRunOut <= 7) urgency = "warning";
       else if (sold30 === 0 && currentStock > 0) urgency = "dead_stock";
 
+      const categoryName = (p as any).category?.name || "General";
+      const minStock = Number(p.min_stock || 0);
+
       return {
         productId: p.id,
         name: p.name,
-        sku: p.sku,
-        brand: p.brand,
-        sellingPrice: Number(p.selling_price),
+        productName: p.name,
+        sku: p.sku || "",
+        brand: p.brand || "",
+        categoryName,
+        minStock,
+        sellingPrice: Number(p.selling_price || 0),
         currentStock,
         sold30Days: sold30,
+        soldLast30Days: sold30,
         dailyVelocity,
+        averageDailySales: dailyVelocity,
         daysToRunOut,
+        estimatedDaysUntilStockout: daysToRunOut,
         reorderQty,
+        recommendedReorderQty: reorderQty,
         urgency,
+        stockoutRisk:
+          urgency === "critical" || urgency === "out_of_stock"
+            ? "high"
+            : urgency === "warning"
+            ? "medium"
+            : "low",
       };
     });
 
@@ -621,14 +644,13 @@ export async function getDemandForecast(req: Request, res: Response) {
 
     return res.json({
       success: true,
-      data: {
-        forecast,
-        summary: {
-          totalProducts: forecast.length,
-          criticalCount: forecast.filter((f) => f.urgency === "critical" || f.urgency === "out_of_stock").length,
-          warningCount: forecast.filter((f) => f.urgency === "warning").length,
-          deadStockCount: forecast.filter((f) => f.urgency === "dead_stock").length,
-        },
+      data: forecast,
+      forecast,
+      summary: {
+        totalProducts: forecast.length,
+        criticalCount: forecast.filter((f) => f.urgency === "critical" || f.urgency === "out_of_stock").length,
+        warningCount: forecast.filter((f) => f.urgency === "warning").length,
+        deadStockCount: forecast.filter((f) => f.urgency === "dead_stock").length,
       },
     });
   } catch (err: any) {
@@ -657,12 +679,17 @@ export async function getSalesHeatmap(req: Request, res: Response) {
       attributes: ["id", "invoice_date", "total_amount"],
     });
 
-    // 7 rows (0: Sun to 6: Sat), 24 columns (hour 0 to 23)
-    const matrix: Array<Array<{ count: number; revenue: number }>> = Array.from({ length: 7 }, () =>
+    const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+    const hours = Array.from({ length: 24 }, (_, i) => i);
+
+    // Number matrix for 7 days x 24 hours
+    const matrix: number[][] = Array.from({ length: 7 }, () => Array(24).fill(0));
+    // Detailed matrix with counts and revenue
+    const detailedMatrix: Array<Array<{ count: number; revenue: number }>> = Array.from({ length: 7 }, () =>
       Array.from({ length: 24 }, () => ({ count: 0, revenue: 0 }))
     );
 
-    let maxCount = 0;
+    let maxSalesPerHour = 0;
     let peakDay = 0;
     let peakHour = 0;
 
@@ -672,29 +699,35 @@ export async function getSalesHeatmap(req: Request, res: Response) {
       const hour = dt.getHours(); // 0 - 23
       const rev = Number(s.total_amount || 0);
 
-      matrix[day][hour].count += 1;
-      matrix[day][hour].revenue = round2(matrix[day][hour].revenue + rev);
+      matrix[day][hour] += 1;
+      detailedMatrix[day][hour].count += 1;
+      detailedMatrix[day][hour].revenue = round2(detailedMatrix[day][hour].revenue + rev);
 
-      if (matrix[day][hour].count > maxCount) {
-        maxCount = matrix[day][hour].count;
+      if (matrix[day][hour] > maxSalesPerHour) {
+        maxSalesPerHour = matrix[day][hour];
         peakDay = day;
         peakHour = hour;
       }
     }
 
-    const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
-
     return res.json({
       success: true,
       data: {
+        days: DAYS,
+        hours,
         matrix,
-        maxCount,
+        detailedMatrix,
+        maxSalesPerHour,
+        maxCount: maxSalesPerHour,
+        peakDay: DAYS[peakDay],
+        peakHour,
         peakTime: {
           day: DAYS[peakDay],
           dayIndex: peakDay,
           hour: peakHour,
           formatted: `${DAYS[peakDay]} at ${peakHour}:00`,
         },
+        totalSalesCount: sales.length,
         totalSalesAnalyzed: sales.length,
       },
     });

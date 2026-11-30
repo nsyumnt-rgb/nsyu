@@ -8,6 +8,7 @@ import CustomerPortalLayout from "./layouts/CustomerPortalLayout";
 import MarketLayout from "./layouts/MarketLayout";
 import AdminLayout from "./layouts/AdminLayout";
 import { RedirectWithQuery } from "./components/PageTabs";
+import ErrorBoundary from "./components/ErrorBoundary";
 
 /* Lazy-loaded Pages */
 // Market Pages (Customer B2C Ordering)
@@ -81,8 +82,9 @@ function PageLoader() {
 export default function App() {
   return (
     <HashRouter>
-      <Suspense fallback={<PageLoader />}>
-        <Routes>
+      <ErrorBoundary>
+        <Suspense fallback={<PageLoader />}>
+          <Routes>
           {/* ───────────────────────────────────────────────────────────── */}
           {/* ROLE 3: CUSTOMER — Public Marketplace & Ordering             */}
           {/* ───────────────────────────────────────────────────────────── */}
@@ -201,6 +203,7 @@ export default function App() {
           <Route path="*" element={<NotFound />} />
         </Routes>
       </Suspense>
+      </ErrorBoundary>
     </HashRouter>
   );
 }

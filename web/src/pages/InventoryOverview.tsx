@@ -9,6 +9,7 @@ import { useAuthStore } from "../store/authStore";
 import RequireModule from "../components/RequireModule";
 import ProductItemIcon from "../components/ProductItemIcon";
 import DemandForecastTable from "../components/DemandForecastTable";
+import ErrorBoundary from "../components/ErrorBoundary";
 import type { InventoryTransaction, Product } from "../types";
 import { EmptyState, Icon, Meter, PageHeader, Pagination, SearchInput, Segmented, StatCard, Toast } from "../components/ui";
 
@@ -275,7 +276,9 @@ function InventoryInner() {
 
           {tab === "forecast" ? (
             <div className="p-3 sm:p-4">
-              <DemandForecastTable />
+              <ErrorBoundary compact fallbackTitle="Stock Demand Forecast Unavailable">
+                <DemandForecastTable />
+              </ErrorBoundary>
             </div>
           ) : tab === "movements" ? (
             <MovementList moves={moves} loading={loading} full />

@@ -13,33 +13,48 @@ export default function DemandForecastTable() {
     setLoading(true);
     getDemandForecastApi(shopId ? { shopId } : undefined)
       .then((res) => {
-        if (res.data?.data) {
-          setItems(res.data.data);
+        const raw = res.data?.data;
+        if (Array.isArray(raw)) {
+          setItems(raw);
+        } else if (raw && Array.isArray((raw as any).forecast)) {
+          setItems((raw as any).forecast);
+        } else if (Array.isArray((res.data as any)?.forecast)) {
+          setItems((res.data as any).forecast);
+        } else {
+          setItems([]);
         }
       })
-      .catch((err) => console.error("Failed to load demand forecast:", err))
+      .catch((err) => {
+        console.error("Failed to load demand forecast:", err);
+        setItems([]);
+      })
       .finally(() => setLoading(false));
   }, [shopId]);
 
+  const safeItems = Array.isArray(items) ? items : [];
+
   const filteredItems = useMemo(() => {
-    return items.filter((item) => {
+    return safeItems.filter((item) => {
+      if (!item) return false;
       if (filter !== "all" && item.urgency !== filter) return false;
       if (search.trim()) {
         const query = search.toLowerCase();
-        return (
-          item.productName.toLowerCase().includes(query) ||
-          item.sku.toLowerCase().includes(query) ||
-          item.categoryName.toLowerCase().includes(query)
-        );
+        const pName = (item.productName || (item as any).name || "").toLowerCase();
+        const sku = (item.sku || "").toLowerCase();
+        const cat = (item.categoryName || "").toLowerCase();
+        return pName.includes(query) || sku.includes(query) || cat.includes(query);
       }
       return true;
     });
-  }, [items, filter, search]);
+  }, [safeItems, filter, search]);
 
-  const outOfStockCount = items.filter((i) => i.urgency === "out_of_stock").length;
-  const criticalCount = items.filter((i) => i.urgency === "critical").length;
-  const warningCount = items.filter((i) => i.urgency === "warning").length;
-  const totalReorderQty = items.reduce((sum, i) => sum + i.recommendedReorderQty, 0);
+  const outOfStockCount = safeItems.filter((i) => i.urgency === "out_of_stock").length;
+  const criticalCount = safeItems.filter((i) => i.urgency === "critical").length;
+  const warningCount = safeItems.filter((i) => i.urgency === "warning").length;
+  const totalReorderQty = safeItems.reduce(
+    (sum, i) => sum + Number(i.recommendedReorderQty ?? (i as any).reorderQty ?? 0),
+    0
+  );
 
   const urgencyBadge = (urgency: DemandForecastItem["urgency"], days: number) => {
     switch (urgency) {
@@ -153,43 +168,55 @@ export default function DemandForecastTable() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {filteredItems.map((item) => (
-                <tr key={item.productId} className="hover:bg-slate-50/70 transition-colors">
-                  <td className="py-2.5 px-3">
-                    <span className="font-bold text-slate-900 block truncate max-w-[220px]">
-                      {item.productName}
-                    </span>
-                    <span className="text-[10.5px] font-mono text-slate-400">{item.sku}</span>
-                  </td>
-                  <td className="py-2.5 px-3 text-slate-600 font-medium">{item.categoryName}</td>
-                  <td className="py-2.5 px-3 text-right font-bold tabular">
-                    <span className={item.currentStock <= item.minStock ? "text-rose-600" : "text-slate-800"}>
-                      {item.currentStock}
-                    </span>
-                    <span className="text-[10px] text-slate-400 block font-normal">
-                      Min: {item.minStock}
-                    </span>
-                  </td>
-                  <td className="py-2.5 px-3 text-right font-semibold text-slate-700 tabular">
-                    {item.soldLast30Days}
-                  </td>
-                  <td className="py-2.5 px-3 text-right font-mono text-slate-600 tabular">
-                    {item.dailyVelocity > 0 ? `${item.dailyVelocity.toFixed(1)}/day` : "—"}
-                  </td>
-                  <td className="py-2.5 px-3 text-center">
-                    {urgencyBadge(item.urgency, item.estimatedDaysUntilStockout)}
-                  </td>
-                  <td className="py-2.5 px-3 text-right">
-                    {item.recommendedReorderQty > 0 ? (
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 bg-indigo-50 text-indigo-700 font-bold rounded-md font-mono text-[11px]">
-                        +{item.recommendedReorderQty} units
+              {filteredItems.map((item) => {
+                const pName = item.productName || (item as any).name || "Unnamed Product";
+                const sku = item.sku || "—";
+                const catName = item.categoryName || "General";
+                const currStock = Number(item.currentStock || 0);
+                const minStock = Number((item as any).minStock || 0);
+                const sold30 = Number(item.soldLast30Days ?? (item as any).sold30Days ?? 0);
+                const velocity = Number(item.dailyVelocity ?? (item as any).averageDailySales ?? 0);
+                const daysUntil = Number(item.estimatedDaysUntilStockout ?? (item as any).daysToRunOut ?? 999);
+                const reorder = Number(item.recommendedReorderQty ?? (item as any).reorderQty ?? 0);
+
+                return (
+                  <tr key={item.productId} className="hover:bg-slate-50/70 transition-colors">
+                    <td className="py-2.5 px-3">
+                      <span className="font-bold text-slate-900 block truncate max-w-[220px]">
+                        {pName}
                       </span>
-                    ) : (
-                      <span className="text-slate-400 text-[11px]">—</span>
-                    )}
-                  </td>
-                </tr>
-              ))}
+                      <span className="text-[10.5px] font-mono text-slate-400">{sku}</span>
+                    </td>
+                    <td className="py-2.5 px-3 text-slate-600 font-medium">{catName}</td>
+                    <td className="py-2.5 px-3 text-right font-bold tabular">
+                      <span className={currStock <= minStock ? "text-rose-600" : "text-slate-800"}>
+                        {currStock}
+                      </span>
+                      <span className="text-[10px] text-slate-400 block font-normal">
+                        Min: {minStock}
+                      </span>
+                    </td>
+                    <td className="py-2.5 px-3 text-right font-semibold text-slate-700 tabular">
+                      {sold30}
+                    </td>
+                    <td className="py-2.5 px-3 text-right font-mono text-slate-600 tabular">
+                      {velocity > 0 ? `${velocity.toFixed(1)}/day` : "—"}
+                    </td>
+                    <td className="py-2.5 px-3 text-center">
+                      {urgencyBadge(item.urgency, daysUntil)}
+                    </td>
+                    <td className="py-2.5 px-3 text-right">
+                      {reorder > 0 ? (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 bg-indigo-50 text-indigo-700 font-bold rounded-md font-mono text-[11px]">
+                          +{reorder} units
+                        </span>
+                      ) : (
+                        <span className="text-slate-400 text-[11px]">—</span>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>

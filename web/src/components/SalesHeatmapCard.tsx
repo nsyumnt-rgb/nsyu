@@ -31,7 +31,12 @@ export default function SalesHeatmapCard() {
     );
   }
 
-  if (!data || !data.matrix || data.totalSalesCount === 0) {
+  const DEFAULT_DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+  const DEFAULT_HOURS = Array.from({ length: 24 }, (_, i) => i);
+
+  const totalSales = data?.totalSalesCount ?? (data as any)?.totalSalesAnalyzed ?? 0;
+
+  if (!data || !data.matrix || totalSales === 0) {
     return (
       <div className="card p-6 space-y-3">
         <div className="flex items-center gap-2">
@@ -45,7 +50,13 @@ export default function SalesHeatmapCard() {
     );
   }
 
-  const { days, hours, matrix, maxSalesPerHour, peakDay, peakHour, totalSalesCount } = data;
+  const days = Array.isArray(data.days) && data.days.length ? data.days : DEFAULT_DAYS;
+  const hours = Array.isArray(data.hours) && data.hours.length ? data.hours : DEFAULT_HOURS;
+  const matrix = Array.isArray(data.matrix) ? data.matrix : [];
+  const maxSalesPerHour = Number(data.maxSalesPerHour ?? (data as any).maxCount ?? 1);
+  const peakDay = data.peakDay || (data as any).peakTime?.day || "";
+  const peakHour = Number(data.peakHour ?? (data as any).peakTime?.hour ?? 0);
+  const totalSalesCount = totalSales;
 
   const getCellColor = (count: number) => {
     if (count === 0) return "bg-slate-100 hover:bg-slate-200";
@@ -139,7 +150,13 @@ export default function SalesHeatmapCard() {
                   {day.slice(0, 3)}
                 </span>
                 {hours.map((h, hIdx) => {
-                  const count = matrix[dIdx]?.[hIdx] || 0;
+                  const cell = matrix[dIdx]?.[hIdx];
+                  const count =
+                    typeof cell === "number"
+                      ? cell
+                      : typeof cell === "object" && cell !== null
+                      ? Number((cell as any).count || 0)
+                      : 0;
                   return (
                     <div
                       key={h}

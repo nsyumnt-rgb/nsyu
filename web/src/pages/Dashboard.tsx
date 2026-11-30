@@ -9,6 +9,7 @@ import ReferenceLink from "../components/ReferenceLink";
 import ProductItemIcon from "../components/ProductItemIcon";
 import SalesHeatmapCard from "../components/SalesHeatmapCard";
 import DemandForecastTable from "../components/DemandForecastTable";
+import ErrorBoundary from "../components/ErrorBoundary";
 import { Avatar, DeltaPill, EmptyState, Icon, Meter, Segmented, StatCard, TONE, Toast } from "../components/ui";
 
 /* ───────────────────────── period helpers ───────────────────────── */
@@ -440,8 +441,12 @@ export default function Dashboard() {
 
       {/* Sales Heatmap & Demand Forecast Analytics (Features 294, 295) */}
       <div className="space-y-5">
-        <SalesHeatmapCard />
-        <DemandForecastTable />
+        <ErrorBoundary compact fallbackTitle="Sales Activity Heatmap Unavailable">
+          <SalesHeatmapCard />
+        </ErrorBoundary>
+        <ErrorBoundary compact fallbackTitle="Stock Demand Forecast Unavailable">
+          <DemandForecastTable />
+        </ErrorBoundary>
       </div>
 
       {/* Top customer dues + Operations Grid */}
