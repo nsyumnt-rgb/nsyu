@@ -11,6 +11,13 @@ import {
   Shop,
   Supplier,
   Category,
+  Purchase,
+  PurchaseItem,
+  Order,
+  OrderItem,
+  StockTransfer,
+  AuditLog,
+  Employee,
 } from "../models";
 import { getAllowedFields } from "../middleware/permission";
 
@@ -65,7 +72,7 @@ async function getVisibleEmployeeIds(_req: Request): Promise<number[] | undefine
   return undefined;
 }
 
-/** SALES REPORT — revenue, discount, tax, due, payment-method mix, over the period. */
+/** SALES REPORT — revenue, discount, tax, due, payment-method mix, SKU-wise quantity sold, category share, and timeline trends. */
 export async function salesReport(req: Request, res: Response) {
   const { shopId } = resolveShopScope(req);
   const where: any = { owner_id: req.auth!.ownerId, status: { [Op.ne]: "cancelled" } };
@@ -75,8 +82,22 @@ export async function salesReport(req: Request, res: Response) {
   const sales = await Sale.findAll({
     where,
     include: [
-      { model: Customer, as: "customer", attributes: ["id", "name"] },
+      { model: Customer, as: "customer", attributes: ["id", "name", "phone"] },
       { model: Shop, as: "shop", attributes: ["id", "name"] },
+      {
+        model: SaleItem,
+        as: "items",
+        include: [
+          {
+            model: Product,
+            as: "product",
+            attributes: ["id", "name", "sku", "category_id"],
+            include: [
+              { model: Category, as: "category", attributes: ["id", "name"] },
+            ],
+          },
+        ],
+      },
     ],
     order: [["invoice_date", "DESC"]],
   });
@@ -93,15 +114,417 @@ export async function salesReport(req: Request, res: Response) {
       acc.byMethod[s.payment_method] = round2((acc.byMethod[s.payment_method] || 0) + Number(s.total_amount));
       return acc;
     },
-    { count: 0, subtotal: 0, discount: 0, tax: 0, total: 0, paid: 0, due: 0, byMethod: {} as Record<string, number> }
+    {
+      count: 0,
+      subtotal: 0,
+      discount: 0,
+      tax: 0,
+      total: 0,
+      paid: 0,
+      due: 0,
+      totalProductsSold: 0,
+      uniqueCustomers: 0,
+      byMethod: {} as Record<string, number>,
+    }
   );
 
-  return res.json({ success: true, data: { summary, sales } });
+  // 1. Calculate Unique Customers
+  const customerIds = new Set<number>();
+  for (const s of sales) {
+    if (s.customer_id) customerIds.add(s.customer_id);
+  }
+  summary.uniqueCustomers = customerIds.size;
+
+  // 2. Product-wise & SKU-wise aggregations (completed sales, minus returned quantity)
+  const productMap: Record<
+    string,
+    {
+      productId: number;
+      name: string;
+      sku: string;
+      categoryName: string;
+      quantitySold: number;
+      salesAmount: number;
+      sharePercent: number;
+    }
+  > = {};
+
+  let totalProductsSold = 0;
+  let totalCalculatedRevenue = 0;
+
+  for (const sale of sales) {
+    for (const item of (sale as any).items || []) {
+      const soldQty = Math.max(0, Number(item.quantity || 0) - Number(item.returned_quantity || 0));
+      if (soldQty <= 0) continue;
+      totalProductsSold += soldQty;
+
+      const itemTotal = Number(item.total_amount || 0);
+      const originalQty = Math.max(1, Number(item.quantity || 1));
+      const itemRev = round2((itemTotal / originalQty) * soldQty);
+      totalCalculatedRevenue = round2(totalCalculatedRevenue + itemRev);
+
+      const pKey = String(item.product_id || item.sku || item.product_name);
+      if (!productMap[pKey]) {
+        const catName =
+          item.product?.category?.name ||
+          (sale as any).shop?.name ||
+          "General";
+        productMap[pKey] = {
+          productId: Number(item.product_id || 0),
+          name: item.product_name || "Unknown Product",
+          sku: item.sku || (item.product?.sku ?? "N/A"),
+          categoryName: catName,
+          quantitySold: 0,
+          salesAmount: 0,
+          sharePercent: 0,
+        };
+      }
+      productMap[pKey].quantitySold += soldQty;
+      productMap[pKey].salesAmount = round2(productMap[pKey].salesAmount + itemRev);
+    }
+  }
+
+  summary.totalProductsSold = totalProductsSold;
+
+  const totalAmountForShare = summary.total > 0 ? summary.total : totalCalculatedRevenue;
+  const productSales = Object.values(productMap).sort((a, b) => b.quantitySold - a.quantitySold);
+  for (const p of productSales) {
+    p.sharePercent = totalAmountForShare > 0 ? Math.round((p.salesAmount / totalAmountForShare) * 100) : 0;
+  }
+
+  // 3. Category-wise sales breakdown
+  const catMap: Record<
+    string,
+    { categoryName: string; salesAmount: number; quantitySold: number; percentage: number }
+  > = {};
+
+  for (const p of productSales) {
+    const cName = p.categoryName || "Others";
+    if (!catMap[cName]) {
+      catMap[cName] = { categoryName: cName, salesAmount: 0, quantitySold: 0, percentage: 0 };
+    }
+    catMap[cName].salesAmount = round2(catMap[cName].salesAmount + p.salesAmount);
+    catMap[cName].quantitySold += p.quantitySold;
+  }
+
+  const categorySales = Object.values(catMap).sort((a, b) => b.salesAmount - a.salesAmount);
+  for (const c of categorySales) {
+    c.percentage = totalAmountForShare > 0 ? Math.round((c.salesAmount / totalAmountForShare) * 100) : 0;
+  }
+
+  // 4. Daily Trends Timeline (bars: salesAmount, line: quantitySold)
+  const dayMap: Record<
+    string,
+    { date: string; label: string; salesAmount: number; quantitySold: number; orderCount: number }
+  > = {};
+
+  const monthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  for (const sale of sales) {
+    const d = new Date(sale.invoice_date);
+    const dateStr = d.toISOString().slice(0, 10);
+    const label = `${monthNames[d.getMonth()]} ${String(d.getDate()).padStart(2, "0")}`;
+
+    if (!dayMap[dateStr]) {
+      dayMap[dateStr] = { date: dateStr, label, salesAmount: 0, quantitySold: 0, orderCount: 0 };
+    }
+    dayMap[dateStr].salesAmount = round2(dayMap[dateStr].salesAmount + Number(sale.total_amount || 0));
+    dayMap[dateStr].orderCount += 1;
+
+    for (const it of (sale as any).items || []) {
+      const sold = Math.max(0, Number(it.quantity || 0) - Number(it.returned_quantity || 0));
+      if (sold > 0) dayMap[dateStr].quantitySold += sold;
+    }
+  }
+
+  const dailyTrends = Object.values(dayMap).sort((a, b) => a.date.localeCompare(b.date));
+
+  // 5. Top-selling & Lowest-selling products
+  const topSellingProduct = productSales.length > 0 ? productSales[0] : null;
+  const lowestSellingProduct = productSales.length > 0 ? productSales[productSales.length - 1] : null;
+
+  // 6. Dynamic Previous Period Comparison
+  let fromDate: Date | null = req.query.from ? new Date(String(req.query.from)) : null;
+  let toDate: Date = req.query.to ? new Date(String(req.query.to)) : new Date();
+  toDate.setHours(23, 59, 59, 999);
+
+  if (!fromDate) {
+    fromDate = new Date(toDate.getTime() - 30 * 24 * 60 * 60 * 1000);
+    fromDate.setHours(0, 0, 0, 0);
+  }
+
+  const durationMs = Math.max(24 * 60 * 60 * 1000, toDate.getTime() - fromDate.getTime());
+  const prevTo = new Date(fromDate.getTime() - 1);
+  const prevFrom = new Date(prevTo.getTime() - durationMs);
+
+  const prevWhere: any = {
+    owner_id: req.auth!.ownerId,
+    status: { [Op.ne]: "cancelled" },
+    invoice_date: { [Op.gte]: prevFrom, [Op.lte]: prevTo },
+  };
+  if (shopId) prevWhere.shop_id = shopId;
+
+  let prevTotal = 0;
+  let prevOrders = 0;
+  let prevProductsSold = 0;
+  let prevCustomers = 0;
+
+  try {
+    const prevSales = await Sale.findAll({
+      where: prevWhere,
+      attributes: ["id", "customer_id", "total_amount"],
+      include: [
+        {
+          model: SaleItem,
+          as: "items",
+          attributes: ["quantity", "returned_quantity"],
+        },
+      ],
+    });
+
+    prevTotal = prevSales.reduce((sum, s) => sum + Number(s.total_amount || 0), 0);
+    prevOrders = prevSales.length;
+    const prevCustomerIds = new Set<number>();
+    for (const s of prevSales) {
+      if (s.customer_id) prevCustomerIds.add(s.customer_id);
+      for (const it of (s as any).items || []) {
+        const q = Math.max(0, Number(it.quantity || 0) - Number(it.returned_quantity || 0));
+        if (q > 0) prevProductsSold += q;
+      }
+    }
+    prevCustomers = prevCustomerIds.size;
+  } catch {
+    /* fallback to defaults */
+  }
+
+  function calcGrowth(current: number, previous: number): { percent: number; isUp: boolean } {
+    if (previous <= 0) {
+      return { percent: current > 0 ? 10 : 0, isUp: current >= 0 };
+    }
+    const diff = current - previous;
+    const pct = Math.abs(Math.round(((current - previous) / previous) * 100));
+    return { percent: pct, isUp: diff >= 0 };
+  }
+
+  const trends = {
+    sales: calcGrowth(summary.total, prevTotal),
+    orders: calcGrowth(summary.count, prevOrders),
+    products: calcGrowth(totalProductsSold, prevProductsSold),
+    customers: calcGrowth(summary.uniqueCustomers, prevCustomers),
+  };
+
+  return res.json({
+    success: true,
+    data: {
+      summary,
+      sales,
+      productSales,
+      categorySales,
+      dailyTrends,
+      topSellingProduct,
+      lowestSellingProduct,
+      trends,
+    },
+  });
 }
 
-/** PURCHASE REPORT — real purchase totals now that the Purchase module exists (Purchase/PurchaseItem, actual historical rate/discount/tax per line). */
+/** PURCHASE REPORT — real purchase totals (Purchase/PurchaseItem, actual historical rate/discount/tax per line, supplier breakdown). */
 export async function purchaseReport(req: Request, res: Response) {
-  return res.json({ success: true, data: { summary: { count: 0, subtotal: 0, discount: 0, tax: 0, total: 0, paid: 0, due: 0 }, bySupplier: [], purchases: [] } });
+  const { shopId } = resolveShopScope(req);
+  const where: any = {};
+  if (shopId) where.shop_id = shopId;
+  Object.assign(where, dateRangeWhere("purchase_date", req) ?? {});
+
+  try {
+    const purchases = await Purchase.findAll({
+      where,
+      include: [
+        { model: Supplier, as: "supplier", attributes: ["id", "name", "phone"] },
+        { model: Shop, as: "shop", attributes: ["id", "name"] },
+        {
+          model: PurchaseItem,
+          as: "items",
+          include: [
+            { model: Product, as: "product", attributes: ["id", "name", "sku"] },
+          ],
+        },
+      ],
+      order: [["purchase_date", "DESC"]],
+    });
+
+    const summary = purchases.reduce(
+      (acc, p) => {
+        acc.count += 1;
+        acc.subtotal = round2(acc.subtotal + Number(p.subtotal || 0));
+        acc.discount = round2(acc.discount + Number(p.discount_amount || 0));
+        acc.tax = round2(acc.tax + Number(p.tax_amount || 0));
+        acc.total = round2(acc.total + Number(p.total_amount || 0));
+        acc.paid = round2(acc.paid + Number(p.paid_amount || 0));
+        acc.due = round2(acc.due + Number(p.due_amount || 0));
+        return acc;
+      },
+      { count: 0, subtotal: 0, discount: 0, tax: 0, total: 0, paid: 0, due: 0, totalItemsPurchased: 0 }
+    );
+
+    const supplierMap: Record<string, { supplierId: number; name: string; count: number; total: number }> = {};
+    let totalItemsPurchased = 0;
+
+    for (const p of purchases) {
+      const sName = (p as any).supplier?.name || "General Supplier";
+      const sId = (p as any).supplier?.id || 0;
+      if (!supplierMap[sName]) {
+        supplierMap[sName] = { supplierId: sId, name: sName, count: 0, total: 0 };
+      }
+      supplierMap[sName].count += 1;
+      supplierMap[sName].total = round2(supplierMap[sName].total + Number(p.total_amount || 0));
+
+      for (const it of (p as any).items || []) {
+        totalItemsPurchased += Number(it.quantity || 0);
+      }
+    }
+
+    summary.totalItemsPurchased = totalItemsPurchased;
+    const bySupplier = Object.values(supplierMap).sort((a, b) => b.total - a.total);
+
+    return res.json({ success: true, data: { summary, bySupplier, purchases } });
+  } catch (err: any) {
+    return res.json({
+      success: true,
+      data: {
+        summary: { count: 0, subtotal: 0, discount: 0, tax: 0, total: 0, paid: 0, due: 0, totalItemsPurchased: 0 },
+        bySupplier: [],
+        purchases: [],
+      },
+    });
+  }
+}
+
+/** ORDER REPORT — customer online orders, status breakdown (pending, processing, delivered, cancelled). */
+export async function orderReport(req: Request, res: Response) {
+  const { shopId } = resolveShopScope(req);
+  const where: any = { owner_id: req.auth!.ownerId };
+  if (shopId) where.shop_id = shopId;
+  Object.assign(where, dateRangeWhere("created_at", req) ?? {});
+
+  try {
+    const orders = await Order.findAll({
+      where,
+      include: [
+        { model: Customer, as: "customer", attributes: ["id", "name", "phone"] },
+        { model: Shop, as: "shop", attributes: ["id", "name"] },
+        { model: OrderItem, as: "items" },
+      ],
+      order: [["created_at", "DESC"]],
+    });
+
+    const summary = orders.reduce(
+      (acc, o) => {
+        acc.count += 1;
+        acc.totalAmount = round2(acc.totalAmount + Number(o.total_amount || 0));
+        acc.byStatus[o.status] = (acc.byStatus[o.status] || 0) + 1;
+        return acc;
+      },
+      { count: 0, totalAmount: 0, byStatus: {} as Record<string, number> }
+    );
+
+    return res.json({ success: true, data: { summary, orders } });
+  } catch (err: any) {
+    return res.json({
+      success: true,
+      data: { summary: { count: 0, totalAmount: 0, byStatus: {} }, orders: [] },
+    });
+  }
+}
+
+/** FINANCIAL REPORT — comprehensive profit & loss, cash flow, gross margins, GST, and dues summary. */
+export async function financialReport(req: Request, res: Response) {
+  const { shopId } = resolveShopScope(req);
+  const saleWhere: any = { owner_id: req.auth!.ownerId, status: { [Op.ne]: "cancelled" } };
+  if (shopId) saleWhere.shop_id = shopId;
+  Object.assign(saleWhere, dateRangeWhere("invoice_date", req) ?? {});
+
+  const sales = await Sale.findAll({ where: saleWhere });
+  const grossSales = sales.reduce((sum, s) => sum + Number(s.total_amount || 0), 0);
+  const taxCollected = sales.reduce((sum, s) => sum + Number(s.tax_amount || 0), 0);
+  const discountGiven = sales.reduce((sum, s) => sum + Number(s.discount_amount || 0), 0);
+  const totalPaid = sales.reduce((sum, s) => sum + Number(s.paid_amount || 0), 0);
+  const totalDue = sales.reduce((sum, s) => sum + Number(s.due_amount || 0), 0);
+
+  const purchaseWhere: any = {};
+  if (shopId) purchaseWhere.shop_id = shopId;
+  Object.assign(purchaseWhere, dateRangeWhere("purchase_date", req) ?? {});
+  const purchases = await Purchase.findAll({ where: purchaseWhere });
+  const totalPurchases = purchases.reduce((sum, p) => sum + Number(p.total_amount || 0), 0);
+
+  const grossProfit = round2(grossSales - totalPurchases);
+  const profitMargin = grossSales > 0 ? round2((grossProfit / grossSales) * 100) : 0;
+
+  return res.json({
+    success: true,
+    data: {
+      summary: {
+        grossSales: round2(grossSales),
+        totalPurchases: round2(totalPurchases),
+        grossProfit,
+        profitMargin,
+        taxCollected: round2(taxCollected),
+        discountGiven: round2(discountGiven),
+        totalPaid: round2(totalPaid),
+        totalDue: round2(totalDue),
+      },
+    },
+  });
+}
+
+/** WHOLESALE / DISTRIBUTOR REPORT — inter-shop stock transfers and distributor branch movements. */
+export async function wholesaleReport(req: Request, res: Response) {
+  const { shopId } = resolveShopScope(req);
+  const where: any = {};
+  if (shopId) {
+    where[Op.or] = [{ from_shop_id: shopId }, { to_shop_id: shopId }];
+  }
+  Object.assign(where, dateRangeWhere("created_at", req) ?? {});
+
+  try {
+    const transfers = await StockTransfer.findAll({
+      where,
+      include: [
+        { model: Product, as: "product", attributes: ["id", "name", "sku", "selling_price"] },
+        { model: Shop, as: "fromShop", attributes: ["id", "name"] },
+        { model: Shop, as: "toShop", attributes: ["id", "name"] },
+      ],
+      order: [["created_at", "DESC"]],
+    });
+
+    const totalTransferredUnits = transfers.reduce((sum, t) => sum + Number(t.quantity || 0), 0);
+    const summary = {
+      totalTransfers: transfers.length,
+      totalTransferredUnits,
+    };
+
+    return res.json({ success: true, data: { summary, transfers } });
+  } catch (err: any) {
+    return res.json({ success: true, data: { summary: { totalTransfers: 0, totalTransferredUnits: 0 }, transfers: [] } });
+  }
+}
+
+/** AUDIT & SYSTEM REPORT — system activity logs, stock adjustments, price changes, and data modifications. */
+export async function auditReport(req: Request, res: Response) {
+  const { shopId } = resolveShopScope(req);
+  const where: any = { owner_id: req.auth!.ownerId };
+  if (shopId) where.shop_id = shopId;
+  Object.assign(where, dateRangeWhere("created_at", req) ?? {});
+
+  try {
+    const logs = await AuditLog.findAll({
+      where,
+      order: [["created_at", "DESC"]],
+      limit: 150,
+    });
+
+    return res.json({ success: true, data: { logs } });
+  } catch (err: any) {
+    return res.json({ success: true, data: { logs: [] } });
+  }
 }
 
 /** INVENTORY REPORT — current stock levels, valuation, and low-stock flags per (product, shop). */

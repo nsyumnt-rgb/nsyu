@@ -19,6 +19,10 @@ import {
   advanceReport,
   getDemandForecast,
   getSalesHeatmap,
+  orderReport,
+  financialReport,
+  wholesaleReport,
+  auditReport,
 } from "../controllers/reportController";
 
 const router = Router();
@@ -36,6 +40,10 @@ router.get("/emi", emiReport);
 router.get("/payments", paymentsReport);
 router.get("/shop-performance", shopPerformanceReport);
 router.get("/product-performance", productPerformanceReport);
+router.get("/orders", orderReport);
+router.get("/financials", financialReport);
+router.get("/wholesale", wholesaleReport);
+router.get("/audit", auditReport);
 router.get("/attendance", attendanceReport);
 router.get("/salary", salaryReport);
 router.get("/payroll", payrollReport);

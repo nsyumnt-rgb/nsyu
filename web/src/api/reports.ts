@@ -14,6 +14,26 @@ export function getSalesReport(params?: ReportParams) {
 
 
 
+export function getPurchaseReport(params?: ReportParams) {
+  return api.get<ApiEnvelope<any>>("/reports/purchase", { params });
+}
+
+export function getOrderReport(params?: ReportParams) {
+  return api.get<ApiEnvelope<any>>("/reports/orders", { params });
+}
+
+export function getFinancialReport(params?: ReportParams) {
+  return api.get<ApiEnvelope<any>>("/reports/financials", { params });
+}
+
+export function getWholesaleReport(params?: ReportParams) {
+  return api.get<ApiEnvelope<any>>("/reports/wholesale", { params });
+}
+
+export function getAuditReport(params?: ReportParams) {
+  return api.get<ApiEnvelope<any>>("/reports/audit", { params });
+}
+
 export function getInventoryReport(params?: ReportParams) {
   return api.get<ApiEnvelope<any>>("/reports/inventory", { params });
 }
