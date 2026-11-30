@@ -1,4 +1,5 @@
-import { Request, Response } from "express";
+import { Request, Response } from "express";
+import { getPlatformSettings, lockedMenusForShop } from "../utils/platformSettings";
 import bcrypt from "bcryptjs";
 import { Owner, Role, RolePermission, RoleFieldPermission, RefreshToken, Shop, ShopModule, ShopPortalSettings, Employee } from "../models";
 import { employeeAssignments, resolveEmployeeAccess } from "../utils/employeeAccess";
@@ -17,6 +18,11 @@ export async function registerOwner(req: Request, res: Response) {
   const { name, email, password, phone, shopName, shopCode, address } = req.body;
   if (!name || !email || !password) {
     return res.status(400).json({ success: false, message: "name, email and password are required" });
+  }
+
+  const platform = await getPlatformSettings();
+  if (!platform.allow_shop_signup) {
+    return res.status(403).json({ success: false, message: "New sign-ups are closed right now. Please contact support." });
   }
 
   const normalizedEmail = String(email).trim().toLowerCase();
@@ -58,7 +64,7 @@ export async function registerOwner(req: Request, res: Response) {
     phone: phone ? String(phone).trim() : null,
     email: normalizedEmail,
     address: address ? String(address).trim() : null,
-    status: "pending_approval",
+    status: platform.auto_approve_shops ? "active" : "pending_approval",
   });
 
   // Initialize Customer Portal settings for this shop
@@ -318,6 +324,11 @@ export async function getMe(req: Request, res: Response) {
     }
   }
 
+  // Menus switched off by the super admin, and the platform-wide announcement.
+  const lockedModules = auth.isSuperAdmin ? [] : await lockedMenusForShop(auth.shopId);
+  lockedModules.forEach((m) => (permissions[m] = { can_view: false, can_create: false, can_edit: false, can_delete: false }));
+  const platformAnnouncement = auth.isSuperAdmin ? "" : (await getPlatformSettings()).announcement || "";
+
   if (auth.isOwner) {
     const owner = await Owner.findByPk(auth.ownerId, { attributes: { exclude: ["password"] } });
     if (owner?.is_super_admin || auth.isSuperAdmin) {
@@ -347,6 +358,8 @@ export async function getMe(req: Request, res: Response) {
         roleName: "Owner",
         permissions,
         fieldPermissions,
+        lockedModules,
+        platformAnnouncement,
       },
     });
   }
@@ -368,6 +381,8 @@ export async function getMe(req: Request, res: Response) {
         assignedShopIds: assignments.map((a: any) => a.shop_id),
         permissions,
         fieldPermissions,
+        lockedModules,
+        platformAnnouncement,
       },
     });
   }

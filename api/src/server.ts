@@ -6,7 +6,7 @@ dotenv.config();
 import app from "./app";
 import { DataTypes } from "sequelize";
 import { sequelize, Product } from "./models";
-import { setVisibilityColumnReady } from "./utils/productVisibility";
+import { setVisibilityColumnReady, setAdminBlockColumnReady } from "./utils/productVisibility";
 import { startMessagingWorker } from "./utils/messaging/engine";
 
 const PORT = process.env.PORT || 5000;
@@ -326,6 +326,34 @@ async function ensureProductReviewsAndAlertsSchema() {
   }
 }
 
+/** Super admin: platform settings, subscriptions, and product blocking (additive, idempotent). */
+async function ensurePlatformAdminSchema() {
+  try {
+    const { PlatformSetting, SubscriptionPlan, ShopSubscription, SubscriptionPayment } = await import("./models/Platform");
+    for (const m of [PlatformSetting, SubscriptionPlan, ShopSubscription, SubscriptionPayment]) await m.sync();
+    console.log("✅ Platform admin schema verified");
+  } catch (err) {
+    console.warn("⚠️ Platform admin schema — check warning:", err);
+  }
+  try {
+    const qi = sequelize.getQueryInterface();
+    const cols = await qi.describeTable("products");
+    if (!cols.admin_blocked) {
+      await qi.addColumn("products", "admin_blocked", { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false });
+      console.log("✅ products.admin_blocked column added");
+    }
+    if (!cols.admin_block_reason) {
+      await qi.addColumn("products", "admin_block_reason", { type: DataTypes.STRING(255), allowNull: true });
+    }
+    setAdminBlockColumnReady(true);
+  } catch (err) {
+    setAdminBlockColumnReady(false);
+    Product.removeAttribute("admin_blocked");
+    Product.removeAttribute("admin_block_reason");
+    console.warn("⚠️ products.admin_blocked unavailable — product blocking is off:", err);
+  }
+}
+
 async function start() {
   try {
     await sequelize.authenticate();
@@ -343,6 +371,7 @@ async function start() {
     await ensureShopEmailColumns();
     await ensureStockTransferSchema();
     await ensureProductReviewsAndAlertsSchema();
+    await ensurePlatformAdminSchema();
 
     app.listen(Number(PORT), "0.0.0.0", () => {
       console.log(`🚀 NSYU Business API running on port ${PORT} (0.0.0.0)`);

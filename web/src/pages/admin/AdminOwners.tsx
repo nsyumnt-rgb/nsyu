@@ -6,8 +6,9 @@ import {
   toggleAdminOwnerStatus,
   type AdminOwnerItem,
 } from "../../api/admin";
+import OwnerEditModal from "../../components/admin/OwnerEditModal";
 
-export default function AdminOwners() {
+export default function AdminOwners({ embedded = false }: { embedded?: boolean }) {
   const [owners, setOwners] = useState<AdminOwnerItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -18,6 +19,7 @@ export default function AdminOwners() {
   const [showStatusModal, setShowStatusModal] = useState(false);
 
   const [selectedOwner, setSelectedOwner] = useState<AdminOwnerItem | null>(null);
+  const [editOwner, setEditOwner] = useState<AdminOwnerItem | null>(null);
 
   // Form states
   const [formName, setFormName] = useState("");
@@ -134,6 +136,9 @@ export default function AdminOwners() {
     <div className="space-y-6">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 animate-fade-up">
+        {embedded ? (
+          <p className="text-sm text-slate-500">Shop owners: edit details, see their shops, reset passwords and block access.</p>
+        ) : (
         <div>
           <div className="flex items-center gap-2 mb-1">
             <span className="eyebrow">
@@ -143,6 +148,7 @@ export default function AdminOwners() {
           <h1 className="page-title">Owner Management</h1>
           <p className="page-subtitle">Create tenant owners, reset credentials, and govern account lifecycles</p>
         </div>
+        )}
         <button
           onClick={openCreateModal}
           className="btn-primary self-start sm:self-auto flex items-center gap-2 text-xs font-bold px-4 py-2.5 shadow-xs"
@@ -245,6 +251,12 @@ export default function AdminOwners() {
                     <td className="py-3.5 px-4 text-right">
                       {!owner.is_super_admin && (
                         <div className="flex items-center justify-end space-x-2">
+                          <button
+                            onClick={() => setEditOwner(owner)}
+                            className="px-2.5 py-1 bg-white hover:bg-slate-50 hover:border-slate-300 text-slate-700 font-semibold text-xs rounded-lg border border-border shadow-2xs transition"
+                          >
+                            Edit
+                          </button>
                           <button
                             onClick={() => openPasswordModal(owner)}
                             className="px-2.5 py-1 bg-white hover:bg-slate-50 hover:border-slate-300 text-slate-700 font-semibold text-xs rounded-lg border border-border shadow-2xs transition"
@@ -486,6 +498,7 @@ export default function AdminOwners() {
           </div>
         </div>
       )}
+      {editOwner && <OwnerEditModal owner={editOwner as any} onClose={() => setEditOwner(null)} onSaved={() => loadOwners()} />}
     </div>
   );
 }

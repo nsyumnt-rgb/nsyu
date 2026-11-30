@@ -23,6 +23,32 @@ import {
   getAdminNotifications,
   broadcastAdminNotification,
 } from "../controllers/adminController";
+import {
+  updateAdminOwner,
+  getAdminOwnerShops,
+  getAdminUsers,
+  setAdminUserStatus,
+  getAdminProducts,
+  setAdminProductBlock,
+  getAdminTransactions,
+  getAdminMenus,
+  setAdminGlobalMenus,
+  setAdminShopMenus,
+  getAdminTickets,
+  updateAdminTicket,
+  getAdminAnalytics,
+  getAdminPlatformSettings,
+  updateAdminPlatformSettings,
+  changeAdminPassword,
+  getAdminPlans,
+  createAdminPlan,
+  updateAdminPlan,
+  getAdminSubscriptions,
+  assignAdminSubscription,
+  cancelAdminSubscription,
+  getAdminSubscriptionPayments,
+  recordAdminSubscriptionPayment,
+} from "../controllers/adminPlatformController";
 
 const router = Router();
 
@@ -63,6 +89,46 @@ router.get("/audit-logs", getAdminAuditLogs);
 
 // Read-only Shop Data Viewer for Support
 router.get("/shops/:id/data", getAdminShopSupportData);
+
+// Users: owners (edit + shops), staff and customer accounts
+router.put("/owners/:id", updateAdminOwner);
+router.get("/owners/:id/shops", getAdminOwnerShops);
+router.get("/users", getAdminUsers);
+router.patch("/users/:type/:id/status", setAdminUserStatus);
+
+// Products across all shops
+router.get("/products", getAdminProducts);
+router.patch("/products/:id/block", setAdminProductBlock);
+
+// Orders & Transactions
+router.get("/transactions", getAdminTransactions);
+
+// Menu Management
+router.get("/menus", getAdminMenus);
+router.put("/menus", setAdminGlobalMenus);
+router.put("/menus/shops/:shopId", setAdminShopMenus);
+
+// Support & Complaints
+router.get("/tickets", getAdminTickets);
+router.patch("/tickets/:id", updateAdminTicket);
+
+// Reports & Analytics
+router.get("/analytics", getAdminAnalytics);
+
+// Platform Settings
+router.get("/settings", getAdminPlatformSettings);
+router.put("/settings", updateAdminPlatformSettings);
+router.patch("/me/password", changeAdminPassword);
+
+// Subscriptions & Billing
+router.get("/plans", getAdminPlans);
+router.post("/plans", createAdminPlan);
+router.put("/plans/:id", updateAdminPlan);
+router.get("/subscriptions", getAdminSubscriptions);
+router.post("/subscriptions", assignAdminSubscription);
+router.patch("/subscriptions/:id/cancel", cancelAdminSubscription);
+router.get("/subscription-payments", getAdminSubscriptionPayments);
+router.post("/subscription-payments", recordAdminSubscriptionPayment);
 
 export default router;
 

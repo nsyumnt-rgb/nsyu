@@ -31,14 +31,26 @@ export function visibilityColumnReady() {
   return columnReady;
 }
 
+/** Set at startup once products.admin_blocked exists (super admin can hide a product). */
+let blockColumnReady = false;
+export function setAdminBlockColumnReady(ready: boolean) {
+  blockColumnReady = ready;
+}
+
 /** Sequelize `where` fragment: products customers can see and order online. */
 export function marketplaceVisibleWhere(): Record<string, unknown> {
-  return columnReady ? { visibility: { [Op.in]: MARKETPLACE_VISIBLE } } : {};
+  return {
+    ...(columnReady ? { visibility: { [Op.in]: MARKETPLACE_VISIBLE } } : {}),
+    ...(blockColumnReady ? { admin_blocked: false } : {}),
+  };
 }
 
 /** Raw SQL fragment (leading " AND ") for the same rule; `alias` is the products table alias. */
 export function marketplaceVisibleSql(alias = "p"): string {
-  return columnReady ? ` AND ${alias}.visibility IN ('both', 'marketplace')` : "";
+  return (
+    (columnReady ? ` AND ${alias}.visibility IN ('both', 'marketplace')` : "") +
+    (blockColumnReady ? ` AND ${alias}.admin_blocked = false` : "")
+  );
 }
 
 /** True when a product may be sold at the POS counter. */

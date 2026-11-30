@@ -1,4 +1,5 @@
 import { Request, Response } from "express";
+import { getPlatformSettings } from "../utils/platformSettings";
 import { Op } from "sequelize";
 import {
   Shop,
@@ -53,7 +54,7 @@ export async function createShop(req: Request, res: Response) {
     phone: phone ? String(phone).trim() : undefined,
     email: email ? String(email).trim() : undefined,
     logo: logo ? String(logo).trim() : undefined,
-    status: "pending_approval",
+    status: (await getPlatformSettings()).auto_approve_shops ? "active" : "pending_approval",
     settings: settings && typeof settings === "object" ? settings : {},
   });
 

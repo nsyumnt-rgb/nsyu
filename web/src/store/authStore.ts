@@ -33,6 +33,10 @@ interface AuthState {
   assignedShopIds: number[];
   permissions: PermissionGrid;
   fieldPermissions: FieldGrid;
+  /** Menus the platform switched off for this shop (applies to the owner too). */
+  lockedModules: string[];
+  /** Platform-wide message from the super admin ("" = none). */
+  platformAnnouncement: string;
   activeShop: Shop | null;
 
   hydrated: boolean;
@@ -49,6 +53,8 @@ interface AuthState {
     assignedShopIds?: number[];
     permissions: PermissionGrid;
     fieldPermissions: FieldGrid;
+    lockedModules?: string[];
+    platformAnnouncement?: string;
   }) => void;
   setActiveShop: (shop: Shop | null) => void;
   logout: () => void;
@@ -76,6 +82,8 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   assignedShopIds: [],
   permissions: {},
   fieldPermissions: {},
+  lockedModules: [],
+  platformAnnouncement: "",
   activeShop: null,
   hydrated: false,
 
@@ -102,6 +110,8 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       assignedShopIds: me.assignedShopIds ?? [],
       permissions: me.permissions,
       fieldPermissions: me.fieldPermissions,
+      lockedModules: me.lockedModules ?? [],
+      platformAnnouncement: me.platformAnnouncement ?? "",
     }),
 
   setActiveShop: (shop) => set({ activeShop: shop, shopId: shop?.id ?? null }),
@@ -120,6 +130,8 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       assignedShopIds: [],
       permissions: {},
       fieldPermissions: {},
+      lockedModules: [],
+      platformAnnouncement: "",
       activeShop: null,
     });
   },
@@ -132,7 +144,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
   can: (module, action) => {
     const state = get();
-    if (state.accountType === "owner") return true;
+    if (state.accountType === "owner") return !state.lockedModules.includes(module);
     const grant = state.permissions[module];
     if (!grant) return false;
     const key = (`can_${action}` as const) as keyof typeof grant;

@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { usePermission } from "../hooks/usePermission";
+import { useAuthStore } from "../store/authStore";
 import type { ModuleName } from "../types";
 
 /**
@@ -11,12 +12,15 @@ import type { ModuleName } from "../types";
  */
 export default function RequireModule({ module, children }: { module: ModuleName; children: ReactNode }) {
   const { can } = usePermission();
+  const lockedByPlatform = useAuthStore((s) => s.lockedModules.includes(module));
   if (!can(module, "view")) {
     return (
       <div className="card p-8 text-center">
-        <h2 className="text-lg mb-1">Access restricted</h2>
+        <h2 className="text-lg mb-1">{lockedByPlatform ? "Section switched off" : "Access restricted"}</h2>
         <p className="text-sm text-muted">
-          You don't have permission to view this section. Ask your owner or manager to grant access.
+          {lockedByPlatform
+            ? "This section has been switched off for your shop by the platform. Contact NSYU support."
+            : "You don't have permission to view this section. Ask your owner or manager to grant access."}
         </p>
       </div>
     );

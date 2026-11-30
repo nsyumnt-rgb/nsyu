@@ -2,6 +2,7 @@ import { Request, Response, NextFunction } from "express";
 import { Op } from "sequelize";
 import { RolePermission, RoleFieldPermission, ShopModule } from "../models";
 import { ActionName, ModuleName, SensitiveField, toCanonicalModule } from "../config/permissions";
+import { lockedMenusForShop } from "../utils/platformSettings";
 
 /**
  * Backend API permission enforcement for dynamic RBAC.
@@ -49,6 +50,19 @@ export function requirePermission(module: ModuleName | string, action: ActionNam
         success: false,
         message: "Customer access is restricted to customer portal features only",
       });
+    }
+
+    // Menus the super admin switched off (for every shop, or for this shop) are closed
+    // for the owner and staff alike.
+    if (auth.shopId) {
+      const locked = await lockedMenusForShop(auth.shopId);
+      if (locked.includes(String(module))) {
+        return res.status(403).json({
+          success: false,
+          code: "MENU_DISABLED_BY_PLATFORM",
+          message: "This section has been switched off for your shop by the platform. Contact NSYU support.",
+        });
+      }
     }
 
     // 4. Owner has full business control within their own shop for shop-level modules

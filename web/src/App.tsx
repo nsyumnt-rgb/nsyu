@@ -63,11 +63,16 @@ const PortalTickets = lazy(() => import("./pages/portal/PortalTickets"));
 // Super Admin Pages (Role 1: Manage all shops)
 const AdminDashboard = lazy(() => import("./pages/admin/AdminDashboard"));
 const AdminShops = lazy(() => import("./pages/admin/AdminShops"));
-const AdminOwners = lazy(() => import("./pages/admin/AdminOwners"));
 const AdminCategories = lazy(() => import("./pages/admin/AdminCategories"));
-const AdminNotifications = lazy(() => import("./pages/admin/AdminNotifications"));
 const AdminAuditLogs = lazy(() => import("./pages/admin/AdminAuditLogs"));
-const AdminShopView = lazy(() => import("./pages/admin/AdminShopView"));
+const AdminUsers = lazy(() => import("./pages/admin/AdminUsers"));
+const AdminProducts = lazy(() => import("./pages/admin/AdminProducts"));
+const AdminTransactions = lazy(() => import("./pages/admin/AdminTransactions"));
+const AdminMenus = lazy(() => import("./pages/admin/AdminMenus"));
+const AdminSupport = lazy(() => import("./pages/admin/AdminSupport"));
+const AdminReports = lazy(() => import("./pages/admin/AdminReports"));
+const AdminSettings = lazy(() => import("./pages/admin/AdminSettings"));
+const AdminSubscriptions = lazy(() => import("./pages/admin/AdminSubscriptions"));
 
 function PageLoader() {
   return (
@@ -140,11 +145,19 @@ export default function App() {
             <Route path="/admin" element={<AdminLayout />}>
               <Route index element={<AdminDashboard />} />
               <Route path="shops" element={<AdminShops />} />
-              <Route path="owners" element={<AdminOwners />} />
               <Route path="categories" element={<AdminCategories />} />
-              <Route path="notifications" element={<AdminNotifications />} />
+              <Route path="menus" element={<AdminMenus />} />
+              <Route path="users" element={<AdminUsers />} />
               <Route path="audit-logs" element={<AdminAuditLogs />} />
-              <Route path="support" element={<AdminShopView />} />
+              <Route path="products" element={<AdminProducts />} />
+              <Route path="transactions" element={<AdminTransactions />} />
+              <Route path="subscriptions" element={<AdminSubscriptions />} />
+              <Route path="reports" element={<AdminReports />} />
+              <Route path="support" element={<AdminSupport />} />
+              <Route path="settings" element={<AdminSettings />} />
+              {/* Older addresses */}
+              <Route path="owners" element={<Navigate to="/admin/users?tab=owners" replace />} />
+              <Route path="notifications" element={<Navigate to="/admin/settings?tab=notifications" replace />} />
             </Route>
           </Route>
 

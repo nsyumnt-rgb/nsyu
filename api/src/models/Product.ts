@@ -41,6 +41,9 @@ interface ProductAttributes {
   visibility: "both" | "marketplace" | "pos" | "hidden";
   reference_code?: string | null;
   video_url?: string | null;
+  /** Hidden from the marketplace by the super admin (the shop can't undo this). */
+  admin_blocked?: boolean;
+  admin_block_reason?: string | null;
 }
 
 interface ProductCreationAttributes
@@ -88,6 +91,8 @@ export class Product
   public visibility!: "both" | "marketplace" | "pos" | "hidden";
   public reference_code?: string | null;
   public video_url?: string | null;
+  public admin_blocked?: boolean;
+  public admin_block_reason?: string | null;
 }
 
 Product.init(
@@ -114,6 +119,8 @@ Product.init(
     // both | marketplace | pos | hidden — see utils/productVisibility.ts
     visibility: { type: DataTypes.STRING(12), allowNull: false, defaultValue: "both" },
     video_url: { type: DataTypes.STRING(500), allowNull: true, defaultValue: null },
+    admin_blocked: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
+    admin_block_reason: { type: DataTypes.STRING(255), allowNull: true, defaultValue: null },
   },
   {
     sequelize,
