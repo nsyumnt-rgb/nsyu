@@ -124,7 +124,7 @@ export default function Sidebar({ open = false, onClose }: SidebarProps) {
       } catch {}
     }
     storeLogout();
-    navigate("/login");
+    navigate("/login?tab=staff");
   }
 
   const items = NAV_ITEMS.filter((i) => !i.hidden);

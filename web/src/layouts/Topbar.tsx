@@ -346,7 +346,7 @@ export default function Topbar({ onMenuClick }: { onMenuClick?: () => void } = {
       } catch {}
     }
     storeLogout();
-    navigate("/login");
+    navigate("/login?tab=staff");
   }
 
   function toggleFullscreen() {

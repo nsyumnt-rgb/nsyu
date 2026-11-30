@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useNavigate, useSearchParams, Link } from "react-router-dom";
 import { login as loginApi } from "../api/auth";
 import {
@@ -24,14 +24,19 @@ const GITHUB_APK_RAW_URL =
   "https://github.com/nsyumnt-rgb/nsyu/raw/main/App/downloads/nsyu-business-release.apk";
 const LOCAL_APK_URL = "./downloads/nsyu-business-release.apk";
 
-const TABS = [
-  { k: "staff", id: "staff-tab-btn", label: "Owner & Staff", d: "M3 9l1.5-5h15L21 9M3 9v1a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0V9M5 13v8h14v-8" },
-  { k: "customer", id: "customer-tab-btn", label: "Customer", d: "M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z" },
+const CUSTOMER_TABS = [
+  { k: "password", label: "Password" },
+  { k: "otp", label: "Email OTP" },
+  { k: "register", label: "New Customer? Register" },
 ] as const;
+
+type CustomerMode = (typeof CUSTOMER_TABS)[number]["k"];
+
+const OTP_RESEND_SECONDS = 30;
 
 export default function Login() {
   const navigate = useNavigate();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
 
   // Tab & Redirect Params
   const tabParam = searchParams.get("tab");
@@ -45,10 +50,10 @@ export default function Login() {
 
   // Tab State: "staff" | "customer"
   const [activeTab, setActiveTab] = useState<"staff" | "customer">(
-    tabParam === "customer" ? "customer" : "staff"
+    tabParam === "staff" || tabParam === "owner" ? "staff" : "customer"
   );
   // Customer Login Mode: "password" | "otp"
-  const [customerMode, setCustomerMode] = useState<"password" | "otp">("password");
+  const [customerMode, setCustomerMode] = useState<CustomerMode>(tabParam === "register" ? "register" : "password");
 
   // Form Inputs
   const [identifier, setIdentifier] = useState(initialIdentifier);
@@ -59,7 +64,7 @@ export default function Login() {
   const [loading, setLoading] = useState(false);
 
   // Customer OTP Modal State
-  const [showOtpModal, setShowOtpModal] = useState(false);
+  const [otpSent, setOtpSent] = useState(false);
   const [otpCode, setOtpCode] = useState("");
   const [otpLoading, setOtpLoading] = useState(false);
   const [otpError, setOtpError] = useState<string | null>(null);
@@ -76,7 +81,6 @@ export default function Login() {
   const [forgotError, setForgotError] = useState<string | null>(null);
 
   // Create Account / Registration Modal State
-  const [showRegisterModal, setShowRegisterModal] = useState(false);
   const [regName, setRegName] = useState("");
   const [regPhone, setRegPhone] = useState("");
   const [regEmail, setRegEmail] = useState("");
@@ -130,6 +134,25 @@ export default function Login() {
     setSuccessMsg(null);
     setIdentifier("");
     setPassword("");
+    setOtpSent(false);
+    setOtpCode("");
+    setOtpError(null);
+    const params = new URLSearchParams(searchParams);
+    params.set("tab", tab);
+    setSearchParams(params, { replace: true });
+  };
+
+  const handleCustomerModeChange = (mode: CustomerMode) => {
+    setCustomerMode(mode);
+    setError(null);
+    setSuccessMsg(null);
+    setRegError(null);
+    setRegSuccess(null);
+    setOtpError(null);
+    if (mode !== "otp") {
+      setOtpSent(false);
+      setOtpCode("");
+    }
   };
 
   const checkHealth = async (testUrl?: string) => {
@@ -254,8 +277,9 @@ export default function Login() {
     try {
       const res = await requestOtpApi(cleanId);
       setMaskedEmail(res.maskedEmail || null);
-      setShowOtpModal(true);
-      setOtpCooldown(60);
+      setOtpCode("");
+      setOtpSent(true);
+      setOtpCooldown(OTP_RESEND_SECONDS);
       setOtpError(null);
     } catch (err: any) {
       const msg = err.response?.data?.message || err.message || "Failed to find customer account.";
@@ -270,8 +294,9 @@ export default function Login() {
   }
 
   // Customer OTP Verification
-  async function handleVerifyOtp(e: React.FormEvent) {
-    e.preventDefault();
+  async function handleVerifyOtp(e?: React.FormEvent) {
+    e?.preventDefault();
+    if (otpLoading) return;
     setOtpError(null);
     if (!otpCode || otpCode.trim().length !== 6) {
       setOtpError("Please enter the 6-digit code sent to your registered email.");
@@ -284,13 +309,30 @@ export default function Login() {
       const { accessToken, refreshToken, customer } = res.data;
       setCustomerSession(accessToken, refreshToken, customer);
       window.dispatchEvent(new Event("market-cart-changed"));
-      setShowOtpModal(false);
       navigate(resolveCustomerRedirect(), { replace: true });
     } catch (err: any) {
       setOtpError(err.response?.data?.message || "Invalid or expired OTP. Please try again.");
+      setOtpCode("");
     } finally {
       setOtpLoading(false);
     }
+  }
+
+  // Auto-verify as soon as all 6 digits are entered
+  const lastAutoVerified = useRef("");
+  useEffect(() => {
+    if (otpSent && otpCode.length === 6 && otpCode !== lastAutoVerified.current) {
+      lastAutoVerified.current = otpCode;
+      handleVerifyOtp();
+    }
+    if (otpCode.length < 6) lastAutoVerified.current = "";
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [otpCode, otpSent]);
+
+  function handleResendOtp() {
+    if (otpCooldown > 0 || loading) return;
+    setOtpError(null);
+    handleSubmit({ preventDefault() {} } as React.FormEvent);
   }
 
   // Customer Registration Submission
@@ -319,11 +361,11 @@ export default function Login() {
       );
       setIdentifier(regEmail.trim() || regPhone.trim());
       setTimeout(() => {
-        setShowRegisterModal(false);
         setActiveTab("customer");
+        setRegSuccess(null);
         setCustomerMode("otp");
-        setShowOtpModal(true);
-        setOtpCooldown(60);
+        setOtpSent(true);
+        setOtpCooldown(OTP_RESEND_SECONDS);
       }, 1200);
     } catch (err: any) {
       setRegError(
@@ -474,357 +516,287 @@ export default function Login() {
           </div>
         }
       >
-        <h1 className="text-[26px] sm:text-[28px] font-bold tracking-[-0.02em] leading-tight text-navy-900">
-          Sign in to NSYU
-        </h1>
-        <p className="mt-2 text-[14px] leading-relaxed text-slate-500">
-          {isCustomer
-            ? "Sign in to view your orders, bills, khata ledger and shop online."
-            : "Sign in with your owner, manager or staff account to manage your store."}
-        </p>
-
-        {/* ── Main Role Tabs: Owner & Staff vs Customer ── */}
-        <div
-          role="tablist"
-          aria-label="Account type"
-          className="mt-7 grid grid-cols-2 gap-1 rounded-lg bg-slate-100 p-1"
-        >
-          {TABS.map((t) => (
-            <button
-              key={t.k}
-              id={t.id}
-              type="button"
-              role="tab"
-              aria-selected={activeTab === t.k}
-              onClick={() => handleTabChange(t.k)}
-              className={`min-h-[40px] inline-flex items-center justify-center gap-2 rounded-md text-[13.5px] font-semibold transition-all cursor-pointer ${
-                activeTab === t.k
-                  ? "bg-white text-navy-900 shadow-sm ring-1 ring-slate-200"
-                  : "text-slate-500 hover:text-navy-900"
-              }`}
-            >
-              <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-                <path d={t.d} />
-              </svg>
-              {t.label}
-            </button>
-          ))}
-        </div>
-
-        {/* ── Customer Sub-tabs: Password Login vs OTP Code ── */}
-        {isCustomer && (
-          <div className="mt-4 flex items-center gap-5 border-b border-slate-200 text-[13px] font-semibold">
-            <button
-              type="button"
-              onClick={() => {
-                setCustomerMode("password");
-                setError(null);
-              }}
-              className={`-mb-px pb-2.5 border-b-2 transition cursor-pointer ${
-                customerMode === "password"
-                  ? "border-brand-600 text-brand-800"
-                  : "border-transparent text-slate-500 hover:text-navy-900"
-              }`}
-            >
-              Password
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setCustomerMode("otp");
-                setError(null);
-              }}
-              className={`-mb-px pb-2.5 border-b-2 transition cursor-pointer ${
-                customerMode === "otp"
-                  ? "border-brand-600 text-brand-800"
-                  : "border-transparent text-slate-500 hover:text-navy-900"
-              }`}
-            >
-              Email code
-            </button>
-          </div>
-        )}
-
-        {/* Messages */}
-        {error && (
-          <div
-            role="alert"
-            className="mt-4 flex items-start gap-2.5 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-3 text-[13px] text-rose-700 animate-fadeIn"
-          >
-            <svg
-              className="w-4 h-4 mt-0.5 shrink-0"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-            >
-              <circle cx="12" cy="12" r="10" />
-              <line x1="12" y1="8" x2="12" y2="12" />
-              <line x1="12" y1="16" x2="12.01" y2="16" />
-            </svg>
-            <span className="leading-snug">{error}</span>
-          </div>
-        )}
-        {successMsg && (
-          <div
-            role="status"
-            className="mt-4 flex items-start gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-3 text-[13px] text-emerald-800 animate-fadeIn"
-          >
-            <span>✓</span>
-            <span className="leading-snug">{successMsg}</span>
-          </div>
-        )}
-
-        {/* ── Main Form ── */}
-        <form onSubmit={handleSubmit} className="mt-6 space-y-5" noValidate>
-          <div>
-            <label htmlFor="identifier-input" className="block text-[13px] font-semibold text-slate-700 mb-1.5">
-              {isCustomer
-                ? customerMode === "otp"
-                  ? "Registered Email Address"
-                  : "Mobile Number or Email"
-                : "Email or Username"}
-            </label>
-            <input
-              id="identifier-input"
-              type={isCustomer && customerMode === "otp" ? "email" : "text"}
-              required
-              value={identifier}
-              onChange={(e) => setIdentifier(e.target.value)}
-              autoComplete={isCustomer ? "username" : "email"}
-              placeholder={
-                isCustomer
-                  ? customerMode === "otp"
-                    ? "you@example.com"
-                    : "90459 17913 or you@example.com"
-                  : "you@business.com or superadmin@nsyu.com"
-              }
-              className={FIELD}
-            />
-          </div>
-
-          {/* Password Field (for staff OR customer password mode) */}
-          {(!isCustomer || customerMode === "password") && (
-            <div>
-              <div className="flex items-center justify-between mb-1.5">
-                <label htmlFor="password-input" className="text-[13px] font-semibold text-slate-700">
-                  Password
-                </label>
-                <button
-                  type="button"
-                  onClick={() => setShowForgotModal(true)}
-                  className="text-[12.5px] font-semibold text-brand-700 hover:text-brand-800 cursor-pointer"
-                >
-                  Forgot password?
-                </button>
-              </div>
-              <div className="relative">
-                <input
-                  id="password-input"
-                  type={showPassword ? "text" : "password"}
-                  required
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  autoComplete="current-password"
-                  placeholder="Enter your password"
-                  className={`${FIELD} pr-12`}
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword(!showPassword)}
-                  aria-label={showPassword ? "Hide password" : "Show password"}
-                  className="absolute inset-y-0 right-0 w-12 flex items-center justify-center text-slate-400 hover:text-slate-600 cursor-pointer"
-                >
-                  {showPassword ? (
-                    <svg className="w-[18px] h-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                      <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24" />
-                      <line x1="1" y1="1" x2="23" y2="23" />
-                    </svg>
-                  ) : (
-                    <svg className="w-[18px] h-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                      <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
-                      <circle cx="12" cy="12" r="3" />
-                    </svg>
-                  )}
-                </button>
-              </div>
-            </div>
-          )}
-
-          <button
-            type="submit"
-            id="login-submit-btn"
-            disabled={loading}
-            className={`${PRIMARY} w-full h-11 text-[14.5px] cursor-pointer`}
-          >
-            {loading && (
-              <span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
-            )}
-            {loading
-              ? isCustomer && customerMode === "otp"
-                ? "Sending code…"
-                : "Signing in…"
-              : isCustomer
-              ? customerMode === "otp"
-                ? "Send 6-Digit Login Code"
-                : "Sign In as Customer"
-              : "Sign In"}
-          </button>
-        </form>
-
-        <div className="mt-6 text-center text-[13.5px] text-slate-500">
+        <div key={activeTab} className="animate-fade-up">
           {isCustomer ? (
             <>
-              New customer?{" "}
-              <button
-                type="button"
-                id="create-account-btn"
-                onClick={() => setShowRegisterModal(true)}
-                className="font-bold text-brand-700 hover:text-brand-800 cursor-pointer"
+              <h1 className="text-[26px] sm:text-[28px] font-bold tracking-[-0.02em] leading-tight text-navy-900">
+                NSYU Sign In
+              </h1>
+              <p className="mt-1.5 text-[14px] font-semibold text-brand-700">
+                Shop Smart <span className="text-slate-300 mx-1" aria-hidden>•</span> Shop Better
+              </p>
+
+              {/* ── Customer tabs: Password / Email OTP / Register ── */}
+              <div
+                role="tablist"
+                aria-label="Customer sign-in method"
+                className="mt-6 grid grid-cols-3 border-b border-slate-200 text-[13px] font-semibold"
               >
-                Create an account
-              </button>
+                {CUSTOMER_TABS.map((t) => (
+                  <button
+                    key={t.k}
+                    id={`customer-${t.k}-tab`}
+                    type="button"
+                    role="tab"
+                    aria-selected={customerMode === t.k}
+                    onClick={() => handleCustomerModeChange(t.k)}
+                    className={`-mb-px min-h-[44px] px-1 pb-2 pt-1 border-b-2 leading-tight transition cursor-pointer ${
+                      customerMode === t.k
+                        ? "border-brand-600 text-brand-800"
+                        : "border-transparent text-slate-500 hover:text-navy-900"
+                    }`}
+                  >
+                    {t.label}
+                  </button>
+                ))}
+              </div>
             </>
           ) : (
             <>
-              New business?{" "}
-              <Link
-                to="/register"
-                id="create-account-btn"
-                className="font-bold text-brand-700 hover:text-brand-800"
+              <h1 className="text-[26px] sm:text-[28px] font-bold tracking-[-0.02em] leading-tight text-navy-900">
+                NSYU Business
+              </h1>
+              <p className="mt-1.5 text-[14px] text-slate-500">
+                Store <span className="text-slate-300 mx-1" aria-hidden>•</span> Staff Portal
+              </p>
+            </>
+          )}
+
+          {/* Messages */}
+          {error && (
+            <div
+              role="alert"
+              className="mt-4 flex items-start gap-2.5 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-3 text-[13px] text-rose-700"
+            >
+              <svg className="w-4 h-4 mt-0.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                <circle cx="12" cy="12" r="10" />
+                <line x1="12" y1="8" x2="12" y2="12" />
+                <line x1="12" y1="16" x2="12.01" y2="16" />
+              </svg>
+              <span className="leading-snug">{error}</span>
+            </div>
+          )}
+          {successMsg && (
+            <div
+              role="status"
+              className="mt-4 flex items-start gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-3 text-[13px] text-emerald-800"
+            >
+              <span>✓</span>
+              <span className="leading-snug">{successMsg}</span>
+            </div>
+          )}
+
+          {isCustomer && customerMode === "register" ? (
+            /* ── New customer registration ── */
+            <form onSubmit={handleRegister} className="mt-6 grid grid-cols-1 sm:grid-cols-2 gap-3.5" noValidate>
+              {regError && (
+                <p role="alert" className="sm:col-span-2 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2.5 text-[13px] text-rose-700">
+                  {regError}
+                </p>
+              )}
+              {regSuccess && (
+                <p role="status" className="sm:col-span-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-[13px] text-emerald-800">
+                  {regSuccess}
+                </p>
+              )}
+              <RegField label="Full name" id="reg-name" className="sm:col-span-2" value={regName} onChange={setRegName} autoComplete="name" />
+              <RegField label="Mobile number" id="reg-phone" type="tel" value={regPhone} onChange={setRegPhone} autoComplete="tel" inputMode="tel" />
+              <RegField label="Email" id="reg-email" type="email" value={regEmail} onChange={setRegEmail} autoComplete="email" />
+              <RegField
+                label="Address (optional)"
+                id="reg-address"
+                className="sm:col-span-2"
+                value={regAddress}
+                onChange={setRegAddress}
+                required={false}
+                autoComplete="street-address"
+              />
+              <button
+                type="submit"
+                id="register-submit-btn"
+                disabled={regLoading}
+                className={`${PRIMARY} sm:col-span-2 mt-1 w-full h-11 text-[14.5px] cursor-pointer`}
               >
-                Register your shop
-              </Link>
+                {regLoading ? "Registering…" : "Register & Send Verification Code"}
+              </button>
+            </form>
+          ) : isCustomer && customerMode === "otp" && otpSent ? (
+            /* ── Email OTP: enter the 6-digit code ── */
+            <form onSubmit={handleVerifyOtp} className="mt-6 space-y-4" noValidate>
+              <p className="text-[13.5px] text-slate-600 leading-relaxed">
+                Enter the 6-digit code sent to{" "}
+                <strong className="text-navy-900 break-all">{maskedEmail || identifier.trim() || "your email"}</strong>.
+                Check your inbox or spam folder.
+              </p>
+              {otpError && (
+                <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2.5 text-[13px] text-rose-700 text-center">
+                  {otpError}
+                </p>
+              )}
+              <OtpBoxes value={otpCode} onChange={setOtpCode} disabled={otpLoading} />
+              <button
+                type="submit"
+                id="otp-verify-btn"
+                disabled={otpLoading || otpCode.length !== 6}
+                className={`${PRIMARY} w-full h-11 text-[14.5px] cursor-pointer`}
+              >
+                {otpLoading && <span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />}
+                {otpLoading ? "Verifying…" : "Verify & Sign In"}
+              </button>
+              <div className="flex items-center justify-between gap-3 text-[13px]">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOtpSent(false);
+                    setOtpCode("");
+                    setOtpError(null);
+                  }}
+                  className="min-h-[40px] font-semibold text-slate-500 hover:text-navy-900 cursor-pointer"
+                >
+                  Change email
+                </button>
+                <button
+                  type="button"
+                  id="otp-resend-btn"
+                  disabled={otpCooldown > 0 || loading}
+                  onClick={handleResendOtp}
+                  className="min-h-[40px] font-semibold text-brand-700 hover:text-brand-800 disabled:text-slate-400 cursor-pointer tabular-nums"
+                >
+                  {loading ? "Sending…" : otpCooldown > 0 ? `Resend code in ${otpCooldown}s` : "Resend code"}
+                </button>
+              </div>
+            </form>
+          ) : (
+            /* ── Password sign-in (customer or staff) / Email OTP request ── */
+            <form onSubmit={handleSubmit} className="mt-6 space-y-5" noValidate>
+              <div>
+                <label htmlFor="identifier-input" className="block text-[13px] font-semibold text-slate-700 mb-1.5">
+                  {isCustomer
+                    ? customerMode === "otp"
+                      ? "Registered Email Address"
+                      : "Mobile Number or Email"
+                    : "Email or Username"}
+                </label>
+                <input
+                  id="identifier-input"
+                  type={isCustomer && customerMode === "otp" ? "email" : "text"}
+                  required
+                  value={identifier}
+                  onChange={(e) => setIdentifier(e.target.value)}
+                  autoComplete={isCustomer ? "username" : "email"}
+                  placeholder={
+                    isCustomer
+                      ? customerMode === "otp"
+                        ? "you@example.com"
+                        : "90459 17913 or you@example.com"
+                      : "you@business.com"
+                  }
+                  className={FIELD}
+                />
+              </div>
+
+              {(!isCustomer || customerMode === "password") && (
+                <div>
+                  <div className="flex items-center justify-between mb-1.5">
+                    <label htmlFor="password-input" className="text-[13px] font-semibold text-slate-700">
+                      Password
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => setShowForgotModal(true)}
+                      className="text-[12.5px] font-semibold text-brand-700 hover:text-brand-800 cursor-pointer"
+                    >
+                      Forgot password?
+                    </button>
+                  </div>
+                  <div className="relative">
+                    <input
+                      id="password-input"
+                      type={showPassword ? "text" : "password"}
+                      required
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      autoComplete="current-password"
+                      placeholder="Enter your password"
+                      className={`${FIELD} pr-12`}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword(!showPassword)}
+                      aria-label={showPassword ? "Hide password" : "Show password"}
+                      className="absolute inset-y-0 right-0 w-12 flex items-center justify-center text-slate-400 hover:text-slate-600 cursor-pointer"
+                    >
+                      {showPassword ? (
+                        <svg className="w-[18px] h-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                          <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24" />
+                          <line x1="1" y1="1" x2="23" y2="23" />
+                        </svg>
+                      ) : (
+                        <svg className="w-[18px] h-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                          <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                          <circle cx="12" cy="12" r="3" />
+                        </svg>
+                      )}
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              <button
+                type="submit"
+                id="login-submit-btn"
+                disabled={loading}
+                className={`${PRIMARY} w-full h-11 text-[14.5px] cursor-pointer`}
+              >
+                {loading && <span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />}
+                {loading
+                  ? isCustomer && customerMode === "otp"
+                    ? "Sending code…"
+                    : "Signing in…"
+                  : isCustomer
+                  ? customerMode === "otp"
+                    ? "Send 6-Digit Login Code"
+                    : "Sign In"
+                  : "Sign In to Store Portal"}
+              </button>
+            </form>
+          )}
+
+          {/* ── Portal switcher ── */}
+          {isCustomer ? (
+            <div className="mt-8 pt-5 border-t border-slate-100 text-center text-[13px] text-slate-500">
+              Are you a Store Owner or Staff?{" "}
+              <button
+                type="button"
+                id="owner-staff-login-link"
+                onClick={() => handleTabChange("staff")}
+                className="font-semibold text-slate-700 hover:text-brand-700 underline-offset-4 hover:underline cursor-pointer"
+              >
+                Owner &amp; Staff Login →
+              </button>
+            </div>
+          ) : (
+            <>
+              <div className="mt-6 text-center text-[13.5px] text-slate-500">
+                New business?{" "}
+                <Link to="/register" id="create-account-btn" className="font-bold text-brand-700 hover:text-brand-800">
+                  Register your shop
+                </Link>
+              </div>
+              <div className="mt-6 pt-5 border-t border-slate-100 text-center">
+                <button
+                  type="button"
+                  id="back-to-customer-link"
+                  onClick={() => handleTabChange("customer")}
+                  className="min-h-[40px] text-[13px] font-semibold text-slate-600 hover:text-brand-700 cursor-pointer"
+                >
+                  ← Back to Customer Login
+                </button>
+              </div>
             </>
           )}
         </div>
       </AuthShell>
-
-      {/* ── Customer OTP Verification Modal ── */}
-      {showOtpModal && (
-        <Modal
-          onClose={() => setShowOtpModal(false)}
-          title="Enter your code"
-          subtitle={
-            <>
-              We sent a 6-digit code to{" "}
-              {maskedEmail ? (
-                <strong className="text-navy-900">{maskedEmail}</strong>
-              ) : (
-                "your registered email"
-              )}
-              . Check your inbox or spam folder.
-            </>
-          }
-        >
-          {otpError && (
-            <p
-              role="alert"
-              className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2.5 text-[13px] text-rose-700 text-center"
-            >
-              {otpError}
-            </p>
-          )}
-          <form onSubmit={handleVerifyOtp} className="space-y-3">
-            <input
-              type="text"
-              inputMode="numeric"
-              autoComplete="one-time-code"
-              maxLength={6}
-              autoFocus
-              required
-              aria-label="6-digit code"
-              value={otpCode}
-              onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, ""))}
-              placeholder="••••••"
-              className="w-full h-14 rounded-xl border border-slate-300 text-center text-2xl font-mono tracking-[0.5em] outline-none focus:border-brand-500 focus:ring-4 focus:ring-brand-500/15"
-            />
-            <button
-              type="submit"
-              disabled={otpLoading || otpCode.length !== 6}
-              className={`${PRIMARY} w-full h-11 text-[14.5px] cursor-pointer`}
-            >
-              {otpLoading ? "Verifying…" : "Verify & Sign In"}
-            </button>
-            <button
-              type="button"
-              disabled={otpCooldown > 0}
-              onClick={() => handleSubmit(new Event("submit") as any)}
-              className="w-full min-h-[40px] text-[13px] font-semibold text-brand-700 hover:text-brand-800 disabled:text-slate-400 cursor-pointer"
-            >
-              {otpCooldown > 0 ? `Resend code in ${otpCooldown}s` : "Didn't get it? Resend code"}
-            </button>
-          </form>
-        </Modal>
-      )}
-
-      {/* ── Customer Registration Modal ── */}
-      {showRegisterModal && (
-        <Modal
-          onClose={() => setShowRegisterModal(false)}
-          closeId="close-register-modal"
-          title="Create customer account"
-          subtitle="Register to see bills, orders, khata ledger and track marketplace orders."
-          wide
-        >
-          {regError && (
-            <p
-              role="alert"
-              className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2.5 text-[13px] text-rose-700"
-            >
-              {regError}
-            </p>
-          )}
-          {regSuccess && (
-            <p className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-[13px] text-emerald-800">
-              {regSuccess}
-            </p>
-          )}
-          <form onSubmit={handleRegister} className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-            <RegField
-              label="Full name"
-              id="reg-name"
-              className="sm:col-span-2"
-              value={regName}
-              onChange={setRegName}
-              autoComplete="name"
-            />
-            <RegField
-              label="Mobile number"
-              id="reg-phone"
-              type="tel"
-              value={regPhone}
-              onChange={setRegPhone}
-              autoComplete="tel"
-              inputMode="tel"
-            />
-            <RegField
-              label="Email"
-              id="reg-email"
-              type="email"
-              value={regEmail}
-              onChange={setRegEmail}
-              autoComplete="email"
-            />
-            <RegField
-              label="Address (optional)"
-              id="reg-address"
-              className="sm:col-span-2"
-              value={regAddress}
-              onChange={setRegAddress}
-              required={false}
-              autoComplete="street-address"
-            />
-            <button
-              type="submit"
-              disabled={regLoading}
-              className={`${PRIMARY} sm:col-span-2 mt-1 w-full h-12 text-[15px] cursor-pointer`}
-            >
-              {regLoading ? "Registering…" : "Register & Send Verification Code"}
-            </button>
-          </form>
-        </Modal>
-      )}
 
       {/* ── Forgot Password Modal (Customer Reset & Staff Guidance) ── */}
       {showForgotModal && (
@@ -1127,6 +1099,96 @@ function Modal({
         </div>
         {children}
       </div>
+    </div>
+  );
+}
+
+function OtpBoxes({
+  value,
+  onChange,
+  disabled,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  disabled?: boolean;
+}) {
+  const refs = useRef<Array<HTMLInputElement | null>>([]);
+  const digits = Array.from({ length: 6 }, (_, i) => value[i] || "");
+
+  useEffect(() => {
+    // Focus the first empty box when shown or cleared
+    const idx = Math.min(value.length, 5);
+    refs.current[idx]?.focus();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [value === ""]);
+
+  const setAt = (i: number, d: string) => {
+    const next = digits.slice();
+    next[i] = d;
+    onChange(next.join("").slice(0, 6));
+  };
+
+  const fill = (from: number, text: string) => {
+    const clean = text.replace(/\D/g, "");
+    if (!clean) return;
+    const next = digits.slice();
+    let i = from;
+    for (const ch of clean) {
+      if (i > 5) break;
+      next[i++] = ch;
+    }
+    onChange(next.join(""));
+    refs.current[Math.min(i, 5)]?.focus();
+  };
+
+  return (
+    <div className="flex justify-between gap-2" role="group" aria-label="6-digit code">
+      {digits.map((d, i) => (
+        <input
+          key={i}
+          ref={(el) => {
+            refs.current[i] = el;
+          }}
+          id={`otp-box-${i}`}
+          type="text"
+          inputMode="numeric"
+          autoComplete={i === 0 ? "one-time-code" : "off"}
+          maxLength={6}
+          disabled={disabled}
+          aria-label={`Digit ${i + 1}`}
+          value={d}
+          onFocus={(e) => e.target.select()}
+          onChange={(e) => {
+            const raw = e.target.value.replace(/\D/g, "");
+            if (!raw) {
+              setAt(i, "");
+              return;
+            }
+            if (raw.length > 1) {
+              fill(i, raw);
+              return;
+            }
+            setAt(i, raw);
+            if (i < 5) refs.current[i + 1]?.focus();
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "Backspace" && !digits[i] && i > 0) {
+              e.preventDefault();
+              setAt(i - 1, "");
+              refs.current[i - 1]?.focus();
+            } else if (e.key === "ArrowLeft" && i > 0) {
+              refs.current[i - 1]?.focus();
+            } else if (e.key === "ArrowRight" && i < 5) {
+              refs.current[i + 1]?.focus();
+            }
+          }}
+          onPaste={(e) => {
+            e.preventDefault();
+            fill(i, e.clipboardData.getData("text"));
+          }}
+          className="w-full min-w-0 h-12 sm:h-14 rounded-xl border border-slate-300 bg-white text-center text-xl sm:text-2xl font-semibold font-mono text-navy-900 outline-none transition focus:border-brand-500 focus:ring-4 focus:ring-brand-500/15 disabled:opacity-60"
+        />
+      ))}
     </div>
   );
 }

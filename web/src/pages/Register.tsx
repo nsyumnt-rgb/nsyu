@@ -39,7 +39,7 @@ export default function Register() {
       extra={
         <p className="mt-6 text-center text-[13.5px] text-slate-500">
           Already have an account?{" "}
-          <Link to="/login" className="font-semibold text-brand-700 hover:text-brand-800">Sign in</Link>
+          <Link to="/login?tab=staff" className="font-semibold text-brand-700 hover:text-brand-800">Sign in</Link>
         </p>
       }
     >

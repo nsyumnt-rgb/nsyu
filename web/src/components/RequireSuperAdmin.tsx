@@ -6,7 +6,7 @@ export const RequireSuperAdmin: React.FC = () => {
   const { accessToken, accountType, isSuperAdmin } = useAuthStore();
 
   if (!accessToken) {
-    return <Navigate to="/login" replace />;
+    return <Navigate to="/login?tab=staff" replace />;
   }
 
   if (accountType !== "super_admin" && !isSuperAdmin()) {

@@ -12,7 +12,7 @@ export default function AdminLayout() {
 
   const handleLogout = () => {
     logout();
-    navigate("/login");
+    navigate("/login?tab=staff");
   };
 
   const icon = (...d: string[]) => (

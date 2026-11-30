@@ -39,7 +39,7 @@ export default function RequireAuth() {
   }, [accessToken]);
 
   if (!accessToken) {
-    return <Navigate to="/login" state={{ from: location }} replace />;
+    return <Navigate to="/login?tab=staff" state={{ from: location }} replace />;
   }
 
   if (status === "loading") {
@@ -51,7 +51,7 @@ export default function RequireAuth() {
   }
 
   if (status === "error") {
-    return <Navigate to="/login" replace />;
+    return <Navigate to="/login?tab=staff" replace />;
   }
 
   // Employees must pick a shop before touching any module route.
