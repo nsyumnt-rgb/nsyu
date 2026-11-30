@@ -9,6 +9,7 @@ import { EmptyState, Icon, IconButton, SearchInput, Segmented } from "../compone
 import { useAuthStore } from "../store/authStore";
 import RequireModule from "../components/RequireModule";
 import ProductItemIcon from "../components/ProductItemIcon";
+import ViewProductItemModal from "../components/ViewProductItemModal";
 import type { Product, Sale } from "../types";
 import Cart from "./Cart";
 import ReceivePaymentModal from "../components/ReceivePaymentModal";
@@ -51,6 +52,7 @@ function BillingInner() {
   const [recentSales, setRecentSales] = useState<Sale[]>([]);
   const [payingSale, setPayingSale] = useState<Sale | null>(null);
   const [cashClosingOpen, setCashClosingOpen] = useState(false);
+  const [viewModalProduct, setViewModalProduct] = useState<Product | null>(null);
   const [loading, setLoading] = useState(true);
 
   // POS Store State
@@ -554,11 +556,11 @@ function BillingInner() {
         })}
       </div>
 
-      {/* Product Grid (Full Width, 2-Column Mobile Grid) */}
+      {/* Product Grid (Catalog-style Cards) */}
       {loading ? (
-        <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">
+        <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-4 2xl:grid-cols-5 gap-3.5 sm:gap-4">
           {Array.from({ length: 8 }, (_, i) => (
-            <div key={i} className="h-[180px] rounded-2xl bg-white border border-border animate-pulse" />
+            <div key={i} className="h-[290px] rounded-2xl bg-white border border-slate-200 animate-pulse" />
           ))}
         </div>
       ) : filteredProducts.length === 0 ? (
@@ -588,75 +590,161 @@ function BillingInner() {
           />
         </div>
       ) : (
-        <div className="grid grid-cols-2 gap-2.5 sm:gap-4 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
+        <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-4 2xl:grid-cols-5 gap-3.5 sm:gap-4">
           {filteredProducts.map((p) => {
             const stock = getStock(p);
             const inCart = qtyInCart(p.id);
             const img = resolveAssetUrl((p.images?.find((i) => i.is_primary) || p.images?.[0])?.url);
+            const price = priceSource === "live" && p.live_price && Number(p.live_price) > 0
+              ? Number(p.live_price)
+              : Number(p.selling_price || 0);
+            const mrp = Number(p.mrp || 0);
+            const off = mrp > price && price > 0 ? Math.round(((mrp - price) / mrp) * 100) : 0;
+
             return (
               <div
                 key={p.id}
-                className={`group min-w-0 bg-white rounded-2xl border p-2.5 sm:p-3.5 flex flex-col 2xl:flex-row gap-2 sm:gap-3 transition hover:shadow-lift ${
-                  inCart ? "border-brand-300 ring-2 ring-brand-500/10" : "border-border hover:border-brand-200"
+                className={`group relative flex flex-col h-full bg-white rounded-2xl border p-3.5 sm:p-4 transition-all duration-200 hover:shadow-md hover:border-emerald-300 text-center shadow-2xs ${
+                  inCart ? "border-emerald-400 ring-2 ring-emerald-500/15" : "border-slate-200/90"
                 }`}
               >
+                {/* Stock Badge at top-left: subtle, clean */}
+                <div className="absolute top-3 left-3 z-10">
+                  <span
+                    className={`text-[10px] sm:text-[10.5px] font-bold px-2 py-0.5 rounded-full border shadow-2xs tabular ${
+                      stock > 0
+                        ? "bg-white/95 text-slate-700 border-slate-200"
+                        : "bg-rose-50 text-rose-700 border-rose-200"
+                    }`}
+                    title={`Available Stock: ${stock}`}
+                  >
+                    {stock > 0 ? `Stock: ${stock}` : "Out of stock"}
+                  </span>
+                </div>
+
+                {/* Quick View Button at top-right */}
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setViewModalProduct(p);
+                  }}
+                  title="Quick View"
+                  className="absolute top-3 right-3 w-7 h-7 rounded-full bg-slate-50 hover:bg-slate-100 text-slate-500 hover:text-slate-800 flex items-center justify-center transition active:scale-95 z-10 cursor-pointer border border-slate-200/60"
+                  aria-label={`Quick view ${p.name}`}
+                >
+                  <span className="text-[12px]">👁️</span>
+                </button>
+
+                {/* Product Image: top of card, larger and centered */}
+                <div className="relative w-full aspect-square max-h-40 sm:max-h-44 flex items-center justify-center overflow-hidden mb-2.5 bg-slate-50/50 rounded-xl group/img">
+                  <button
+                    type="button"
+                    onClick={() => addToCart(p)}
+                    className="w-full h-full flex items-center justify-center cursor-pointer"
+                    title={`Add ${p.name} to cart`}
+                  >
+                    {img ? (
+                      <img
+                        src={img}
+                        alt={p.name}
+                        loading="lazy"
+                        className="w-full h-full object-contain p-2 mix-blend-multiply transition-transform duration-300 group-hover:scale-105"
+                      />
+                    ) : (
+                      <ProductItemIcon name={p.name} category={p.category?.name || p.brand} sku={p.sku} size="lg" />
+                    )}
+                  </button>
+                  {/* Hover Quick View Pill */}
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      setViewModalProduct(p);
+                    }}
+                    className="absolute inset-x-2 bottom-1.5 py-1 px-2.5 rounded-lg bg-white/95 hover:bg-white text-slate-800 text-[11px] font-bold shadow-xs opacity-0 group-hover:opacity-100 transition-all duration-200 flex items-center justify-center gap-1 backdrop-blur-xs z-10 cursor-pointer"
+                  >
+                    <span>👁️</span>
+                    <span>Quick View</span>
+                  </button>
+                </div>
+
+                {/* Product Name: clean, compact uppercase typography */}
                 <button
                   type="button"
                   onClick={() => addToCart(p)}
-                  className="w-full h-28 2xl:w-[88px] 2xl:h-[88px] shrink-0 rounded-xl overflow-hidden bg-slate-50 flex items-center justify-center p-1"
-                  aria-label={`Add ${p.name}`}
+                  className="block text-[13px] sm:text-[13.5px] font-bold text-slate-800 uppercase tracking-tight leading-snug line-clamp-1 hover:text-[#047857] transition text-center w-full cursor-pointer"
+                  title={p.name}
                 >
-                  {img ? (
-                    <img src={img} alt="" loading="lazy" className="w-full h-full object-contain" />
-                  ) : (
-                    <ProductItemIcon name={p.name} category={p.category?.name || p.brand} sku={p.sku} size="lg" />
-                  )}
+                  {p.name}
                 </button>
-                <div className="min-w-0 flex-1 flex flex-col justify-between">
-                  <div>
-                    <button type="button" onClick={() => addToCart(p)} className="text-left w-full">
-                      <div className="text-[12px] sm:text-[13.5px] font-bold text-navy-900 leading-snug line-clamp-2" title={p.name}>
-                        {p.name}
-                      </div>
-                    </button>
-                    <div className="text-[10px] sm:text-[11px] text-slate-500 mt-0.5 truncate">SKU: {p.sku}</div>
-                    <div className="flex items-baseline gap-1 flex-wrap mt-1">
-                      <div className="text-[13px] sm:text-[15px] font-bold text-navy-900 font-mono tabular">
-                        ₹{Number(priceSource === "live" && p.live_price ? p.live_price : p.selling_price || 0).toFixed(2)}
-                      </div>
-                      {priceSource === "live" && p.live_price && (
-                        <span className="text-[8.5px] sm:text-[9.5px] font-extrabold uppercase bg-emerald-100 text-emerald-800 px-1 rounded border border-emerald-300">
-                          Live
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                  <div className="mt-2 pt-2 border-t border-slate-100 flex items-center justify-between gap-1">
-                    <span
-                      className={`px-1.5 sm:px-2 py-0.5 rounded-lg text-[10px] sm:text-xs font-bold tabular whitespace-nowrap border ${
-                        stock > 0
-                          ? "bg-amber-50 text-amber-900 border-amber-200"
-                          : "bg-rose-50 text-rose-700 border-rose-200"
-                      }`}
-                      title={`Available Stock: ${stock}`}
-                    >
-                      Stock: <strong>{stock}</strong>
+
+                {/* SKU: smaller, light-grey text */}
+                <div className="text-[10.5px] sm:text-[11px] text-slate-400 font-medium uppercase tracking-wider text-center mt-0.5">
+                  SKU: {p.sku || "N/A"}
+                </div>
+
+                {/* Price & Discount: highlighted in bold, subtle red discount */}
+                <div className="mt-1.5 mb-3 flex items-center justify-center gap-1.5 flex-wrap">
+                  <span className="text-[15.5px] sm:text-[16.5px] font-extrabold text-slate-900 tabular">
+                    {"₹" + price.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  </span>
+                  {off > 0 && (
+                    <span className="text-[11px] sm:text-[11.5px] font-bold text-rose-600">
+                      {off}% off
                     </span>
+                  )}
+                </div>
+
+                {/* Consistent green Add to Cart button at bottom */}
+                <div className="mt-auto w-full">
+                  {inCart > 0 ? (
+                    <div className="flex items-center justify-between rounded-xl bg-[#047857] text-white h-10 px-1 shadow-xs w-full">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          const current = qtyInCart(p.id);
+                          if (current <= 1) {
+                            usePosStore.getState().removeItem(p.id);
+                          } else {
+                            usePosStore.getState().updateQuantity(p.id, current - 1);
+                          }
+                        }}
+                        className="w-10 h-full text-[18px] font-bold flex items-center justify-center cursor-pointer transition active:scale-95 hover:bg-black/10 rounded-lg"
+                        aria-label={`Remove one ${p.name}`}
+                      >
+                        −
+                      </button>
+                      <span className="text-[12.5px] sm:text-[13px] font-bold tabular">
+                        {inCart} in cart
+                      </span>
+                      <button
+                        type="button"
+                        disabled={stock > 0 && inCart >= stock}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          addToCart(p);
+                        }}
+                        className="w-10 h-full text-[18px] font-bold disabled:opacity-40 flex items-center justify-center cursor-pointer transition active:scale-95 hover:bg-black/10 rounded-lg"
+                        aria-label={`Add one more ${p.name}`}
+                      >
+                        +
+                      </button>
+                    </div>
+                  ) : (
                     <button
                       type="button"
+                      disabled={stock <= 0}
                       onClick={() => addToCart(p)}
-                      className="relative shrink-0 h-7 sm:h-8 px-2 sm:px-2.5 rounded-lg bg-brand-700 hover:bg-brand-800 text-white flex items-center gap-0.5 shadow-sm active:scale-95 transition"
-                      title="Add to cart"
                       aria-label={`Add ${p.name} to cart`}
+                      className="h-10 rounded-xl bg-[#047857] hover:bg-[#064E3B] text-white text-[13px] sm:text-[13.5px] font-bold inline-flex items-center justify-center gap-2 shadow-xs transition active:scale-[0.98] disabled:bg-slate-200 disabled:text-slate-400 disabled:shadow-none w-full cursor-pointer"
                     >
-                      <span className="text-xs sm:text-[13px] font-bold leading-none">+ Cart</span>
-                      {inCart > 0 && (
-                        <span className="absolute -top-2 -right-2 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-500 text-[10px] font-bold flex items-center justify-center ring-2 ring-white">
-                          {inCart}
-                        </span>
-                      )}
+                      <Icon name="cart" className="w-4 h-4" />
+                      <span>{stock <= 0 ? "Out of Stock" : "Add to Cart"}</span>
                     </button>
-                  </div>
+                  )}
                 </div>
               </div>
             );
@@ -902,6 +990,16 @@ function BillingInner() {
           onClose={() => setCashClosingOpen(false)}
           shopId={shopId || 1}
           shopName={activeShop?.name || "Counter Register"}
+        />
+      )}
+      {viewModalProduct && (
+        <ViewProductItemModal
+          product={viewModalProduct}
+          onClose={() => setViewModalProduct(null)}
+          onAddToCart={(prod) => {
+            addToCart(prod);
+            setViewModalProduct(null);
+          }}
         />
       )}
       {toast && (
