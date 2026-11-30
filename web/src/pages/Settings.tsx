@@ -8,7 +8,6 @@ import ShopPortalSettingsCard from "../components/ShopPortalSettingsCard";
 import Inventory from "./Inventory";
 import StockTransfers from "./StockTransfers";
 import CommunicationSetup from "../components/CommunicationSetup";
-import ReportsSection from "../components/ReportsSection";
 import Shops from "./Shops";
 
 interface FullSettingsState {
@@ -168,7 +167,6 @@ function SettingsInner() {
     "tax",
     "payment",
     "inventory",
-    "reports",
     "users",
     "notifications",
     "backup",
@@ -550,7 +548,6 @@ function SettingsInner() {
         {[
           { id: "shop", label: "Shop profile", icon: "🏪" },
           { id: "inventory", label: "Inventory", icon: "📦" },
-          { id: "reports", label: "Reports", icon: "📊" },
           { id: "preferences", label: "Preferences", icon: "🌐" },
           { id: "general", label: "General", icon: "⚙️" },
           { id: "business", label: "Business", icon: "🏬" },
@@ -588,8 +585,6 @@ function SettingsInner() {
       {/* Where this shop's emails and WhatsApp messages come from */}
       {activeTab === "communication" && <CommunicationSetup />}
 
-      {/* Reports & Business Analytics */}
-      {activeTab === "reports" && <ReportsSection />}
 
       {activeTab === "general" && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
@@ -2159,10 +2154,10 @@ function SettingsInner() {
 
 export default function Settings() {
   const { section } = useParams();
-  // Inventory and Reports live under Settings but keep their own permission, so staff who
-  // manage stock or view reports don't also need access to the rest of the shop settings.
+  // Inventory lives under Settings but keeps its own permission, so staff who
+  // manage stock don't also need access to the rest of the shop settings.
   return (
-    <RequireModule module={section === "inventory" ? "inventory" : section === "reports" ? "reports" : "settings"}>
+    <RequireModule module={section === "inventory" ? "inventory" : "settings"}>
       <SettingsInner />
     </RequireModule>
   );
