@@ -1,45 +1,65 @@
 import 'package:flutter/material.dart';
-import '../theme/app_theme.dart';
-import 'more_menu_sheet.dart';
+import 'package:provider/provider.dart';
 
+import '../navigation/app_navigation.dart';
+import '../navigation/app_tabs.dart';
+import '../providers/auth_provider.dart';
+import '../providers/visibility_provider.dart';
+import '../theme/app_theme.dart';
+import 'app_menu_drawer.dart';
+
+/// Kept so existing screens that pass a mode keep compiling.
 enum BottomNavMode {
   ledger,
   catalog,
 }
 
-/// 5-Tab Bottom Navigation Bar matching Reference Images & User Specification:
-/// 1. Ledger (Index 0)
-/// 2. Bill (Index 1)
-/// 3. Order (Index 2)
-/// 4. Catalog (Index 3)
-/// 5. More (Index 4)
+/// Bottom navigation in the website sidebar's order:
+/// Dashboard · Billing · Products · Orders · More.
+///
+/// Inside the root shell the shell draws one persistent bar, so a screen's own
+/// [AppBottomNav] renders nothing there. On screens pushed on top (Inventory,
+/// Customers & Khata, …) it shows the bar and jumps back to the chosen tab.
 class AppBottomNav extends StatelessWidget {
   final int currentIndex;
-  final ValueChanged<int> onTap;
+  final ValueChanged<int>? onTap;
   final bool isMoreOpen;
   final BottomNavMode navMode;
+
+  /// Set by the root shell for its own bar.
+  final bool isShellBar;
 
   const AppBottomNav({
     super.key,
     required this.currentIndex,
-    required this.onTap,
+    this.onTap,
     this.isMoreOpen = false,
     this.navMode = BottomNavMode.catalog,
+    this.isShellBar = false,
   });
 
   @override
   Widget build(BuildContext context) {
+    final shell = ShellScope.maybeOf(context);
+    if (shell != null && !isShellBar) return const SizedBox.shrink();
+
+    final auth = context.watch<AuthProvider>();
+    final display = context.watch<VisibilityProvider>();
+    final tabs = visibleTabs(auth, display.loaded ? display.settings : null);
+
+    void go(int i) {
+      if (onTap != null && shell != null) {
+        onTap!(i);
+      } else {
+        AppNavigation.toTab(context, i);
+      }
+    }
+
     return DecoratedBox(
-      decoration: BoxDecoration(
-        color: Colors.white,
-        border: const Border(top: BorderSide(color: Color(0xFFE2E8F0), width: 1)),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.04),
-            blurRadius: 10,
-            offset: const Offset(0, -2),
-          ),
-        ],
+      decoration: const BoxDecoration(
+        color: AppColors.surface,
+        border: Border(top: BorderSide(color: AppColors.border, width: 1)),
+        boxShadow: [BoxShadow(color: Color(0x0A0F2A23), blurRadius: 12, offset: Offset(0, -2))],
       ),
       child: SafeArea(
         top: false,
@@ -47,79 +67,21 @@ class AppBottomNav extends StatelessWidget {
           height: 64,
           child: Row(
             children: [
-              // Tab 0: Ledger
-              Expanded(
-                child: _NavItem(
-                  label: 'Ledger',
-                  active: currentIndex == 0 && !isMoreOpen,
-                  iconBuilder: (active, color) => _ledgerIcon(color),
-                  onTap: () => onTap(0),
-                ),
-              ),
-
-              // Tab 1: Bill
-              Expanded(
-                child: _NavItem(
-                  label: 'Bill',
-                  active: currentIndex == 1 && !isMoreOpen,
-                  iconBuilder: (active, color) => Icon(
-                    active ? Icons.description_rounded : Icons.description_outlined,
-                    color: color,
-                    size: 22,
+              for (final t in tabs)
+                Expanded(
+                  child: _NavItem(
+                    label: t.label,
+                    icon: currentIndex == t.index && !isMoreOpen ? t.activeIcon : t.icon,
+                    active: currentIndex == t.index && !isMoreOpen,
+                    onTap: () => go(t.index),
                   ),
-                  onTap: () => onTap(1),
                 ),
-              ),
-
-              // Tab 2: Order
-              Expanded(
-                child: _NavItem(
-                  label: 'Order',
-                  active: currentIndex == 2 && !isMoreOpen,
-                  iconBuilder: (active, color) => Icon(
-                    active ? Icons.receipt_long_rounded : Icons.receipt_long_outlined,
-                    color: color,
-                    size: 22,
-                  ),
-                  onTap: () => onTap(2),
-                ),
-              ),
-
-              // Tab 3: Catalog
-              Expanded(
-                child: _NavItem(
-                  label: 'Catalog',
-                  active: currentIndex == 3 && !isMoreOpen,
-                  iconBuilder: (active, color) => Icon(
-                    active ? Icons.inventory_2_rounded : Icons.inventory_2_outlined,
-                    color: color,
-                    size: 22,
-                  ),
-                  onTap: () => onTap(3),
-                ),
-              ),
-
-              // Tab 4: More
               Expanded(
                 child: _NavItem(
                   label: 'More',
-                  active: isMoreOpen || currentIndex == 4,
-                  iconBuilder: (active, color) => Icon(
-                    isMoreOpen ? Icons.close_rounded : Icons.menu_rounded,
-                    color: color,
-                    size: isMoreOpen ? 21 : 23,
-                  ),
-                  onTap: () {
-                    if (isMoreOpen) {
-                      onTap(4);
-                    } else {
-                      MoreMenuSheet.show(
-                        context,
-                        onNavigate: onTap,
-                        navMode: navMode,
-                      );
-                    }
-                  },
+                  icon: Icons.menu_rounded,
+                  active: isMoreOpen,
+                  onTap: () => AppMenuDrawer.show(context),
                 ),
               ),
             ],
@@ -128,80 +90,52 @@ class AppBottomNav extends StatelessWidget {
       ),
     );
   }
-
-  static Widget _ledgerIcon(Color color) {
-    return Stack(
-      clipBehavior: Clip.none,
-      alignment: Alignment.center,
-      children: [
-        Icon(Icons.menu_book_rounded, color: color, size: 23),
-        Positioned(
-          left: 4,
-          top: 4,
-          child: Text(
-            '₹',
-            style: TextStyle(
-              fontSize: 8.5,
-              fontWeight: FontWeight.w800,
-              color: color,
-              height: 1.0,
-            ),
-          ),
-        ),
-      ],
-    );
-  }
 }
 
 class _NavItem extends StatelessWidget {
   final String label;
+  final IconData icon;
   final bool active;
-  final Widget Function(bool active, Color color) iconBuilder;
   final VoidCallback onTap;
 
-  const _NavItem({
-    required this.label,
-    required this.active,
-    required this.iconBuilder,
-    required this.onTap,
-  });
+  const _NavItem({required this.label, required this.icon, required this.active, required this.onTap});
 
   @override
   Widget build(BuildContext context) {
-    const activeNavy = AppColors.emerald;
-    const activePillBg = AppColors.emeraldLight;
-    const inactiveSlate = AppColors.textSecondary;
-
-    final itemColor = active ? activeNavy : inactiveSlate;
-
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(16),
-      child: Center(
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 200),
-          curve: Curves.easeOutCubic,
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-          decoration: BoxDecoration(
-            color: active ? activePillBg : Colors.transparent,
-            borderRadius: BorderRadius.circular(16),
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              iconBuilder(active, itemColor),
-              const SizedBox(height: 3),
-              Text(
-                label,
-                style: TextStyle(
-                  fontSize: 11,
-                  fontWeight: active ? FontWeight.w700 : FontWeight.w500,
-                  color: itemColor,
-                  letterSpacing: -0.1,
-                ),
+    final color = active ? AppColors.brand700 : AppColors.textSecondary;
+    return Semantics(
+      selected: active,
+      button: true,
+      label: label,
+      child: InkWell(
+        onTap: onTap,
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            AnimatedContainer(
+              duration: const Duration(milliseconds: 200),
+              curve: Curves.easeOutCubic,
+              width: 52,
+              height: 30,
+              decoration: BoxDecoration(
+                color: active ? AppColors.brand50 : Colors.transparent,
+                borderRadius: BorderRadius.circular(999),
               ),
-            ],
-          ),
+              child: Icon(icon, size: 22, color: color),
+            ),
+            const SizedBox(height: 3),
+            Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: active ? FontWeight.w800 : FontWeight.w600,
+                color: active ? AppColors.forest : AppColors.textSecondary,
+                letterSpacing: -0.1,
+              ),
+            ),
+          ],
         ),
       ),
     );

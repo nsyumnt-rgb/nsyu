@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../models/saved_bill.dart';
 import '../models/saved_order.dart';
 import '../navigation/app_navigation.dart';
+import '../navigation/app_tabs.dart';
 import '../providers/bills_provider.dart';
 import '../providers/notifications_provider.dart';
 import '../providers/orders_provider.dart';
@@ -154,13 +155,13 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
 
     // 3. Low stock Navigation -> Catalog
     if (type == 'low_stock' || refType == 'product') {
-      AppNavigation.toTab(context, 3);
+      AppNavigation.toTab(context, AppTab.products);
       return;
     }
 
     // 4. Payment Navigation -> Ledger
     if (type == 'payment_received' || refType == 'payment') {
-      AppNavigation.toTab(context, 0);
+      AppNavigation.openLedger(context);
       return;
     }
   }

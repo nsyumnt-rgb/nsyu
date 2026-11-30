@@ -2,6 +2,7 @@ import 'package:flutter/cupertino.dart' show CupertinoPageTransitionsBuilder;
 import 'package:flutter/material.dart';
 
 export '../widgets/app_ui_components.dart';
+export '../widgets/web_ui.dart';
 
 /// ── NSYU Premium Design System — Foundation ─────────────────────────────────
 /// Palette: White, deep forest green and emerald — shared with the web app tokens.
@@ -9,19 +10,41 @@ export '../widgets/app_ui_components.dart';
 class AppColors {
   // Official Design Tokens — Emerald & Forest Green Palette (web: brand-600 #047857, brand-900 #064E3B)
   // Note: the `navy*` / `blue*` names are kept for backward compatibility; they hold the green brand tones.
-  static const navy900 = Color(0xFF064E3B); // headers, primary text on light, primary buttons
-  static const navy700 = Color(0xFF047857);
-  static const blue600 = Color(0xFF047857); // accent, links, active states (unified emerald)
-  static const blue100 = Color(0xFFD1FAE5); // soft surfaces, chips (light green)
-  static const blue50 = Color(0xFFECFDF5);  // soft surfaces, active pills (lightest green)
-  static const bg = Color(0xFFFAF9F5);      // screen canvas (warm ivory, matches web `canvas`)
+  // Website (tailwind.config.js) scales — the single source of truth for both apps.
+  static const brand50 = Color(0xFFECFDF5);
+  static const brand100 = Color(0xFFD1FAE5);
+  static const brand200 = Color(0xFFA7F3D0);
+  static const brand300 = Color(0xFF6EE7B7);
+  static const brand400 = Color(0xFF34D399);
+  static const brand500 = Color(0xFF10B981);
+  static const brand600 = Color(0xFF00845F); // web `brand` — buttons, active states, links
+  static const brand700 = Color(0xFF006B4D);
+  static const brand800 = Color(0xFF005B43);
+  static const brand900 = Color(0xFF064E3B);
+  static const brand950 = Color(0xFF03352A);
+  static const forest = Color(0xFF0E2A23);     // web `navy-900` — headings, sidebar
+  static const forest950 = Color(0xFF04211A);  // web `navy-950` — deepest surface
+  static const forest800 = Color(0xFF163A31);
+  static const forest700 = Color(0xFF1F4A3F);
+  static const forest600 = Color(0xFF2C5D50);
+  static const ink700 = Color(0xFF334155);
+  static const ink600 = Color(0xFF475569);
+  static const slate400 = Color(0xFF94A3B8);
+  static const slate100 = Color(0xFFF1F5F9);
+
+  static const navy900 = forest;           // headers, primary text on light, dark buttons
+  static const navy700 = brand600;
+  static const blue600 = brand600;         // accent, links, active states
+  static const blue100 = brand100;         // soft surfaces, chips
+  static const blue50 = brand50;           // soft surfaces, active pills
+  static const bg = Color(0xFFF6F8F7);      // web `canvas`
   static const surface = Color(0xFFFFFFFF); // card surface
-  static const border = Color(0xFFEAE7DD);  // soft 1px border (warm neutral, matches web `border`)
+  static const border = Color(0xFFE4E9E7);  // web `border`
   static const textPrimary = Color(0xFF0F172A);
   static const textSecondary = Color(0xFF64748B);
   static const success = Color(0xFF16A34A);
   static const successBg = Color(0xFFDCFCE7);
-  static const emerald = Color(0xFF047857);
+  static const emerald = brand600;
   static const emeraldLight = Color(0xFFECFDF5);
   static const warning = Color(0xFFD97706);
   static const warningBg = Color(0xFFFEF3C7);
@@ -31,7 +54,7 @@ class AppColors {
   // Backward-compatible aliases
   static const deepNavy = navy900;
   static const navy = navy700;
-  static const navy2 = Color(0xFF065F46);
+  static const navy2 = brand700;
   static const steelBlue = emerald;
   static const skyBlue = Color(0xFF10B981);
   static const surfaceBlue = blue50;
@@ -63,14 +86,14 @@ class AppGradients {
   static const primary = LinearGradient(
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
-    colors: [Color(0xFF04261D), Color(0xFF064E3B), Color(0xFF047857)],
+    colors: [Color(0xFF04211A), Color(0xFF064E3B), Color(0xFF00845F)],
     stops: [0.0, 0.55, 1.0],
   );
 
   static const deepNavy = LinearGradient(
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
-    colors: [Color(0xFF04261D), Color(0xFF064E3B), Color(0xFF047857)],
+    colors: [Color(0xFF04211A), Color(0xFF064E3B), Color(0xFF00845F)],
     stops: [0.0, 0.55, 1.0],
   );
 
@@ -116,13 +139,7 @@ class AppDecorations {
       color: color,
       borderRadius: BorderRadius.circular(radius),
       border: Border.all(color: borderColor, width: borderWidth),
-      boxShadow: [
-        BoxShadow(
-          color: const Color(0xFF04261D).withValues(alpha: shadowOpacity),
-          blurRadius: 16,
-          offset: const Offset(0, 4),
-        ),
-      ],
+      boxShadow: shadowOpacity <= 0 ? null : AppShadows.card,
     );
   }
 
@@ -139,20 +156,51 @@ class AppDecorations {
   }
 }
 
+/// Website box-shadow tokens (tailwind `shadow-*`), tinted with the forest ink.
+class AppShadows {
+  static const xs = [BoxShadow(color: Color(0x0D0F2A23), blurRadius: 2, offset: Offset(0, 1))];
+  static const soft = [
+    BoxShadow(color: Color(0x0A0F2A23), blurRadius: 2, offset: Offset(0, 1)),
+    BoxShadow(color: Color(0x0D0F2A23), blurRadius: 6, spreadRadius: -1, offset: Offset(0, 2)),
+  ];
+  static const card = [
+    BoxShadow(color: Color(0x0A0F2A23), blurRadius: 2, offset: Offset(0, 1)),
+    BoxShadow(color: Color(0x1A0F2A23), blurRadius: 24, spreadRadius: -12, offset: Offset(0, 8)),
+  ];
+  static const lift = [
+    BoxShadow(color: Color(0x0D0F2A23), blurRadius: 4, spreadRadius: -1, offset: Offset(0, 2)),
+    BoxShadow(color: Color(0x380F2A23), blurRadius: 40, spreadRadius: -16, offset: Offset(0, 18)),
+  ];
+  static const pop = [BoxShadow(color: Color(0x5904211A), blurRadius: 60, spreadRadius: -20, offset: Offset(0, 24))];
+  static const brand = [
+    BoxShadow(color: Color(0x40006B4D), blurRadius: 2, offset: Offset(0, 1)),
+    BoxShadow(color: Color(0x8C00845F), blurRadius: 18, spreadRadius: -8, offset: Offset(0, 8)),
+  ];
+}
+
+/// Website corner radii.
+class AppRadius {
+  static const sm = 8.0;    // rounded-lg (buttons, inputs on web)
+  static const md = 12.0;   // rounded-xl
+  static const card = 16.0; // rounded-card / rounded-2xl
+  static const xl = 20.0;
+  static const sheet = 24.0;
+}
+
 /// Typography hierarchy with clean weights and line heights.
 class AppTextStyles {
   static const heading = TextStyle(
     fontSize: 22,
     fontWeight: FontWeight.w800,
-    color: AppColors.text,
-    letterSpacing: -0.3,
+    color: AppColors.forest,
+    letterSpacing: -0.4,
     height: 1.2,
   );
 
   static const section = TextStyle(
     fontSize: 17,
     fontWeight: FontWeight.w700,
-    color: AppColors.text,
+    color: AppColors.forest,
     letterSpacing: -0.2,
     height: 1.25,
   );
@@ -244,16 +292,18 @@ ThemeData _buildTheme(Brightness brightness) {
         .apply(bodyColor: text, displayColor: text),
     appBarTheme: AppBarTheme(
       backgroundColor: isDark ? card : Colors.white,
-      foregroundColor: isDark ? Colors.white : AppColors.text,
+      foregroundColor: isDark ? Colors.white : AppColors.forest,
       elevation: 0,
-      scrolledUnderElevation: 1,
+      scrolledUnderElevation: 0,
+      surfaceTintColor: Colors.transparent,
+      shape: Border(bottom: BorderSide(color: border, width: 1)),
       centerTitle: false,
       iconTheme: IconThemeData(color: isDark ? Colors.white : AppColors.text, size: 22),
       titleTextStyle: TextStyle(
-        color: isDark ? Colors.white : AppColors.text,
+        color: isDark ? Colors.white : AppColors.forest,
         fontSize: 17.5,
-        fontWeight: FontWeight.w700,
-        letterSpacing: -0.2,
+        fontWeight: FontWeight.w800,
+        letterSpacing: -0.3,
       ),
     ),
     cardTheme: CardThemeData(
@@ -330,7 +380,8 @@ ThemeData _buildTheme(Brightness brightness) {
     ),
     chipTheme: base.chipTheme.copyWith(
       backgroundColor: isDark ? const Color(0xFF1C2436) : const Color(0xFFF1F5F9),
-      selectedColor: AppColors.surfaceBlue,
+      selectedColor: AppColors.brand50,
+      checkmarkColor: AppColors.brand700,
       labelStyle: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: text),
       secondaryLabelStyle: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: AppColors.emerald),
       shape: RoundedRectangleBorder(
@@ -357,7 +408,7 @@ ThemeData _buildTheme(Brightness brightness) {
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
-        borderSide: const BorderSide(color: AppColors.emerald, width: 1.8),
+        borderSide: const BorderSide(color: AppColors.brand500, width: 1.6),
       ),
       errorBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
@@ -392,6 +443,12 @@ ThemeData _buildTheme(Brightness brightness) {
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
     ),
+    navigationBarTheme: NavigationBarThemeData(
+      backgroundColor: card,
+      indicatorColor: AppColors.brand50,
+      surfaceTintColor: Colors.transparent,
+    ),
+    progressIndicatorTheme: const ProgressIndicatorThemeData(color: AppColors.brand600),
     dividerTheme: DividerThemeData(
       color: border,
       thickness: 1,

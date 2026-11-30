@@ -16,7 +16,8 @@ import '../../../screens/profile_screen.dart';
 import '../../../screens/shop_management_screen.dart';
 import '../../../theme/app_theme.dart';
 import '../../bills/screens/bill_screen.dart';
-import '../widgets/dashboard_drawer.dart';
+import '../../../widgets/app_menu_drawer.dart';
+import '../../../navigation/app_navigation.dart';
 
 class HomeScreen extends StatefulWidget {
   final ValueChanged<int> onNavigate;
@@ -185,7 +186,6 @@ class _HomeScreenState extends State<HomeScreen> {
     return Scaffold(
       key: _scaffoldKey,
       backgroundColor: AppColors.bg,
-      drawer: DashboardDrawer(auth: auth),
       body: SafeArea(
         child: RefreshIndicator(
           color: AppColors.blue600,
@@ -200,12 +200,12 @@ class _HomeScreenState extends State<HomeScreen> {
             padding: EdgeInsets.zero,
             physics: const AlwaysScrollableScrollPhysics(),
             children: [
-              // ── 1. Navy Gradient Header matching Specification ──
+              // ── 1. Website-style top bar: white, hairline border, forest ink ──
               Container(
-                padding: const EdgeInsets.fromLTRB(16, 14, 16, 20),
+                padding: const EdgeInsets.fromLTRB(8, 8, 12, 8),
                 decoration: const BoxDecoration(
-                  gradient: AppGradients.primary,
-                  borderRadius: BorderRadius.vertical(bottom: Radius.circular(28)),
+                  color: AppColors.surface,
+                  border: Border(bottom: BorderSide(color: AppColors.border)),
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -217,22 +217,21 @@ class _HomeScreenState extends State<HomeScreen> {
                         Row(
                           children: [
                             IconButton(
-                              icon: const Icon(Icons.menu_rounded, size: 24, color: Colors.white),
-                              padding: EdgeInsets.zero,
-                              constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
-                              onPressed: () => _scaffoldKey.currentState?.openDrawer(),
+                              tooltip: 'Menu',
+                              icon: const Icon(Icons.menu_rounded, size: 24, color: AppColors.forest),
+                              onPressed: () => AppMenuDrawer.show(context),
                             ),
                             const SizedBox(width: 8),
                             Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 const Text(
-                                  'NSYU Business',
+                                  'Dashboard',
                                   style: TextStyle(
-                                    fontSize: 16.5,
+                                    fontSize: 17,
                                     fontWeight: FontWeight.w800,
-                                    color: Colors.white,
-                                    letterSpacing: -0.2,
+                                    color: AppColors.forest,
+                                    letterSpacing: -0.3,
                                   ),
                                 ),
                                 InkWell(
@@ -248,14 +247,14 @@ class _HomeScreenState extends State<HomeScreen> {
                                     children: [
                                       Text(
                                         shopName,
-                                        style: TextStyle(
+                                        style: const TextStyle(
                                           fontSize: 12,
-                                          color: Colors.white.withValues(alpha: 0.8),
-                                          fontWeight: FontWeight.w500,
+                                          color: AppColors.textSecondary,
+                                          fontWeight: FontWeight.w600,
                                         ),
                                       ),
                                       const SizedBox(width: 3),
-                                      Icon(Icons.keyboard_arrow_down_rounded, size: 14, color: Colors.white.withValues(alpha: 0.85)),
+                                      const Icon(Icons.keyboard_arrow_down_rounded, size: 14, color: AppColors.textSecondary),
                                     ],
                                   ),
                                 ),
@@ -280,23 +279,23 @@ class _HomeScreenState extends State<HomeScreen> {
                               child: Container(
                                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                                 decoration: BoxDecoration(
-                                  color: Colors.white.withValues(alpha: 0.15),
+                                  color: AppColors.surface,
                                   borderRadius: BorderRadius.circular(999),
-                                  border: Border.all(color: Colors.white.withValues(alpha: 0.25)),
+                                  border: Border.all(color: AppColors.border),
                                 ),
                                 child: Row(
                                   children: [
-                                    const Icon(Icons.calendar_today_outlined, size: 11, color: Colors.white),
+                                    const Icon(Icons.calendar_today_outlined, size: 12, color: AppColors.brand700),
                                     const SizedBox(width: 5),
                                     Text(
                                       _selectedPeriod,
                                       style: const TextStyle(
-                                        fontSize: 11.5,
-                                        fontWeight: FontWeight.w600,
-                                        color: Colors.white,
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w700,
+                                        color: AppColors.forest,
                                       ),
                                     ),
-                                    const Icon(Icons.keyboard_arrow_down_rounded, size: 13, color: Colors.white),
+                                    const Icon(Icons.keyboard_arrow_down_rounded, size: 14, color: AppColors.textSecondary),
                                   ],
                                 ),
                               ),
@@ -315,12 +314,12 @@ class _HomeScreenState extends State<HomeScreen> {
                               child: Stack(
                                 children: [
                                   Container(
-                                    padding: const EdgeInsets.all(7),
-                                    decoration: BoxDecoration(
-                                      color: Colors.white.withValues(alpha: 0.15),
+                                    padding: const EdgeInsets.all(9),
+                                    decoration: const BoxDecoration(
+                                      color: AppColors.slate100,
                                       shape: BoxShape.circle,
                                     ),
-                                    child: const Icon(Icons.notifications_outlined, size: 20, color: Colors.white),
+                                    child: const Icon(Icons.notifications_outlined, size: 20, color: AppColors.ink700),
                                   ),
                                   if (notifs.unreadCount > 0)
                                     Positioned(
@@ -349,12 +348,11 @@ class _HomeScreenState extends State<HomeScreen> {
                                 );
                               },
                               child: Container(
-                                width: 34,
-                                height: 34,
-                                decoration: BoxDecoration(
-                                  color: Colors.white.withValues(alpha: 0.25),
+                                width: 36,
+                                height: 36,
+                                decoration: const BoxDecoration(
+                                  gradient: AppGradients.primary,
                                   shape: BoxShape.circle,
-                                  border: Border.all(color: Colors.white, width: 1.2),
                                 ),
                                 alignment: Alignment.center,
                                 child: Text(
@@ -512,7 +510,7 @@ class _HomeScreenState extends State<HomeScreen> {
                               ),
                             ),
                             TextButton(
-                              onPressed: () => widget.onNavigate(0), // Ledger tab
+                              onPressed: () => AppNavigation.openLedger(context), // Customers & Khata
                               style: TextButton.styleFrom(
                                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                                 visualDensity: VisualDensity.compact,
@@ -585,7 +583,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       title: 'Recent Payments',
                       count: bills.paymentReceipts.length,
                       actionLabel: 'View All',
-                      onAction: () => widget.onNavigate(0),
+                      onAction: () => AppNavigation.openLedger(context),
                     ),
                     const SizedBox(height: 10),
                     if (isLoading)
@@ -743,7 +741,7 @@ class _HomeScreenState extends State<HomeScreen> {
       margin: const EdgeInsets.only(bottom: 10),
       child: AppCard(
         padding: const EdgeInsets.all(12),
-        onTap: () => widget.onNavigate(0),
+        onTap: () => AppNavigation.openLedger(context),
         child: Row(
           children: [
             Container(

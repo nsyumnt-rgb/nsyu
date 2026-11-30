@@ -8,6 +8,7 @@ import '../screens/bill_detail_screen.dart';
 import '../screens/bill_screen.dart';
 import '../screens/customer_ledger_detail_screen.dart';
 import '../screens/inventory_screen.dart';
+import '../screens/ledger_screen.dart';
 import '../screens/order_cart_screen.dart';
 import '../screens/order_detail_screen.dart';
 import '../screens/payment_detail_screen.dart';
@@ -21,13 +22,23 @@ class AppNavigation {
   static final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
   static final ValueNotifier<int> currentTabNotifier = ValueNotifier<int>(0);
 
-  /// Navigates to one of the 5 main bottom destinations:
-  /// 0: Home, 1: Catalog, 2: Billing, 3: Orders, 4: More
+  /// Navigates to one of the bottom tabs (see `AppTab`):
+  /// 0: Dashboard, 1: Billing, 2: Products, 3: Orders.
   static void toTab(BuildContext context, int tabIndex) {
     if (Navigator.of(context).canPop()) {
       Navigator.of(context).popUntil((route) => route.isFirst);
     }
     currentTabNotifier.value = tabIndex;
+  }
+
+  /// Opens Customers & Khata (the customer ledger list). It is in the More
+  /// menu now, like the website's Customers item, so it opens on top.
+  static void openLedger(BuildContext context) {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (ctx) => LedgerScreen(onNavigate: (i) => toTab(ctx, i)),
+      ),
+    );
   }
 
   /// Opens the Product Details screen by model or SKU

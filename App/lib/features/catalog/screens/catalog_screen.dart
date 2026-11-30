@@ -6,9 +6,11 @@ import '../../../models/product.dart';
 import '../../../navigation/app_navigation.dart';
 import '../../../providers/catalog_provider.dart';
 import '../../../theme/app_theme.dart';
+import '../../../screens/edit_product_screen.dart';
+import '../../../screens/order_cart_screen.dart';
 import '../../../widgets/app_bottom_nav.dart';
+import '../../../widgets/page_chrome.dart';
 import '../widgets/catalog_filter_sheet.dart';
-import '../widgets/catalog_header.dart';
 import '../widgets/catalog_product_card.dart';
 
 class CatalogScreen extends StatefulWidget {
@@ -61,12 +63,6 @@ class _CatalogScreenState extends State<CatalogScreen> {
     setState(() {
       _selectedCategory = cat;
     });
-  }
-
-  void _openBarcodeDialog() {
-    // Direct search without popup dialog
-    _searchCtrl.clear();
-    setState(() => _searchQuery = '');
   }
 
   void _openFilterSheet() {
@@ -143,101 +139,106 @@ class _CatalogScreenState extends State<CatalogScreen> {
 
     final totalItems = filtered.length;
 
-    final dynamicCategories = <String>['All (${allProducts.length})'];
+    // Real categories only; the first chip is "All".
+    final categories = <String>['All'];
     for (final c in provider.categories) {
-      if (c.isNotEmpty && !dynamicCategories.contains(c)) {
-        dynamicCategories.add(c);
-      }
+      if (c.isNotEmpty && !categories.any((x) => x.toLowerCase() == c.toLowerCase())) categories.add(c);
     }
-    if (dynamicCategories.length == 1) {
-      dynamicCategories.addAll(['MARKET', 'NECKBAND', 'CHARGER', 'CABLES', 'OTHERS']);
-    }
+    final selectedCategory = categories.firstWhere(
+      (c) => c.toLowerCase() == _selectedCategory.toLowerCase(),
+      orElse: () => 'All',
+    );
+    final filtersOn = _stockFilter != CatalogStockFilter.all || _sortOrder != CatalogSortOrder.none;
+    final outOfStock = allProducts.where((p) => p.stock <= 0).length;
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
-      body: SafeArea(
-        top: false,
-        child: Column(
-          children: [
-            // 1. TOP HEADER & APPBAR
-            CatalogHeader(
-              totalItems: totalItems,
-              allProductsCount: allProducts.length,
-              searchCtrl: _searchCtrl,
-              provider: provider,
-              onNavigate: widget.onNavigate,
-              onScanBarcode: _openBarcodeDialog,
-              onOpenFilter: _openFilterSheet,
-              onSearchChanged: (v) {
-                _debouncer.run(() {
-                  if (mounted) {
-                    setState(() {
-                      _searchQuery = v.toLowerCase().trim();
-                    });
-                  }
-                });
-              },
-            ),
-
-            // 2. CATEGORY CHIPS STRIP
-            Container(
-              height: 48,
-              padding: const EdgeInsets.symmetric(vertical: 8),
-              decoration: const BoxDecoration(
-                color: Colors.white,
-                border: Border(bottom: BorderSide(color: AppColors.border, width: 1)),
+      backgroundColor: AppColors.bg,
+      body: Column(
+        children: [
+          TabTopBar(
+            title: 'Products',
+            subtitle: query.isEmpty && selectedCategory == 'All' && !filtersOn
+                ? '${allProducts.length} products'
+                : '$totalItems of ${allProducts.length} products',
+            actions: [
+              TopBarIconButton(
+                icon: Icons.add_rounded,
+                tooltip: 'Add product',
+                active: true,
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => const EditProductScreen(isNew: true)),
+                ),
               ),
-              child: ListView.separated(
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(horizontal: 10),
-                itemCount: dynamicCategories.length,
-                separatorBuilder: (_, __) => const SizedBox(width: 8),
-                itemBuilder: (ctx, i) {
-                  final cat = dynamicCategories[i];
-                  final isSelected = (_selectedCategory.startsWith('All') && i == 0) ||
-                      (_selectedCategory.toLowerCase() == cat.toLowerCase());
-                  return InkWell(
-                    onTap: () => _onCategorySelected(cat),
-                    borderRadius: BorderRadius.circular(20),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 14),
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        color: isSelected ? AppColors.blue50 : Colors.white,
-                        borderRadius: BorderRadius.circular(20),
-                        border: Border.all(
-                          color: isSelected ? AppColors.blue600 : AppColors.border,
-                          width: isSelected ? 1.4 : 1,
-                        ),
-                      ),
-                      child: Text(
-                        cat,
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
-                          color: isSelected ? AppColors.navy900 : AppColors.textSecondary,
-                        ),
-                      ),
-                    ),
-                  );
-                },
+              TopBarIconButton(
+                icon: Icons.shopping_cart_outlined,
+                tooltip: 'Cart',
+                badge: provider.totalCartQty,
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => const OrderCartScreen()),
+                ),
+              ),
+            ],
+            bottom: Row(
+              children: [
+                Expanded(
+                  child: AppSearchField(
+                    controller: _searchCtrl,
+                    hint: 'Search name, code or barcode',
+                    onChanged: (v) {
+                      _debouncer.run(() {
+                        if (mounted) setState(() => _searchQuery = v.toLowerCase().trim());
+                      });
+                    },
+                  ),
+                ),
+                const SizedBox(width: 8),
+                TopBarIconButton(
+                  icon: Icons.tune_rounded,
+                  tooltip: 'Filter & sort',
+                  active: filtersOn,
+                  badge: filtersOn ? 1 : 0,
+                  onTap: _openFilterSheet,
+                ),
+              ],
+            ),
+          ),
+          if (categories.length > 1)
+            Padding(
+              padding: const EdgeInsets.only(top: 10, bottom: 2),
+              child: FilterChipsRow<String>(
+                values: categories,
+                selected: selectedCategory,
+                label: (c) => c == 'All' ? 'All (${allProducts.length})' : c,
+                onSelected: _onCategorySelected,
               ),
             ),
-
-            // 3. MAIN COMPACT PRODUCT LIST
-            Expanded(
-              child: totalItems == 0
-                  ? _buildEmptyState(provider, allProducts.isEmpty)
-                  : ListView.builder(
-                      padding: const EdgeInsets.fromLTRB(12, 10, 12, 16),
-                      itemCount: totalItems,
+          Expanded(
+            child: totalItems == 0
+                ? _buildEmptyState(provider, allProducts.isEmpty)
+                : RefreshIndicator(
+                    color: AppColors.brand600,
+                    onRefresh: provider.loadProducts,
+                    child: ListView.builder(
+                      padding: const EdgeInsets.fromLTRB(16, 6, 16, 24),
+                      itemCount: totalItems + 1,
                       itemBuilder: (ctx, idx) {
-                        final item = filtered[idx];
+                        if (idx == 0) {
+                          return ListCaption(
+                            '$totalItems ${totalItems == 1 ? 'product' : 'products'}',
+                            trailing: outOfStock > 0 && _stockFilter != CatalogStockFilter.outOfStock
+                                ? InkWell(
+                                    onTap: () => setState(() => _stockFilter = CatalogStockFilter.outOfStock),
+                                    child: Pill('$outOfStock out of stock', tone: Tone.danger),
+                                  )
+                                : null,
+                          );
+                        }
+                        final item = filtered[idx - 1];
                         return Padding(
-                          padding: const EdgeInsets.only(bottom: 12),
+                          padding: const EdgeInsets.only(bottom: 10),
                           child: CatalogProductCard(
                             item: item,
-                            index: idx,
+                            index: idx - 1,
                             qty: _getQty(item.code),
                             isFav: _favorites.contains(item.code),
                             isExpanded: _expandedDescriptions.contains(item.code),
@@ -245,20 +246,12 @@ class _CatalogScreenState extends State<CatalogScreen> {
                             onQtyChanged: (newQty) => _setQty(item.code, newQty),
                             onToggleFav: () {
                               setState(() {
-                                if (_favorites.contains(item.code)) {
-                                  _favorites.remove(item.code);
-                                } else {
-                                  _favorites.add(item.code);
-                                }
+                                if (!_favorites.remove(item.code)) _favorites.add(item.code);
                               });
                             },
                             onToggleExpand: () {
                               setState(() {
-                                if (_expandedDescriptions.contains(item.code)) {
-                                  _expandedDescriptions.remove(item.code);
-                                } else {
-                                  _expandedDescriptions.add(item.code);
-                                }
+                                if (!_expandedDescriptions.remove(item.code)) _expandedDescriptions.add(item.code);
                               });
                             },
                             onAddToCart: () => _addToCart(item, provider),
@@ -266,12 +259,12 @@ class _CatalogScreenState extends State<CatalogScreen> {
                         );
                       },
                     ),
-            ),
-          ],
-        ),
+                  ),
+          ),
+        ],
       ),
       bottomNavigationBar: AppBottomNav(
-        currentIndex: 3,
+        currentIndex: 2,
         onTap: widget.onNavigate ?? (tab) => AppNavigation.toTab(context, tab),
       ),
     );

@@ -36,13 +36,7 @@ class AppCard extends StatelessWidget {
         color: color ?? AppColors.surface,
         borderRadius: BorderRadius.circular(radius),
         border: border ?? Border.all(color: AppColors.border, width: 1.0),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x0F04261D), // opacity 0.06, deep forest tint
-            blurRadius: 16,
-            offset: Offset(0, 4),
-          ),
-        ],
+        boxShadow: AppShadows.card, // web `shadow-card`
       ),
       child: child,
     );
@@ -254,8 +248,14 @@ class PrimaryButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
+    final enabled = !loading && onPressed != null;
+    return Container(
       height: height,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(radius),
+        // web `shadow-brand` glow on the primary action
+        boxShadow: enabled && backgroundColor == null ? AppShadows.brand : null,
+      ),
       child: ElevatedButton(
         style: ElevatedButton.styleFrom(
           backgroundColor: backgroundColor ?? AppColors.emerald,
@@ -644,10 +644,10 @@ class AppScaffold extends StatelessWidget {
         title: Text(
           title,
           style: TextStyle(
-            color: isDarkHeader ? Colors.white : AppColors.textPrimary,
-            fontWeight: FontWeight.w700,
+            color: isDarkHeader ? Colors.white : AppColors.forest,
+            fontWeight: FontWeight.w800,
             fontSize: 18,
-            letterSpacing: -0.2,
+            letterSpacing: -0.3,
           ),
         ),
         backgroundColor: isDarkHeader ? AppColors.navy900 : Colors.white,

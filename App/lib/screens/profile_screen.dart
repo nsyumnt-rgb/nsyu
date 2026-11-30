@@ -113,7 +113,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         ],
       ),
       bottomNavigationBar: AppBottomNav(
-        currentIndex: 4,
+        currentIndex: -1,
         onTap: widget.onNavigate,
       ),
     );

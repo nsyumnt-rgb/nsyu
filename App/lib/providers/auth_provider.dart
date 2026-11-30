@@ -38,6 +38,13 @@ class AuthProvider extends ChangeNotifier {
   String _shopEmail = '';
   String _shopLogo = '';
   Map<String, bool> _fieldPermissions = {};
+
+  /// Per-section view rights from /auth/me (`permissions[module].can_view`),
+  /// already false for sections the platform admin switched off. Same data the
+  /// website uses to show or hide its sidebar items.
+  Map<String, bool> _moduleView = {};
+  List<String> _lockedModules = [];
+  String _platformAnnouncement = '';
   bool _loadingProfile = false;
   String? _lastError;
   List<Map<String, dynamic>> _shops = [];
@@ -68,6 +75,12 @@ class AuthProvider extends ChangeNotifier {
   String get shopLogo => _shopLogo;
   String? get lastError => _lastError;
   bool get isOwner => _accountType == 'owner' || _roleName.toLowerCase() == 'owner';
+  /// Whether this user may open a section (dashboard, billing, products, …).
+  /// Unknown sections stay visible so older servers keep working.
+  bool canView(String module) => _moduleView[module] ?? true;
+  List<String> get lockedModules => List.unmodifiable(_lockedModules);
+  String get platformAnnouncement => _platformAnnouncement;
+
   bool get canViewPurchasePrice => isOwner || (_fieldPermissions['purchase_price'] ?? false);
   bool get loadingProfile => _loadingProfile;
   List<Map<String, dynamic>> get shops => _shops;
@@ -140,6 +153,16 @@ class AuthProvider extends ChangeNotifier {
         _fieldPermissions = me['fieldPermissions'] is Map
             ? (me['fieldPermissions'] as Map).map((k, v) => MapEntry(k.toString(), v == true))
             : <String, bool>{};
+
+        _moduleView = me['permissions'] is Map
+            ? (me['permissions'] as Map).map(
+                (k, v) => MapEntry(k.toString(), v is Map ? v['can_view'] == true : v == true),
+              )
+            : <String, bool>{};
+        _lockedModules = me['lockedModules'] is List
+            ? (me['lockedModules'] as List).map((e) => e.toString()).toList()
+            : <String>[];
+        _platformAnnouncement = me['platformAnnouncement']?.toString() ?? '';
 
         final actor = me['owner'] ?? me['employee'];
         if (actor is Map) {
@@ -521,6 +544,9 @@ class AuthProvider extends ChangeNotifier {
     _assignedShopIds = [];
     _needsShopPick = false;
     _shops = [];
+    _moduleView = {};
+    _lockedModules = [];
+    _platformAnnouncement = '';
     _accountType = 'owner';
     _roleName = 'Owner';
     _userName = '';

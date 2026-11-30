@@ -1,17 +1,20 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
+import '../features/dashboard/screens/home_screen.dart';
 import '../navigation/app_navigation.dart';
+import '../navigation/app_tabs.dart';
+import '../providers/auth_provider.dart';
+import '../providers/visibility_provider.dart';
+import '../theme/app_theme.dart';
+import '../widgets/app_bottom_nav.dart';
 import 'bills_list_screen.dart';
 import 'catalog_screen.dart';
-import 'ledger_screen.dart';
 import 'orders_screen.dart';
 
-/// Root shell hosting the 4 primary persistent tabs:
-/// Tab 0: Ledger
-/// Tab 1: Bill
-/// Tab 2: Order
-/// Tab 3: Catalog
-/// Tab 4 (More): Handled dynamically by AppBottomNav opening MoreMenuSheet
+/// Root shell with the website's main sections as bottom tabs:
+/// 0 Dashboard · 1 Billing · 2 Products · 3 Orders · More (drawer).
+/// The shell draws the one persistent bottom bar; tabs keep their state.
 class RootShell extends StatefulWidget {
   const RootShell({super.key});
 
@@ -20,11 +23,15 @@ class RootShell extends StatefulWidget {
 }
 
 class _RootShellState extends State<RootShell> {
-  int _index = 0;
+  int _index = AppTab.dashboard;
+
+  /// Announcement text the user hid this session.
+  static String? _hiddenAnnouncement;
 
   @override
   void initState() {
     super.initState();
+    AppNavigation.currentTabNotifier.value = _index;
     AppNavigation.currentTabNotifier.addListener(_onExternalTabChange);
   }
 
@@ -35,38 +42,107 @@ class _RootShellState extends State<RootShell> {
   }
 
   void _onExternalTabChange() {
-    if (mounted && _index != AppNavigation.currentTabNotifier.value) {
-      setState(() {
-        _index = AppNavigation.currentTabNotifier.value.clamp(0, 3);
-      });
+    final v = AppNavigation.currentTabNotifier.value;
+    if (mounted && v >= 0 && v < AppTab.count && v != _index) {
+      setState(() => _index = v);
     }
   }
 
   void _goTo(int i) {
-    if (i < 0 || i > 3) return;
-    if (_index == i) return;
+    if (i < 0 || i >= AppTab.count || i == _index) return;
     AppNavigation.currentTabNotifier.value = i;
     setState(() => _index = i);
   }
 
   @override
   Widget build(BuildContext context) {
+    final auth = context.watch<AuthProvider>();
+    final display = context.watch<VisibilityProvider>();
+    final tabs = visibleTabs(auth, display.loaded ? display.settings : null);
+
+    // If the open tab was hidden (permission or display setting), move to the first one left.
+    var index = _index;
+    if (!tabs.any((t) => t.index == index)) {
+      index = tabs.first.index;
+      WidgetsBinding.instance.addPostFrameCallback((_) => _goTo(index));
+    }
+    final home = tabs.first.index;
+    final notice = auth.platformAnnouncement;
+    final showNotice = notice.isNotEmpty && notice != _hiddenAnnouncement;
+
     return PopScope(
-      canPop: _index == 0,
+      canPop: index == home,
       onPopInvokedWithResult: (didPop, result) {
-        if (didPop) return;
-        if (_index != 0) {
-          _goTo(0);
-        }
+        if (!didPop && index != home) _goTo(home);
       },
-      child: IndexedStack(
-        index: _index,
-        children: [
-          LedgerScreen(onNavigate: _goTo),
-          BillsListScreen(onNavigate: _goTo),
-          OrdersScreen(onNavigate: _goTo),
-          CatalogScreen(onNavigate: _goTo),
-        ],
+      child: Scaffold(
+        backgroundColor: AppColors.bg,
+        body: Column(
+          children: [
+            if (showNotice)
+              _Announcement(text: notice, onHide: () => setState(() => _hiddenAnnouncement = notice)),
+            Expanded(
+              // The banner already covers the status bar; don't pad the tab again.
+              child: MediaQuery.removePadding(
+                context: context,
+                removeTop: showNotice,
+                child: ShellScope(
+                goTo: _goTo,
+                currentIndex: index,
+                child: IndexedStack(
+                  index: index,
+                  children: [
+                    HomeScreen(onNavigate: _goTo),
+                    BillsListScreen(onNavigate: _goTo),
+                    CatalogScreen(onNavigate: _goTo),
+                    OrdersScreen(onNavigate: _goTo),
+                  ],
+                ),
+              ),
+              ),
+            ),
+          ],
+        ),
+        bottomNavigationBar: AppBottomNav(currentIndex: index, onTap: _goTo, isShellBar: true),
+      ),
+    );
+  }
+}
+
+/// Platform-wide notice from the super admin (same banner as the website).
+class _Announcement extends StatelessWidget {
+  final String text;
+  final VoidCallback onHide;
+  const _Announcement({required this.text, required this.onHide});
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: const Color(0xFFFFFBEB),
+      child: SafeArea(
+        bottom: false,
+        child: Container(
+          decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: Color(0xFFFDE68A)))),
+          padding: const EdgeInsets.fromLTRB(14, 8, 4, 8),
+          child: Row(
+            children: [
+              const Icon(Icons.campaign_outlined, size: 18, color: Color(0xFFB45309)),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  text,
+                  style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: Color(0xFF92400E)),
+                ),
+              ),
+              IconButton(
+                tooltip: 'Hide',
+                visualDensity: VisualDensity.compact,
+                onPressed: onHide,
+                icon: const Icon(Icons.close_rounded, size: 18, color: Color(0xFFB45309)),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

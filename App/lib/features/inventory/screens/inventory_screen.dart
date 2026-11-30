@@ -682,7 +682,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
         ),
       ),
       bottomNavigationBar: AppBottomNav(
-        currentIndex: 3,
+        currentIndex: -1,
         onTap: widget.onNavigate ?? (tab) => AppNavigation.toTab(context, tab),
       ),
     );

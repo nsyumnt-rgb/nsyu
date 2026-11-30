@@ -15,6 +15,9 @@ class Product {
   final double sellingPrice;
   final int stock;
 
+  /// Cover photo (primary first, as the website orders them), if any.
+  final String? imageUrl;
+
   Product({
     required this.sno,
     required this.code,
@@ -29,6 +32,7 @@ class Product {
     required this.marginPrice,
     required this.sellingPrice,
     required this.stock,
+    this.imageUrl,
   });
 
   /// Kept for backward compatibility with code that expects "the price to
@@ -205,7 +209,31 @@ class Product {
       marginPrice: margin,
       sellingPrice: selling,
       stock: currentStock,
+      imageUrl: _coverImage(json),
     );
+  }
+
+  /// First photo from the API's `images` list (already sorted primary-first),
+  /// made absolute when the server returns a path like /uploads/….
+  static String? _coverImage(Map<String, dynamic> json) {
+    String? url = json['imageUrl']?.toString() ?? json['image_url']?.toString();
+    final images = json['images'];
+    if ((url == null || url.isEmpty) && images is List && images.isNotEmpty) {
+      Map? pick;
+      for (final i in images) {
+        if (i is Map && (i['is_primary'] == true || i['is_primary'] == 1)) {
+          pick = i;
+          break;
+        }
+      }
+      final first = pick ?? images.first;
+      url = first is Map ? first['url']?.toString() : first?.toString();
+    }
+    if (url == null || url.trim().isEmpty) return null;
+    url = url.trim();
+    if (url.startsWith('http://') || url.startsWith('https://')) return url;
+    final origin = SupabaseConfig.apiUrl.replaceFirst(RegExp(r'/api/?$'), '');
+    return url.startsWith('/') ? '$origin$url' : '$origin/$url';
   }
 
   Product copyWith({
@@ -227,6 +255,7 @@ class Product {
         marginPrice: marginPrice ?? this.marginPrice,
         sellingPrice: sellingPrice ?? this.sellingPrice,
         stock: stock ?? this.stock,
+        imageUrl: imageUrl,
       );
 
   bool matchesQuery(String q) {
