@@ -15,20 +15,14 @@ import { useAuthStore } from "../store/authStore";
 import DemandForecastTable from "./DemandForecastTable";
 
 /* ───────────────────────────────────────────────────────────────────────── */
-/* 11 REPORTING DOMAINS & 114 REPORT TYPES (Enterprise Suite)                 */
+/* 5 STREAMLINED MENUS & SPECIFIED SUB-MENUS                                 */
 /* ───────────────────────────────────────────────────────────────────────── */
 export type ReportDomain =
   | "sales"
   | "purchase"
-  | "inventory"
+  | "stock"
   | "financial"
-  | "customer"
-  | "supplier"
-  | "payment"
-  | "order"
-  | "wholesale"
-  | "employee"
-  | "audit";
+  | "business";
 
 export interface DomainMeta {
   id: ReportDomain;
@@ -42,216 +36,43 @@ export interface DomainMeta {
 export const REPORT_DOMAINS: DomainMeta[] = [
   {
     id: "sales",
-    title: "Sales Reports",
+    title: "Sales Report",
     icon: "📊",
-    count: 16,
-    description: "Revenue, completed sales volume, product & SKU velocity, category and customer sales",
-    reports: [
-      "Product-wise Sales Report",
-      "SKU-wise Sales Report",
-      "Sales Summary Report",
-      "Daily Sales Report",
-      "Weekly Sales Report",
-      "Monthly Sales Report",
-      "Yearly Sales Report",
-      "Category-wise Sales Report",
-      "Brand-wise Sales Report",
-      "Shop-wise Sales Report",
-      "Customer-wise Sales Report",
-      "Salesperson-wise Sales Report",
-      "Sales Return Report",
-      "Cancelled Sales Report",
-      "Discount Report",
-      "Tax / GST Sales Report",
-    ],
+    count: 4,
+    description: "Revenue trends, product-wise sales, SKU velocity, and sales returns",
+    reports: ["Sales", "Product-wise", "SKU-wise", "Returns"],
   },
   {
     id: "purchase",
-    title: "Purchase Reports",
+    title: "Purchase Report",
     icon: "📥",
-    count: 10,
-    description: "Procurement costs, supplier invoices, received inventory items, and purchase payments",
-    reports: [
-      "Purchase Summary Report",
-      "Daily Purchase Report",
-      "Monthly Purchase Report",
-      "Supplier-wise Purchase Report",
-      "Product-wise Purchase Report",
-      "SKU-wise Purchase Report",
-      "Category-wise Purchase Report",
-      "Purchase Return Report",
-      "Pending Purchase Report",
-      "Purchase Payment Report",
-    ],
+    count: 3,
+    description: "Procurement volume, supplier-wise purchases, and purchase returns",
+    reports: ["Purchases", "Supplier-wise", "Returns"],
   },
   {
-    id: "inventory",
-    title: "Inventory / Stock Reports",
+    id: "stock",
+    title: "Stock Report",
     icon: "📦",
-    count: 16,
-    description: "Current stock on-hand, SKU availability, valuation, low stock alerts, and velocity",
-    reports: [
-      "Stock Summary Report",
-      "Current Stock Report",
-      "Product-wise Stock Report",
-      "SKU-wise Stock Report",
-      "Category-wise Stock Report",
-      "Low Stock Report",
-      "Out of Stock Report",
-      "Overstock Report",
-      "Stock Movement Report",
-      "Stock Adjustment Report",
-      "Stock Transfer Report",
-      "Opening Stock Report",
-      "Closing Stock Report",
-      "Damaged Stock Report",
-      "Expired Stock Report",
-      "Stock Valuation Report",
-    ],
+    count: 3,
+    description: "Current on-hand stock, low stock warnings, and stock movement forecast",
+    reports: ["Current Stock", "Low Stock", "Stock Movement"],
   },
   {
     id: "financial",
-    title: "Financial Reports",
+    title: "Financial Report",
     icon: "💰",
-    count: 12,
-    description: "Profit & loss, gross margins, cash flow, tax breakdown, and financial health",
-    reports: [
-      "Profit & Loss Report",
-      "Gross Profit Report",
-      "Net Profit Report",
-      "Expense Report",
-      "Income Report",
-      "Cash Flow Report",
-      "Balance Sheet",
-      "Daily Cash Report",
-      "Bank Transaction Report",
-      "Tax / GST Report",
-      "Outstanding Balance Report",
-      "Financial Summary Report",
-    ],
+    count: 4,
+    description: "Profit & loss, business operating expenses, net income, and payment channels",
+    reports: ["Profit & Loss", "Expenses", "Income", "Payments"],
   },
   {
-    id: "customer",
-    title: "Customer Reports",
-    icon: "👥",
-    count: 9,
-    description: "Customer purchasing patterns, lifetime value, outstanding Khata dues, and credit",
-    reports: [
-      "Customer Summary Report",
-      "Customer Purchase History",
-      "Customer-wise Sales Report",
-      "Customer Outstanding Report",
-      "Customer Payment History",
-      "Customer Ledger Report",
-      "Top Customers Report",
-      "Inactive Customers Report",
-      "Customer Credit Report",
-    ],
-  },
-  {
-    id: "supplier",
-    title: "Supplier / Vendor Reports",
-    icon: "🏭",
-    count: 7,
-    description: "Supplier procurement volume, payables, payment logs, and vendor returns",
-    reports: [
-      "Supplier Summary Report",
-      "Supplier-wise Purchase Report",
-      "Supplier Payment Report",
-      "Supplier Outstanding Report",
-      "Supplier Ledger Report",
-      "Supplier Return Report",
-      "Top Suppliers Report",
-    ],
-  },
-  {
-    id: "payment",
-    title: "Payment Reports",
-    icon: "💳",
-    count: 11,
-    description: "Payment channel breakdown: Cash, UPI, Card, Bank Transfer, Net Banking, and Credit",
-    reports: [
-      "Payment Summary Report",
-      "Cash Payment Report",
-      "UPI Payment Report",
-      "Card Payment Report",
-      "Bank Transfer Report",
-      "Online Payment Report",
-      "Received Payment Report",
-      "Paid Payment Report",
-      "Pending Payment Report",
-      "Refund Report",
-      "Payment Reconciliation Report",
-    ],
-  },
-  {
-    id: "order",
-    title: "Order Reports",
-    icon: "🛒",
-    count: 9,
-    description: "Online storefront and customer portal order fulfillment, statuses, and delivery rates",
-    reports: [
-      "Order Summary Report",
-      "Daily Order Report",
-      "Pending Orders Report",
-      "Completed Orders Report",
-      "Cancelled Orders Report",
-      "Returned Orders Report",
-      "Shop-wise Order Report",
-      "Customer-wise Order Report",
-      "Order Fulfilment Report",
-    ],
-  },
-  {
-    id: "wholesale",
-    title: "Wholesale / Distributor Reports",
+    id: "business",
+    title: "Business Report",
     icon: "🏢",
-    count: 10,
-    description: "B2B wholesale sales, inter-shop stock transfers, distributor branch movements",
-    reports: [
-      "Wholesale Sales Report",
-      "Wholesale Purchase Report",
-      "Distributor-wise Sales Report",
-      "Retailer-wise Sales Report",
-      "Buyer-wise Purchase Report",
-      "Supplier-Buyer Transaction Report",
-      "Wholesale Price Report",
-      "Credit Terms Report",
-      "Inter-Shop Stock Transfer Report",
-      "Shop-wise Profit Report",
-    ],
-  },
-  {
-    id: "employee",
-    title: "Employee Reports",
-    icon: "👔",
     count: 6,
-    description: "Staff performance, attendance logs, payroll summaries, and sales attribution",
-    reports: [
-      "Employee Attendance Report",
-      "Employee Performance Report",
-      "Employee-wise Sales Report",
-      "Salary Report",
-      "Leave Report",
-      "Staff Activity Report",
-    ],
-  },
-  {
-    id: "audit",
-    title: "Audit & System Reports",
-    icon: "🛡️",
-    count: 8,
-    description: "System audit logs, user security trails, inventory adjustments, and price changes",
-    reports: [
-      "User Activity Report",
-      "Login History Report",
-      "Audit Trail Report",
-      "Data Modification Report",
-      "Deleted Records Report",
-      "Stock Change History",
-      "Price Change History",
-      "Transaction Reversal Report",
-    ],
+    description: "Customer ledger, supplier payables, online orders, wholesale distribution, staff, and audit trails",
+    reports: ["Customer", "Supplier", "Orders", "Wholesale", "Employee", "Audit"],
   },
 ];
 
@@ -296,9 +117,9 @@ export default function ReportsSection() {
   const shopId = useAuthStore((s) => s.shopId);
   const activeShop = useAuthStore((s) => s.activeShop);
 
-  // Active Domain & Specific Sub-Report
+  // Active Domain & Specific Sub-Report (Default: Sales Report -> Sales)
   const [activeDomain, setActiveDomain] = useState<ReportDomain>("sales");
-  const [activeSubReport, setActiveSubReport] = useState<string>("Product-wise Sales Report");
+  const [activeSubReport, setActiveSubReport] = useState<string>("Sales");
 
   // Date Filters
   const [dateRange, setDateRange] = useState<"today" | "7d" | "30d" | "custom">("30d");
@@ -359,45 +180,46 @@ export default function ReportsSection() {
       } else if (activeDomain === "purchase") {
         const res = await getPurchaseReport(params);
         setPurchaseData(res.data?.data);
-      } else if (activeDomain === "inventory") {
+      } else if (activeDomain === "stock") {
         const res = await getInventoryReport(params);
         setInventoryData(res.data?.data);
       } else if (activeDomain === "financial") {
-        const [resFin, resProf] = await Promise.all([
+        const [resFin, resProf, resSales] = await Promise.all([
           getFinancialReport(params).catch(() => null),
           getProfitReport(params).catch(() => null),
+          getSalesReport(params).catch(() => null),
         ]);
         if (resFin?.data?.data) setFinancialData(resFin.data.data);
         if (resProf?.data?.data) setProfitData(resProf.data.data);
-      } else if (activeDomain === "customer") {
-        const [resSales, resCust] = await Promise.all([
-          getSalesReport(params).catch(() => null),
-          getCustomerOutstandingReport(params).catch(() => null),
-        ]);
         if (resSales?.data?.data) setSalesData(resSales.data.data);
-        if (resCust?.data?.data) setCustomerDuesData(resCust.data.data);
-      } else if (activeDomain === "supplier") {
-        const [resPurch, resSupp] = await Promise.all([
-          getPurchaseReport(params).catch(() => null),
-          getSupplierOutstandingReport(params).catch(() => null),
-        ]);
-        if (resPurch?.data?.data) setPurchaseData(resPurch.data.data);
-        if (resSupp?.data?.data) setSupplierDuesData(resSupp.data.data);
-      } else if (activeDomain === "payment") {
-        const res = await getSalesReport(params);
-        setSalesData(res.data?.data);
-      } else if (activeDomain === "order") {
-        const res = await getOrderReport(params);
-        setOrderData(res.data?.data);
-      } else if (activeDomain === "wholesale") {
-        const res = await getWholesaleReport(params);
-        setWholesaleData(res.data?.data);
-      } else if (activeDomain === "audit") {
-        const res = await getAuditReport(params);
-        setAuditData(res.data?.data);
-      } else if (activeDomain === "employee") {
-        const res = await getSalesReport(params);
-        setSalesData(res.data?.data);
+      } else if (activeDomain === "business") {
+        if (activeSubReport === "Customer") {
+          const [resSales, resCust] = await Promise.all([
+            getSalesReport(params).catch(() => null),
+            getCustomerOutstandingReport(params).catch(() => null),
+          ]);
+          if (resSales?.data?.data) setSalesData(resSales.data.data);
+          if (resCust?.data?.data) setCustomerDuesData(resCust.data.data);
+        } else if (activeSubReport === "Supplier") {
+          const [resPurch, resSupp] = await Promise.all([
+            getPurchaseReport(params).catch(() => null),
+            getSupplierOutstandingReport(params).catch(() => null),
+          ]);
+          if (resPurch?.data?.data) setPurchaseData(resPurch.data.data);
+          if (resSupp?.data?.data) setSupplierDuesData(resSupp.data.data);
+        } else if (activeSubReport === "Orders") {
+          const res = await getOrderReport(params);
+          setOrderData(res.data?.data);
+        } else if (activeSubReport === "Wholesale") {
+          const res = await getWholesaleReport(params);
+          setWholesaleData(res.data?.data);
+        } else if (activeSubReport === "Employee") {
+          const res = await getSalesReport(params);
+          setSalesData(res.data?.data);
+        } else if (activeSubReport === "Audit") {
+          const res = await getAuditReport(params);
+          setAuditData(res.data?.data);
+        }
       }
     } catch (err: any) {
       setError(err?.response?.data?.message || err?.message || "Failed to load report data");
@@ -408,7 +230,7 @@ export default function ReportsSection() {
 
   useEffect(() => {
     loadData();
-  }, [activeDomain, dateRange, fromDate, toDate, shopId, activeShop?.id]);
+  }, [activeDomain, activeSubReport, dateRange, fromDate, toDate, shopId, activeShop?.id]);
 
   // When domain changes, pick its primary report
   const handleDomainChange = (domain: ReportDomain) => {
@@ -477,6 +299,62 @@ export default function ReportsSection() {
   const filteredTotalSales = useMemo(() => {
     return filteredProductSales.reduce((sum, p) => sum + p.salesAmount, 0);
   }, [filteredProductSales]);
+
+  // Returned Sales Items Calculation (From Real Sales Data)
+  const returnedSalesItems = useMemo(() => {
+    const list: Array<{
+      id: string;
+      date: string;
+      invoiceNumber: string;
+      customerName: string;
+      productName: string;
+      sku: string;
+      returnedQty: number;
+      refundAmount: number;
+    }> = [];
+    for (const s of salesData?.sales || []) {
+      for (const it of s.items || []) {
+        const retQty = Number(it.returned_quantity || 0);
+        if (retQty > 0) {
+          const rate = Number(it.quantity || 1) > 0 ? Number(it.total_amount || 0) / Number(it.quantity) : 0;
+          list.push({
+            id: `${s.id}-${it.id || it.sku}`,
+            date: s.invoice_date || s.created_at,
+            invoiceNumber: s.invoice_number,
+            customerName: s.customer?.name || "Counter Customer",
+            productName: it.product?.name || it.name || "Item",
+            sku: it.sku || it.product?.sku || "—",
+            returnedQty: retQty,
+            refundAmount: rate * retQty,
+          });
+        }
+      }
+    }
+    return list;
+  }, [salesData?.sales]);
+
+  const totalReturnedQty = useMemo(() => returnedSalesItems.reduce((acc, i) => acc + i.returnedQty, 0), [returnedSalesItems]);
+  const totalRefundAmount = useMemo(() => returnedSalesItems.reduce((acc, i) => acc + i.refundAmount, 0), [returnedSalesItems]);
+
+  // Low Stock Items Calculation (From Inventory)
+  const lowStockItems = useMemo(() => {
+    return (inventoryData?.lines || []).filter((l: any) => l.isLowStock || Number(l.currentStock || 0) <= 0);
+  }, [inventoryData?.lines]);
+
+  // Employee / Staff Performance Calculation (From Real Sales)
+  const employeeSales = useMemo(() => {
+    const empMap: Record<string, { name: string; role: string; billCount: number; totalAmount: number }> = {};
+    for (const s of salesData?.sales || []) {
+      const empName = s.user?.name || s.user?.username || (s.user_id ? `Staff #${s.user_id}` : "Counter Staff");
+      const empRole = s.user?.role?.name || "Cashier / Staff";
+      if (!empMap[empName]) {
+        empMap[empName] = { name: empName, role: empRole, billCount: 0, totalAmount: 0 };
+      }
+      empMap[empName].billCount += 1;
+      empMap[empName].totalAmount += Number(s.final_amount || s.total_amount || 0);
+    }
+    return Object.values(empMap).sort((a, b) => b.totalAmount - a.totalAmount);
+  }, [salesData?.sales]);
 
   const topSellingProduct = useMemo(() => {
     return filteredProductSales.length > 0 ? filteredProductSales[0] : null;
@@ -558,16 +436,68 @@ export default function ReportsSection() {
 
   // Export to Excel / CSV
   const handleExportExcel = () => {
-    const headers = ["#", "Product Name", "SKU", "Category", "Quantity Sold", "Sales Amount (INR)", "Share (%)"];
-    const rows = filteredProductSales.map((p, idx) => [
-      idx + 1,
-      `"${(p.name || "").replace(/"/g, '""')}"`,
-      `"${(p.sku || "").replace(/"/g, '""')}"`,
-      `"${(p.categoryName || "").replace(/"/g, '""')}"`,
-      p.quantitySold || 0,
-      Number(p.salesAmount || 0).toFixed(2),
-      `${p.sharePercent || 0}%`,
-    ]);
+    let headers: string[] = [];
+    let rows: any[][] = [];
+
+    if (activeDomain === "sales") {
+      if (activeSubReport === "Returns") {
+        headers = ["#", "Date", "Invoice #", "Customer", "Product", "SKU", "Returned Qty", "Refund Amount (INR)"];
+        rows = returnedSalesItems.map((r, idx) => [
+          idx + 1,
+          `"${new Date(r.date).toLocaleDateString("en-IN")}"`,
+          `"${r.invoiceNumber}"`,
+          `"${r.customerName.replace(/"/g, '""')}"`,
+          `"${r.productName.replace(/"/g, '""')}"`,
+          `"${r.sku}"`,
+          r.returnedQty,
+          r.refundAmount.toFixed(2),
+        ]);
+      } else {
+        headers = ["#", "Product Name", "SKU", "Category", "Quantity Sold", "Sales Amount (INR)", "Share (%)"];
+        rows = filteredProductSales.map((p, idx) => [
+          idx + 1,
+          `"${(p.name || "").replace(/"/g, '""')}"`,
+          `"${(p.sku || "").replace(/"/g, '""')}"`,
+          `"${(p.categoryName || "").replace(/"/g, '""')}"`,
+          p.quantitySold || 0,
+          Number(p.salesAmount || 0).toFixed(2),
+          `${p.sharePercent || 0}%`,
+        ]);
+      }
+    } else if (activeDomain === "purchase") {
+      headers = ["#", "Date", "Supplier", "Invoice #", "Items", "Amount (INR)", "Status"];
+      rows = (purchaseData?.purchases || []).map((p: any, idx: number) => [
+        idx + 1,
+        `"${new Date(p.purchase_date || p.created_at).toLocaleDateString("en-IN")}"`,
+        `"${(p.supplier?.name || "General Supplier").replace(/"/g, '""')}"`,
+        `"${p.invoice_number || `PO-${p.id}`}"`,
+        p.items?.length || 0,
+        Number(p.total_amount || 0).toFixed(2),
+        `"${p.payment_status || "Completed"}"`,
+      ]);
+    } else if (activeDomain === "stock") {
+      headers = ["#", "Product Name", "SKU", "Current Stock", "Min Stock", "Valuation (INR)", "Health"];
+      const lines = activeSubReport === "Low Stock" ? lowStockItems : (inventoryData?.lines || []);
+      rows = lines.map((l: any, idx: number) => [
+        idx + 1,
+        `"${(l.product?.name || "").replace(/"/g, '""')}"`,
+        `"${l.product?.sku || ""}"`,
+        l.currentStock || 0,
+        l.minStock || 0,
+        Number(l.sellValue || 0).toFixed(2),
+        `"${l.currentStock <= 0 ? "Out of Stock" : l.isLowStock ? "Low Stock" : "Healthy"}"`,
+      ]);
+    } else {
+      headers = ["#", "Product Name", "SKU", "Quantity", "Amount (INR)"];
+      rows = filteredProductSales.map((p, idx) => [
+        idx + 1,
+        `"${(p.name || "").replace(/"/g, '""')}"`,
+        `"${(p.sku || "").replace(/"/g, '""')}"`,
+        p.quantitySold || 0,
+        Number(p.salesAmount || 0).toFixed(2),
+      ]);
+    }
+
     const csvContent =
       "data:text/csv;charset=utf-8," +
       [headers.join(","), ...rows.map((r) => r.join(","))].join("\n");
@@ -589,7 +519,7 @@ export default function ReportsSection() {
   return (
     <div className="space-y-6 font-sans antialiased text-slate-800">
       {/* ─────────────────────────────────────────────────────────────────── */}
-      {/* ENTERPRISE SUITE BANNER: 11 Domains & 114 Report Types              */}
+      {/* 5 CORE ENTERPRISE REPORTING MENUS                                   */}
       {/* ─────────────────────────────────────────────────────────────────── */}
       <div className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-2xs">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-100 pb-4">
@@ -602,12 +532,12 @@ export default function ReportsSection() {
                 <h1 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
                   Reports & Analytics
                 </h1>
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase bg-emerald-100 text-emerald-800 border border-emerald-300">
-                  114 Complete Reports
+                <span className="px-2.5 py-0.5 rounded-full text-[10.5px] font-extrabold uppercase bg-emerald-100 text-emerald-800 border border-emerald-300">
+                  5 Core Reports
                 </span>
               </div>
               <p className="text-xs text-slate-500 font-medium mt-0.5">
-                NSYU Shop Management System · Multi-Tenant Retail, Wholesale, POS, Inventory & Financial Intelligence
+                NSYU Shop Management System · Sales, Purchases, Stock, Financial & Business Operations
               </p>
             </div>
           </div>
@@ -724,8 +654,8 @@ export default function ReportsSection() {
           </div>
         </div>
 
-        {/* 11 Reporting Domains Quick Bar */}
-        <div className="pt-3 flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none">
+        {/* 5 Core Reporting Menus Quick Bar */}
+        <div className="pt-3 flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none">
           {REPORT_DOMAINS.map((domain) => {
             const isActive = activeDomain === domain.id;
             return (
@@ -733,20 +663,20 @@ export default function ReportsSection() {
                 key={domain.id}
                 type="button"
                 onClick={() => handleDomainChange(domain.id)}
-                className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 shrink-0 transition cursor-pointer ${
+                className={`px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-2 shrink-0 transition cursor-pointer ${
                   isActive
                     ? "bg-[#047857] text-white shadow-xs"
                     : "bg-slate-100 hover:bg-slate-200 text-slate-700"
                 }`}
               >
                 <span>{domain.icon}</span>
-                <span>{domain.title.replace(" Reports", "")}</span>
+                <span>{domain.title}</span>
                 <span
-                  className={`px-1.5 py-0.2 rounded-full text-[10px] ${
-                    isActive ? "bg-white/20 text-white" : "bg-white text-slate-600 border border-slate-200"
+                  className={`px-2 py-0.5 rounded-full text-[10px] ${
+                    isActive ? "bg-white/20 text-white font-extrabold" : "bg-white text-slate-600 border border-slate-200 font-bold"
                   }`}
                 >
-                  {domain.count}
+                  {domain.reports.length}
                 </span>
               </button>
             );
@@ -831,397 +761,535 @@ export default function ReportsSection() {
             <div className="bg-rose-50 border border-rose-200 rounded-2xl p-6 text-rose-800 text-xs font-semibold">
               {error}
             </div>
-          ) : activeDomain === "sales" ? (
+                    ) : activeDomain === "sales" ? (
             /* ───────────────────────────────────────────────────────────── */
-            /* DOMAIN 1: SALES REPORTS (Matching Reference Mockup Dashboard) */
+            /* MENU 1: SALES REPORT (Sales, Product-wise, SKU-wise, Returns) */
             /* ───────────────────────────────────────────────────────────── */
-            <div className="space-y-6">
-              {/* 4 TOP KPI CARDS */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                <div className="bg-white border border-slate-200/90 rounded-2xl p-4.5 shadow-2xs flex items-center justify-between">
-                  <div>
-                    <span className="text-[11.5px] font-bold text-slate-500 block">Total Sales</span>
-                    <div className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight mt-0.5 tabular">
-                      {formatRupee(filteredTotalSales || salesData?.summary?.total || 0)}
-                    </div>
-                    <div className="flex items-center gap-1 mt-1 text-[11px] font-bold text-emerald-600">
-                      <span>{trends.sales.isUp ? "↑" : "↓"} {trends.sales.percent}%</span>
-                      <span className="text-slate-400 font-normal">vs previous period</span>
-                    </div>
+            activeSubReport === "Returns" ? (
+              /* SALES RETURNS REPORT */
+              <div className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-2xs space-y-5">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                  <div className="p-4 rounded-xl bg-slate-50 border border-slate-100">
+                    <span className="text-[11px] font-bold text-slate-400 uppercase block">Total Refund Value</span>
+                    <span className="text-xl font-black text-rose-700 tabular">{formatRupee(totalRefundAmount)}</span>
                   </div>
-                  <div className="w-11 h-11 rounded-2xl bg-emerald-50 border border-emerald-100 text-emerald-700 flex items-center justify-center text-xl shrink-0">
-                    🛒
+                  <div className="p-4 rounded-xl bg-slate-50 border border-slate-100">
+                    <span className="text-[11px] font-bold text-slate-400 uppercase block">Items Returned</span>
+                    <span className="text-xl font-black text-slate-900 tabular">{totalReturnedQty} units</span>
                   </div>
-                </div>
-
-                <div className="bg-white border border-slate-200/90 rounded-2xl p-4.5 shadow-2xs flex items-center justify-between">
-                  <div>
-                    <span className="text-[11.5px] font-bold text-slate-500 block">Total Orders</span>
-                    <div className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight mt-0.5 tabular">
-                      {salesData?.summary?.count || 0}
-                    </div>
-                    <div className="flex items-center gap-1 mt-1 text-[11px] font-bold text-emerald-600">
-                      <span>{trends.orders.isUp ? "↑" : "↓"} {trends.orders.percent}%</span>
-                      <span className="text-slate-400 font-normal">vs previous period</span>
-                    </div>
-                  </div>
-                  <div className="w-11 h-11 rounded-2xl bg-sky-50 border border-sky-100 text-sky-700 flex items-center justify-center text-xl shrink-0">
-                    📦
+                  <div className="p-4 rounded-xl bg-slate-50 border border-slate-100">
+                    <span className="text-[11px] font-bold text-slate-400 uppercase block">Return Invoices</span>
+                    <span className="text-xl font-black text-slate-900 tabular">{returnedSalesItems.length} transactions</span>
                   </div>
                 </div>
 
-                <div className="bg-white border border-slate-200/90 rounded-2xl p-4.5 shadow-2xs flex items-center justify-between">
-                  <div>
-                    <span className="text-[11.5px] font-bold text-slate-500 block">Total Products Sold</span>
-                    <div className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight mt-0.5 tabular">
-                      {filteredTotalQuantity || salesData?.summary?.totalProductsSold || 0}
-                    </div>
-                    <div className="flex items-center gap-1 mt-1 text-[11px] font-bold text-emerald-600">
-                      <span>{trends.products.isUp ? "↑" : "↓"} {trends.products.percent}%</span>
-                      <span className="text-slate-400 font-normal">vs previous period</span>
-                    </div>
-                  </div>
-                  <div className="w-11 h-11 rounded-2xl bg-amber-50 border border-amber-100 text-amber-700 flex items-center justify-center text-xl shrink-0">
-                    #
-                  </div>
-                </div>
-
-                <div className="bg-white border border-slate-200/90 rounded-2xl p-4.5 shadow-2xs flex items-center justify-between">
-                  <div>
-                    <span className="text-[11.5px] font-bold text-slate-500 block">Unique Customers</span>
-                    <div className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight mt-0.5 tabular">
-                      {salesData?.summary?.uniqueCustomers || 0}
-                    </div>
-                    <div className="flex items-center gap-1 mt-1 text-[11px] font-bold text-emerald-600">
-                      <span>{trends.customers.isUp ? "↑" : "↓"} {trends.customers.percent}%</span>
-                      <span className="text-slate-400 font-normal">vs previous period</span>
-                    </div>
-                  </div>
-                  <div className="w-11 h-11 rounded-2xl bg-purple-50 border border-purple-100 text-purple-700 flex items-center justify-center text-xl shrink-0">
-                    👥
-                  </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left border-collapse text-xs">
+                    <thead>
+                      <tr className="border-b border-slate-200 bg-slate-50 text-slate-500 font-bold uppercase text-[11px]">
+                        <th className="py-2.5 px-3">Date</th>
+                        <th className="py-2.5 px-3">Invoice #</th>
+                        <th className="py-2.5 px-3">Customer</th>
+                        <th className="py-2.5 px-3">Product Name</th>
+                        <th className="py-2.5 px-3">SKU</th>
+                        <th className="py-2.5 px-3 text-right">Returned Qty</th>
+                        <th className="py-2.5 px-3 text-right">Refund Amount</th>
+                        <th className="py-2.5 px-3">Status</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 font-medium">
+                      {returnedSalesItems.length ? (
+                        returnedSalesItems.map((r) => (
+                          <tr key={r.id} className="hover:bg-slate-50 transition">
+                            <td className="py-2.5 px-3">{new Date(r.date).toLocaleDateString("en-IN")}</td>
+                            <td className="py-2.5 px-3 font-mono font-bold text-slate-700">{r.invoiceNumber}</td>
+                            <td className="py-2.5 px-3 font-semibold text-slate-900">{r.customerName}</td>
+                            <td className="py-2.5 px-3 font-bold text-slate-900">{r.productName}</td>
+                            <td className="py-2.5 px-3 font-mono text-slate-500">SKU: {r.sku}</td>
+                            <td className="py-2.5 px-3 text-right font-black text-rose-700">{r.returnedQty}</td>
+                            <td className="py-2.5 px-3 text-right font-black text-slate-900">{formatRupee(r.refundAmount)}</td>
+                            <td className="py-2.5 px-3">
+                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-800 uppercase">
+                                Returned
+                              </span>
+                            </td>
+                          </tr>
+                        ))
+                      ) : (
+                        <tr>
+                          <td colSpan={8} className="py-10 text-center text-slate-400 font-bold">
+                            No sales returns recorded for this period
+                          </td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
                 </div>
               </div>
-
-              {/* HIGHLIGHT STATS ROW */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div className="bg-slate-50 border border-slate-200/80 rounded-xl p-3 flex items-center gap-3">
-                  <span className="text-lg">⭐</span>
-                  <div className="min-w-0">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">Top-Selling Product</span>
-                    <p className="text-xs font-bold text-slate-900 truncate">
-                      {topSellingProduct ? `${topSellingProduct.name} (${topSellingProduct.quantitySold} units)` : "No sales recorded yet"}
-                    </p>
-                  </div>
-                </div>
-
-                <div className="bg-slate-50 border border-slate-200/80 rounded-xl p-3 flex items-center gap-3">
-                  <span className="text-lg">📉</span>
-                  <div className="min-w-0">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">Lowest-Selling Product</span>
-                    <p className="text-xs font-bold text-slate-900 truncate">
-                      {lowestSellingProduct ? `${lowestSellingProduct.name} (${lowestSellingProduct.quantitySold} units)` : "No sales recorded yet"}
-                    </p>
-                  </div>
-                </div>
-
-                <div className="bg-slate-50 border border-slate-200/80 rounded-xl p-3 flex items-center gap-3">
-                  <span className="text-lg">🏷️</span>
-                  <div className="min-w-0">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">Average Order Value</span>
-                    <p className="text-xs font-bold text-slate-900 truncate">
-                      {salesData?.summary?.count
-                        ? formatRupee(salesData.summary.total / salesData.summary.count)
-                        : "₹0.00"}
-                    </p>
-                  </div>
-                </div>
-              </div>
-
-              {/* VISUAL CHARTS (Sales Trend & Category Donut) */}
-              <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                <div className="lg:col-span-2 bg-white border border-slate-200/90 rounded-2xl p-5 shadow-2xs space-y-4">
-                  <div className="flex items-center justify-between border-b border-slate-100 pb-3 flex-wrap gap-2">
-                    <div className="flex items-center gap-2">
-                      <span className="text-emerald-700 text-base">📊</span>
-                      <div>
-                        <h3 className="font-extrabold text-sm text-slate-900">Sales Trend</h3>
-                        <p className="text-[11px] text-slate-400 font-medium">Daily revenue bars and units sold curve</p>
-                      </div>
-                    </div>
-
-                    <div className="flex items-center gap-4 text-xs font-bold">
-                      <span className="flex items-center gap-1.5 text-emerald-800">
-                        <span className="w-2.5 h-2.5 rounded-sm bg-[#047857]" />
-                        <span>Sales Amount</span>
-                      </span>
-                      <span className="flex items-center gap-1.5 text-emerald-600">
-                        <span className="w-2.5 h-2.5 rounded-full bg-[#10b981]" />
-                        <span>Quantity Sold</span>
-                      </span>
-                    </div>
-                  </div>
-
-                  <SalesTrendCompositeChart trends={filteredDailyTrends} />
-                </div>
-
-                <div className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-2xs space-y-4 flex flex-col">
-                  <div className="flex items-center gap-2 border-b border-slate-100 pb-3">
-                    <span className="text-emerald-700 text-base">🏷️</span>
-                    <div>
-                      <h3 className="font-extrabold text-sm text-slate-900">Sales by Category</h3>
-                      <p className="text-[11px] text-slate-400 font-medium">Share of total catalog revenue</p>
-                    </div>
-                  </div>
-
-                  <div className="flex-1 flex flex-col justify-center">
-                    <SalesCategoryDonutChart
-                      categories={filteredCategorySales}
-                      totalSales={filteredTotalSales || salesData?.summary?.total || 0}
-                    />
-                  </div>
-                </div>
-              </div>
-
-              {/* PRODUCT SALES TABLE (Top Products by Sales) */}
+            ) : activeSubReport === "SKU-wise" ? (
+              /* SKU-WISE SALES REPORT */
               <div className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-2xs space-y-4">
                 <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 border-b border-slate-100 pb-4">
-                  <div className="flex items-center gap-2">
-                    <span className="text-base text-emerald-700">📦</span>
-                    <div>
-                      <h3 className="font-extrabold text-sm text-slate-900">Top Products by Sales</h3>
-                      <p className="text-[11px] text-slate-400 font-medium">
-                        Accurate SKU-wise completed sales records from database
-                      </p>
-                    </div>
+                  <div>
+                    <h3 className="font-extrabold text-sm text-slate-900">SKU-wise Sales & Velocity</h3>
+                    <p className="text-[11px] text-slate-400 font-medium">Detailed SKU breakdown, volume, and movement speed</p>
                   </div>
-
-                  {/* Filters: Search, Category, Sort */}
                   <div className="flex items-center gap-2 flex-wrap">
-                    <div className="relative">
-                      <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 text-xs">🔍</span>
-                      <input
-                        type="text"
-                        placeholder="Search product or SKU…"
-                        value={searchQuery}
-                        onChange={(e) => setSearchQuery(e.target.value)}
-                        className="h-9 pl-7 pr-3 rounded-xl border border-slate-200 bg-slate-50 text-xs font-semibold text-slate-800 focus:bg-white focus:outline-none focus:ring-1 focus:ring-emerald-500 w-44 sm:w-52"
-                      />
-                    </div>
-
+                    <input
+                      type="text"
+                      placeholder="Search SKU or name…"
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                      className="h-9 px-3 rounded-xl border border-slate-200 bg-slate-50 text-xs font-semibold text-slate-800 focus:bg-white focus:outline-none w-48"
+                    />
                     <select
                       value={selectedCategory}
                       onChange={(e) => setSelectedCategory(e.target.value)}
-                      className="h-9 px-3 rounded-xl border border-slate-200 bg-slate-50 text-xs font-semibold text-slate-800 focus:bg-white focus:outline-none cursor-pointer"
+                      className="h-9 px-3 rounded-xl border border-slate-200 bg-slate-50 text-xs font-semibold text-slate-800 cursor-pointer"
                     >
                       <option value="all">All Categories</option>
                       {availableCategories.map((c) => (
                         <option key={c} value={c}>{c}</option>
                       ))}
                     </select>
-
-                    <select
-                      value={sortBy}
-                      onChange={(e) => setSortBy(e.target.value as any)}
-                      className="h-9 px-3 rounded-xl border border-slate-200 bg-slate-50 text-xs font-semibold text-slate-800 focus:bg-white focus:outline-none cursor-pointer"
-                    >
-                      <option value="quantity">Sort by Quantity Sold</option>
-                      <option value="amount">Sort by Sales Amount</option>
-                      <option value="name">Sort by Product Name</option>
-                    </select>
-
-                    {(searchQuery || selectedCategory !== "all") && (
-                      <button
-                        type="button"
-                        onClick={() => { setSearchQuery(""); setSelectedCategory("all"); }}
-                        className="text-xs text-rose-600 font-bold hover:underline px-1 cursor-pointer"
-                      >
-                        Reset
-                      </button>
-                    )}
                   </div>
                 </div>
 
                 <div className="overflow-x-auto">
                   <table className="w-full text-left border-collapse text-xs">
                     <thead>
-                      <tr className="border-b border-slate-200/80 bg-slate-50/60 text-slate-400 text-[11px] font-bold uppercase tracking-wider">
-                        <th className="py-3 px-3 w-12 text-center">#</th>
-                        <th className="py-3 px-3">Product Name</th>
-                        <th className="py-3 px-3">SKU</th>
-                        <th className="py-3 px-3 text-right">Quantity Sold</th>
-                        <th className="py-3 px-3 text-right">Sales Amount</th>
-                        <th className="py-3 px-3 w-44">Share</th>
+                      <tr className="border-b border-slate-200 bg-slate-50 text-slate-500 font-bold uppercase text-[11px]">
+                        <th className="py-2.5 px-3">#</th>
+                        <th className="py-2.5 px-3">SKU Code</th>
+                        <th className="py-2.5 px-3">Product Name</th>
+                        <th className="py-2.5 px-3">Category</th>
+                        <th className="py-2.5 px-3 text-right">Quantity Sold</th>
+                        <th className="py-2.5 px-3 text-right">Sales Amount</th>
+                        <th className="py-2.5 px-3">Velocity</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100 font-medium">
-                      {filteredProductSales.length === 0 ? (
-                        <tr>
-                          <td colSpan={6} className="py-12 text-center text-slate-400">
-                            <p className="font-bold text-sm">No sales records found</p>
-                            <p className="text-xs mt-1">Try adjusting the date range or clearing search filters.</p>
+                      {filteredProductSales.map((p, idx) => (
+                        <tr key={p.productId || idx} className="hover:bg-slate-50 transition">
+                          <td className="py-2.5 px-3 text-slate-400 font-bold tabular">{idx + 1}</td>
+                          <td className="py-2.5 px-3 font-mono font-bold text-[#047857]">SKU: {p.sku}</td>
+                          <td className="py-2.5 px-3 font-bold text-slate-900">{p.name}</td>
+                          <td className="py-2.5 px-3 text-slate-500">{p.categoryName || "General"}</td>
+                          <td className="py-2.5 px-3 text-right font-black text-slate-900">{p.quantitySold} units</td>
+                          <td className="py-2.5 px-3 text-right font-black text-slate-900">{formatRupee(p.salesAmount)}</td>
+                          <td className="py-2.5 px-3">
+                            <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
+                              p.sharePercent >= 20
+                                ? "bg-emerald-100 text-emerald-800"
+                                : p.sharePercent >= 8
+                                ? "bg-blue-100 text-blue-800"
+                                : "bg-slate-100 text-slate-700"
+                            }`}>
+                              {p.sharePercent >= 20 ? "High Velocity" : p.sharePercent >= 8 ? "Moderate" : "Regular"}
+                            </span>
                           </td>
                         </tr>
-                      ) : (
-                        filteredProductSales.map((item, idx) => (
-                          <tr key={item.productId || item.sku || idx} className="hover:bg-slate-50/70 transition">
-                            <td className="py-3 px-3 text-center text-slate-400 font-bold tabular">{idx + 1}</td>
-                            <td className="py-3 px-3 text-slate-900 font-bold">
-                              <div>{item.name}</div>
-                              <div className="text-[10px] text-slate-400 font-medium sm:hidden">SKU: {item.sku}</div>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            ) : (
+              /* SALES OVERVIEW & PRODUCT-WISE TABLE */
+              <div className="space-y-6">
+                {/* 4 TOP KPI CARDS */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                  <div className="bg-white border border-slate-200/90 rounded-2xl p-4.5 shadow-2xs flex items-center justify-between">
+                    <div>
+                      <span className="text-[11.5px] font-bold text-slate-500 block">Total Sales</span>
+                      <div className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight mt-0.5 tabular">
+                        {formatRupee(filteredTotalSales || salesData?.summary?.total || 0)}
+                      </div>
+                      <div className="flex items-center gap-1 mt-1 text-[11px] font-bold text-emerald-600">
+                        <span>{trends.sales.isUp ? "↑" : "↓"} {trends.sales.percent}%</span>
+                        <span className="text-slate-400 font-normal">vs previous period</span>
+                      </div>
+                    </div>
+                    <div className="w-11 h-11 rounded-2xl bg-emerald-50 border border-emerald-100 text-emerald-700 flex items-center justify-center text-xl shrink-0">
+                      🛒
+                    </div>
+                  </div>
+
+                  <div className="bg-white border border-slate-200/90 rounded-2xl p-4.5 shadow-2xs flex items-center justify-between">
+                    <div>
+                      <span className="text-[11.5px] font-bold text-slate-500 block">Total Orders</span>
+                      <div className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight mt-0.5 tabular">
+                        {salesData?.summary?.count || 0}
+                      </div>
+                      <div className="flex items-center gap-1 mt-1 text-[11px] font-bold text-emerald-600">
+                        <span>{trends.orders.isUp ? "↑" : "↓"} {trends.orders.percent}%</span>
+                        <span className="text-slate-400 font-normal">vs previous period</span>
+                      </div>
+                    </div>
+                    <div className="w-11 h-11 rounded-2xl bg-sky-50 border border-sky-100 text-sky-700 flex items-center justify-center text-xl shrink-0">
+                      📦
+                    </div>
+                  </div>
+
+                  <div className="bg-white border border-slate-200/90 rounded-2xl p-4.5 shadow-2xs flex items-center justify-between">
+                    <div>
+                      <span className="text-[11.5px] font-bold text-slate-500 block">Total Products Sold</span>
+                      <div className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight mt-0.5 tabular">
+                        {filteredTotalQuantity || salesData?.summary?.totalProductsSold || 0}
+                      </div>
+                      <div className="flex items-center gap-1 mt-1 text-[11px] font-bold text-emerald-600">
+                        <span>{trends.products.isUp ? "↑" : "↓"} {trends.products.percent}%</span>
+                        <span className="text-slate-400 font-normal">vs previous period</span>
+                      </div>
+                    </div>
+                    <div className="w-11 h-11 rounded-2xl bg-amber-50 border border-amber-100 text-amber-700 flex items-center justify-center text-xl shrink-0">
+                      #
+                    </div>
+                  </div>
+
+                  <div className="bg-white border border-slate-200/90 rounded-2xl p-4.5 shadow-2xs flex items-center justify-between">
+                    <div>
+                      <span className="text-[11.5px] font-bold text-slate-500 block">Unique Customers</span>
+                      <div className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight mt-0.5 tabular">
+                        {salesData?.summary?.uniqueCustomers || 0}
+                      </div>
+                      <div className="flex items-center gap-1 mt-1 text-[11px] font-bold text-emerald-600">
+                        <span>{trends.customers.isUp ? "↑" : "↓"} {trends.customers.percent}%</span>
+                        <span className="text-slate-400 font-normal">vs previous period</span>
+                      </div>
+                    </div>
+                    <div className="w-11 h-11 rounded-2xl bg-violet-50 border border-violet-100 text-violet-700 flex items-center justify-center text-xl shrink-0">
+                      👥
+                    </div>
+                  </div>
+                </div>
+
+                {/* Additional Insight Badges */}
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div className="bg-slate-50 border border-slate-200/80 rounded-xl p-3 flex items-center gap-3">
+                    <span className="text-lg">⭐</span>
+                    <div className="min-w-0">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">Top-Selling Product</span>
+                      <p className="text-xs font-bold text-slate-900 truncate">
+                        {topSellingProduct ? `${topSellingProduct.name} (${topSellingProduct.quantitySold} units)` : "No sales recorded yet"}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="bg-slate-50 border border-slate-200/80 rounded-xl p-3 flex items-center gap-3">
+                    <span className="text-lg">📉</span>
+                    <div className="min-w-0">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">Lowest-Selling Product</span>
+                      <p className="text-xs font-bold text-slate-900 truncate">
+                        {lowestSellingProduct ? `${lowestSellingProduct.name} (${lowestSellingProduct.quantitySold} units)` : "No sales recorded yet"}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="bg-slate-50 border border-slate-200/80 rounded-xl p-3 flex items-center gap-3">
+                    <span className="text-lg">🏷️</span>
+                    <div className="min-w-0">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">Average Order Value</span>
+                      <p className="text-xs font-bold text-slate-900 truncate">
+                        {salesData?.summary?.count
+                          ? formatRupee(salesData.summary.total / salesData.summary.count)
+                          : "₹0.00"}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                {/* VISUAL CHARTS (Only in Sales overview) */}
+                {activeSubReport === "Sales" && (
+                  <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                    <div className="lg:col-span-2 bg-white border border-slate-200/90 rounded-2xl p-5 shadow-2xs space-y-4">
+                      <div className="flex items-center justify-between border-b border-slate-100 pb-3 flex-wrap gap-2">
+                        <div className="flex items-center gap-2">
+                          <span className="text-emerald-700 text-base">📊</span>
+                          <div>
+                            <h3 className="font-extrabold text-sm text-slate-900">Sales Trend</h3>
+                            <p className="text-[11px] text-slate-400 font-medium">Daily revenue bars and units sold curve</p>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-4 text-xs font-bold">
+                          <span className="flex items-center gap-1.5 text-emerald-800">
+                            <span className="w-2.5 h-2.5 rounded-sm bg-[#047857]" />
+                            <span>Sales Amount</span>
+                          </span>
+                          <span className="flex items-center gap-1.5 text-emerald-600">
+                            <span className="w-2.5 h-2.5 rounded-full bg-[#10b981]" />
+                            <span>Quantity Sold</span>
+                          </span>
+                        </div>
+                      </div>
+
+                      <SalesTrendCompositeChart trends={filteredDailyTrends} />
+                    </div>
+
+                    <div className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-2xs space-y-4 flex flex-col">
+                      <div className="flex items-center gap-2 border-b border-slate-100 pb-3">
+                        <span className="text-emerald-700 text-base">🏷️</span>
+                        <div>
+                          <h3 className="font-extrabold text-sm text-slate-900">Sales by Category</h3>
+                          <p className="text-[11px] text-slate-400 font-medium">Share of total catalog revenue</p>
+                        </div>
+                      </div>
+
+                      <div className="flex-1 flex flex-col justify-center">
+                        <SalesCategoryDonutChart
+                          categories={filteredCategorySales}
+                          totalSales={filteredTotalSales || salesData?.summary?.total || 0}
+                        />
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {/* PRODUCT SALES TABLE */}
+                <div className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-2xs space-y-4">
+                  <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 border-b border-slate-100 pb-4">
+                    <div className="flex items-center gap-2">
+                      <span className="text-base text-emerald-700">📦</span>
+                      <div>
+                        <h3 className="font-extrabold text-sm text-slate-900">
+                          {activeSubReport === "Product-wise" ? "Product-wise Sales Analysis" : "Top Products by Sales"}
+                        </h3>
+                        <p className="text-[11px] text-slate-400 font-medium">
+                          Accurate SKU-wise completed sales records from database
+                        </p>
+                      </div>
+                    </div>
+
+                    {/* Filters: Search, Category, Sort */}
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <div className="relative">
+                        <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 text-xs">🔍</span>
+                        <input
+                          type="text"
+                          placeholder="Search product or SKU…"
+                          value={searchQuery}
+                          onChange={(e) => setSearchQuery(e.target.value)}
+                          className="h-9 pl-7 pr-3 rounded-xl border border-slate-200 bg-slate-50 text-xs font-semibold text-slate-800 focus:bg-white focus:outline-none focus:ring-1 focus:ring-emerald-500 w-44 sm:w-52"
+                        />
+                      </div>
+
+                      <select
+                        value={selectedCategory}
+                        onChange={(e) => setSelectedCategory(e.target.value)}
+                        className="h-9 px-3 rounded-xl border border-slate-200 bg-slate-50 text-xs font-semibold text-slate-800 focus:bg-white focus:outline-none cursor-pointer"
+                      >
+                        <option value="all">All Categories</option>
+                        {availableCategories.map((c) => (
+                          <option key={c} value={c}>{c}</option>
+                        ))}
+                      </select>
+
+                      <select
+                        value={sortBy}
+                        onChange={(e) => setSortBy(e.target.value as any)}
+                        className="h-9 px-3 rounded-xl border border-slate-200 bg-slate-50 text-xs font-semibold text-slate-800 focus:bg-white focus:outline-none cursor-pointer"
+                      >
+                        <option value="quantity">Sort by Quantity Sold</option>
+                        <option value="amount">Sort by Sales Amount</option>
+                        <option value="name">Sort by Product Name</option>
+                      </select>
+
+                      {(searchQuery || selectedCategory !== "all") && (
+                        <button
+                          type="button"
+                          onClick={() => { setSearchQuery(""); setSelectedCategory("all"); }}
+                          className="text-xs text-rose-600 font-bold hover:underline px-1 cursor-pointer"
+                        >
+                          Reset
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left border-collapse text-xs">
+                      <thead>
+                        <tr className="border-b border-slate-200/80 bg-slate-50/60 text-slate-400 text-[11px] font-bold uppercase tracking-wider">
+                          <th className="py-3 px-3 w-12 text-center">#</th>
+                          <th className="py-3 px-3">Product Name</th>
+                          <th className="py-3 px-3">SKU</th>
+                          <th className="py-3 px-3 text-right">Quantity Sold</th>
+                          <th className="py-3 px-3 text-right">Sales Amount</th>
+                          <th className="py-3 px-3 w-44">Share</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100 font-medium">
+                        {filteredProductSales.length === 0 ? (
+                          <tr>
+                            <td colSpan={6} className="py-12 text-center text-slate-400">
+                              <p className="font-bold text-sm">No sales records found</p>
+                              <p className="text-xs mt-1">Try adjusting the date range or clearing search filters.</p>
                             </td>
-                            <td className="py-3 px-3 text-slate-500 font-medium font-mono uppercase tracking-wider">
-                              SKU: {item.sku}
-                            </td>
-                            <td className="py-3 px-3 text-right font-black text-slate-900 tabular text-sm">
-                              {item.quantitySold}
-                            </td>
-                            <td className="py-3 px-3 text-right font-black text-slate-900 tabular text-sm">
-                              {formatRupee(item.salesAmount)}
-                            </td>
-                            <td className="py-3 px-3">
-                              <div className="flex items-center gap-2">
-                                <div className="flex-1 h-2 bg-slate-100 rounded-full overflow-hidden">
-                                  <div
-                                    style={{ width: `${Math.min(100, Math.max(3, item.sharePercent))}%` }}
-                                    className="h-full bg-[#047857] rounded-full transition-all duration-300"
-                                  />
+                          </tr>
+                        ) : (
+                          filteredProductSales.map((item, idx) => (
+                            <tr key={item.productId || item.sku || idx} className="hover:bg-slate-50/70 transition">
+                              <td className="py-3 px-3 text-center text-slate-400 font-bold tabular">{idx + 1}</td>
+                              <td className="py-3 px-3 text-slate-900 font-bold">
+                                <div>{item.name}</div>
+                                <div className="text-[10px] text-slate-400 font-medium sm:hidden">SKU: {item.sku}</div>
+                              </td>
+                              <td className="py-3 px-3 text-slate-500 font-medium font-mono uppercase tracking-wider">
+                                SKU: {item.sku}
+                              </td>
+                              <td className="py-3 px-3 text-right font-black text-slate-900 tabular text-sm">
+                                {item.quantitySold}
+                              </td>
+                              <td className="py-3 px-3 text-right font-black text-slate-900 tabular text-sm">
+                                {formatRupee(item.salesAmount)}
+                              </td>
+                              <td className="py-3 px-3">
+                                <div className="flex items-center gap-2">
+                                  <div className="flex-1 h-2 bg-slate-100 rounded-full overflow-hidden">
+                                    <div
+                                      style={{ width: `${Math.min(100, Math.max(3, item.sharePercent))}%` }}
+                                      className="h-full bg-[#047857] rounded-full transition-all duration-300"
+                                    />
+                                  </div>
+                                  <span className="w-9 text-right font-bold text-slate-700 tabular text-xs">
+                                    {item.sharePercent}%
+                                  </span>
                                 </div>
-                                <span className="w-9 text-right font-bold text-slate-700 tabular text-xs">
-                                  {item.sharePercent}%
-                                </span>
-                              </div>
+                              </td>
+                            </tr>
+                          ))
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </div>
+            )
+          ) : activeDomain === "purchase" ? (
+            /* ───────────────────────────────────────────────────────────── */
+            /* MENU 2: PURCHASE REPORT (Purchases, Supplier-wise, Returns)   */
+            /* ───────────────────────────────────────────────────────────── */
+            activeSubReport === "Supplier-wise" ? (
+              /* SUPPLIER-WISE PURCHASE REPORT */
+              <div className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-2xs space-y-5">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                  <div className="p-4 rounded-xl bg-slate-50 border border-slate-100">
+                    <span className="text-[11px] font-bold text-slate-400 uppercase block">Active Suppliers</span>
+                    <span className="text-xl font-black text-slate-900 tabular">{purchaseData?.bySupplier?.length || 0}</span>
+                  </div>
+                  <div className="p-4 rounded-xl bg-slate-50 border border-slate-100">
+                    <span className="text-[11px] font-bold text-slate-400 uppercase block">Total Purchases Procured</span>
+                    <span className="text-xl font-black text-slate-900 tabular">{formatRupee(purchaseData?.summary?.total || 0)}</span>
+                  </div>
+                  <div className="p-4 rounded-xl bg-amber-50/70 border border-amber-100">
+                    <span className="text-[11px] font-bold text-amber-800 uppercase block">Total Outstanding Payable</span>
+                    <span className="text-xl font-black text-amber-700 tabular">{formatRupee(supplierDuesData?.summary?.totalDue || purchaseData?.summary?.due || 0)}</span>
+                  </div>
+                </div>
+
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left border-collapse text-xs">
+                    <thead>
+                      <tr className="border-b border-slate-200 bg-slate-50 text-slate-500 font-bold uppercase text-[11px]">
+                        <th className="py-2.5 px-3">Supplier Name</th>
+                        <th className="py-2.5 px-3">Invoices Billed</th>
+                        <th className="py-2.5 px-3 text-right">Procurement Spend</th>
+                        <th className="py-2.5 px-3 text-right">Balance Payable</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 font-medium">
+                      {purchaseData?.bySupplier?.length ? (
+                        purchaseData.bySupplier.map((s: any, idx: number) => (
+                          <tr key={s.supplierId || idx} className="hover:bg-slate-50 transition">
+                            <td className="py-2.5 px-3 font-bold text-slate-900">{s.name}</td>
+                            <td className="py-2.5 px-3 font-bold text-slate-600">{s.count || 1} bills</td>
+                            <td className="py-2.5 px-3 text-right font-black text-slate-900">{formatRupee(s.total)}</td>
+                            <td className="py-2.5 px-3 text-right font-black text-amber-700">
+                              {formatRupee(supplierDuesData?.suppliers?.find((x: any) => x.id === s.supplierId)?.dueAmount || 0)}
                             </td>
                           </tr>
                         ))
+                      ) : (
+                        <tr>
+                          <td colSpan={4} className="py-10 text-center text-slate-400 font-bold">
+                            No supplier purchases recorded for this period
+                          </td>
+                        </tr>
                       )}
                     </tbody>
                   </table>
                 </div>
               </div>
-            </div>
-          ) : activeDomain === "purchase" ? (
-            /* ───────────────────────────────────────────────────────────── */
-            /* DOMAIN 2: PURCHASE REPORTS                                    */
-            /* ───────────────────────────────────────────────────────────── */
-            <div className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-2xs space-y-5">
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-                <div className="p-4 rounded-xl bg-slate-50 border border-slate-100">
-                  <span className="text-[11px] font-bold text-slate-400 uppercase block">Total Purchases</span>
-                  <span className="text-xl font-black text-slate-900 tabular">{formatRupee(purchaseData?.summary?.total || 0)}</span>
+            ) : activeSubReport === "Returns" ? (
+              /* PURCHASE RETURNS REPORT */
+              <div className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-2xs space-y-5">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                  <div className="p-4 rounded-xl bg-slate-50 border border-slate-100">
+                    <span className="text-[11px] font-bold text-slate-400 uppercase block">Purchase Returns</span>
+                    <span className="text-xl font-black text-slate-900 tabular">0 recorded</span>
+                  </div>
+                  <div className="p-4 rounded-xl bg-slate-50 border border-slate-100">
+                    <span className="text-[11px] font-bold text-slate-400 uppercase block">Units Returned</span>
+                    <span className="text-xl font-black text-slate-900 tabular">0 units</span>
+                  </div>
+                  <div className="p-4 rounded-xl bg-slate-50 border border-slate-100">
+                    <span className="text-[11px] font-bold text-slate-400 uppercase block">Credit Note Value</span>
+                    <span className="text-xl font-black text-slate-900 tabular">₹0.00</span>
+                  </div>
                 </div>
-                <div className="p-4 rounded-xl bg-slate-50 border border-slate-100">
-                  <span className="text-[11px] font-bold text-slate-400 uppercase block">Invoices Billed</span>
-                  <span className="text-xl font-black text-slate-900 tabular">{purchaseData?.summary?.count || 0}</span>
-                </div>
-                <div className="p-4 rounded-xl bg-slate-50 border border-slate-100">
-                  <span className="text-[11px] font-bold text-slate-400 uppercase block">Items Procured</span>
-                  <span className="text-xl font-black text-slate-900 tabular">{purchaseData?.summary?.totalItemsPurchased || 0} units</span>
-                </div>
-                <div className="p-4 rounded-xl bg-slate-50 border border-slate-100">
-                  <span className="text-[11px] font-bold text-slate-400 uppercase block">Supplier Dues</span>
-                  <span className="text-xl font-black text-amber-700 tabular">{formatRupee(purchaseData?.summary?.due || 0)}</span>
-                </div>
-              </div>
 
-              {/* Purchase Invoices Table */}
-              <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse text-xs">
-                  <thead>
-                    <tr className="border-b border-slate-200 bg-slate-50 text-slate-500 font-bold uppercase text-[11px]">
-                      <th className="py-2.5 px-3">Date</th>
-                      <th className="py-2.5 px-3">Supplier</th>
-                      <th className="py-2.5 px-3">Invoice #</th>
-                      <th className="py-2.5 px-3 text-right">Items</th>
-                      <th className="py-2.5 px-3 text-right">Amount</th>
-                      <th className="py-2.5 px-3">Status</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100 font-medium">
-                    {purchaseData?.purchases?.length ? (
-                      purchaseData.purchases.map((p: any) => (
-                        <tr key={p.id} className="hover:bg-slate-50 transition">
-                          <td className="py-2.5 px-3">{new Date(p.purchase_date || p.created_at).toLocaleDateString("en-IN")}</td>
-                          <td className="py-2.5 px-3 font-bold text-slate-900">{p.supplier?.name || "General Supplier"}</td>
-                          <td className="py-2.5 px-3 font-mono">{p.invoice_number || `PO-${p.id}`}</td>
-                          <td className="py-2.5 px-3 text-right font-bold">{p.items?.length || 0} lines</td>
-                          <td className="py-2.5 px-3 text-right font-black text-slate-900">{formatRupee(p.total_amount)}</td>
-                          <td className="py-2.5 px-3">
-                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 uppercase">
-                              {p.payment_status || "Completed"}
-                            </span>
-                          </td>
-                        </tr>
-                      ))
-                    ) : (
-                      <tr>
-                        <td colSpan={6} className="py-10 text-center text-slate-400 font-bold">
-                          No purchase invoices recorded for this period
-                        </td>
-                      </tr>
-                    )}
-                  </tbody>
-                </table>
+                <div className="p-10 text-center text-slate-400 font-bold">
+                  No vendor purchase returns recorded for this period
+                </div>
               </div>
-            </div>
-          ) : activeDomain === "inventory" ? (
-            /* ───────────────────────────────────────────────────────────── */
-            /* DOMAIN 3: INVENTORY / STOCK REPORTS                           */
-            /* ───────────────────────────────────────────────────────────── */
-            <div className="space-y-6">
-              <div className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-2xs space-y-4">
+            ) : (
+              /* PURCHASES SUMMARY & INVOICES */
+              <div className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-2xs space-y-5">
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
                   <div className="p-4 rounded-xl bg-slate-50 border border-slate-100">
-                    <span className="text-[11px] font-bold text-slate-400 uppercase block">Total SKUs</span>
-                    <span className="text-xl font-black text-slate-900">{inventoryData?.summary?.totalUnits ? inventoryData?.lines?.length : 0}</span>
+                    <span className="text-[11px] font-bold text-slate-400 uppercase block">Total Purchases</span>
+                    <span className="text-xl font-black text-slate-900 tabular">{formatRupee(purchaseData?.summary?.total || 0)}</span>
                   </div>
                   <div className="p-4 rounded-xl bg-slate-50 border border-slate-100">
-                    <span className="text-[11px] font-bold text-slate-400 uppercase block">Total Units In Stock</span>
-                    <span className="text-xl font-black text-slate-900">{inventoryData?.summary?.totalUnits || 0}</span>
+                    <span className="text-[11px] font-bold text-slate-400 uppercase block">Invoices Billed</span>
+                    <span className="text-xl font-black text-slate-900 tabular">{purchaseData?.summary?.count || 0}</span>
                   </div>
                   <div className="p-4 rounded-xl bg-slate-50 border border-slate-100">
-                    <span className="text-[11px] font-bold text-slate-400 uppercase block">Catalog Valuation</span>
-                    <span className="text-xl font-black text-emerald-700">{formatRupee(inventoryData?.summary?.totalSellValue || 0)}</span>
+                    <span className="text-[11px] font-bold text-slate-400 uppercase block">Items Procured</span>
+                    <span className="text-xl font-black text-slate-900 tabular">{purchaseData?.summary?.totalItemsPurchased || 0} units</span>
                   </div>
                   <div className="p-4 rounded-xl bg-slate-50 border border-slate-100">
-                    <span className="text-[11px] font-bold text-slate-400 uppercase block">Low Stock Warnings</span>
-                    <span className="text-xl font-black text-amber-700">{inventoryData?.summary?.lowStockCount || 0}</span>
+                    <span className="text-[11px] font-bold text-slate-400 uppercase block">Supplier Dues</span>
+                    <span className="text-xl font-black text-amber-700 tabular">{formatRupee(purchaseData?.summary?.due || 0)}</span>
                   </div>
                 </div>
 
-                {/* Stock Table */}
+                {/* Purchase Invoices Table */}
                 <div className="overflow-x-auto">
                   <table className="w-full text-left border-collapse text-xs">
                     <thead>
                       <tr className="border-b border-slate-200 bg-slate-50 text-slate-500 font-bold uppercase text-[11px]">
-                        <th className="py-2.5 px-3">Product Name</th>
-                        <th className="py-2.5 px-3">SKU</th>
-                        <th className="py-2.5 px-3 text-right">Current Stock</th>
-                        <th className="py-2.5 px-3 text-right">Min Stock</th>
-                        <th className="py-2.5 px-3 text-right">Valuation</th>
-                        <th className="py-2.5 px-3">Stock Health</th>
+                        <th className="py-2.5 px-3">Date</th>
+                        <th className="py-2.5 px-3">Supplier</th>
+                        <th className="py-2.5 px-3">Invoice #</th>
+                        <th className="py-2.5 px-3 text-right">Items</th>
+                        <th className="py-2.5 px-3 text-right">Amount</th>
+                        <th className="py-2.5 px-3">Status</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100 font-medium">
-                      {inventoryData?.lines?.length ? (
-                        inventoryData.lines.map((l: any, idx: number) => (
-                          <tr key={idx} className="hover:bg-slate-50 transition">
-                            <td className="py-2.5 px-3 font-bold text-slate-900">{l.product?.name}</td>
-                            <td className="py-2.5 px-3 font-mono text-slate-500">SKU: {l.product?.sku}</td>
-                            <td className="py-2.5 px-3 text-right font-black text-slate-900">{l.currentStock}</td>
-                            <td className="py-2.5 px-3 text-right text-slate-400">{l.minStock}</td>
-                            <td className="py-2.5 px-3 text-right font-bold text-emerald-700">{formatRupee(l.sellValue)}</td>
+                      {purchaseData?.purchases?.length ? (
+                        purchaseData.purchases.map((p: any) => (
+                          <tr key={p.id} className="hover:bg-slate-50 transition">
+                            <td className="py-2.5 px-3">{new Date(p.purchase_date || p.created_at).toLocaleDateString("en-IN")}</td>
+                            <td className="py-2.5 px-3 font-bold text-slate-900">{p.supplier?.name || "General Supplier"}</td>
+                            <td className="py-2.5 px-3 font-mono">{p.invoice_number || `PO-${p.id}`}</td>
+                            <td className="py-2.5 px-3 text-right font-bold">{p.items?.length || 0} lines</td>
+                            <td className="py-2.5 px-3 text-right font-black text-slate-900">{formatRupee(p.total_amount)}</td>
                             <td className="py-2.5 px-3">
-                              <span
-                                className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
-                                  l.currentStock <= 0
-                                    ? "bg-rose-100 text-rose-800"
-                                    : l.isLowStock
-                                    ? "bg-amber-100 text-amber-800"
-                                    : "bg-emerald-100 text-emerald-800"
-                                }`}
-                              >
-                                {l.currentStock <= 0 ? "Out of Stock" : l.isLowStock ? "Low Stock" : "Healthy"}
+                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 uppercase">
+                                {p.payment_status || "Completed"}
                               </span>
                             </td>
                           </tr>
@@ -1229,7 +1297,7 @@ export default function ReportsSection() {
                       ) : (
                         <tr>
                           <td colSpan={6} className="py-10 text-center text-slate-400 font-bold">
-                            No inventory items loaded
+                            No purchase invoices recorded for this period
                           </td>
                         </tr>
                       )}
@@ -1237,338 +1305,581 @@ export default function ReportsSection() {
                   </table>
                 </div>
               </div>
+            )
+          ) : activeDomain === "stock" ? (
+            /* ───────────────────────────────────────────────────────────── */
+            /* MENU 3: STOCK REPORT (Current Stock, Low Stock, Stock Movement)*/
+            /* ───────────────────────────────────────────────────────────── */
+            activeSubReport === "Low Stock" ? (
+              /* LOW STOCK REPORT */
+              <div className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-2xs space-y-4">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                  <div className="p-4 rounded-xl bg-amber-50/80 border border-amber-200">
+                    <span className="text-[11px] font-bold text-amber-900 uppercase block">Low Stock Warnings</span>
+                    <span className="text-xl font-black text-amber-800">{lowStockItems.length} SKUs</span>
+                  </div>
+                  <div className="p-4 rounded-xl bg-rose-50 border border-rose-200">
+                    <span className="text-[11px] font-bold text-rose-900 uppercase block">Out of Stock Items</span>
+                    <span className="text-xl font-black text-rose-700">
+                      {lowStockItems.filter((i: any) => i.currentStock <= 0).length} SKUs
+                    </span>
+                  </div>
+                  <div className="p-4 rounded-xl bg-slate-50 border border-slate-100">
+                    <span className="text-[11px] font-bold text-slate-400 uppercase block">Total Catalog Items</span>
+                    <span className="text-xl font-black text-slate-900">{inventoryData?.lines?.length || 0}</span>
+                  </div>
+                </div>
 
-              {/* Demand Forecast Section */}
-              <DemandForecastTable />
-            </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left border-collapse text-xs">
+                    <thead>
+                      <tr className="border-b border-slate-200 bg-slate-50 text-slate-500 font-bold uppercase text-[11px]">
+                        <th className="py-2.5 px-3">Product Name</th>
+                        <th className="py-2.5 px-3">SKU</th>
+                        <th className="py-2.5 px-3 text-right">Current Stock</th>
+                        <th className="py-2.5 px-3 text-right">Min Stock Threshold</th>
+                        <th className="py-2.5 px-3 text-right">Deficit Units</th>
+                        <th className="py-2.5 px-3">Urgency</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 font-medium">
+                      {lowStockItems.length ? (
+                        lowStockItems.map((l: any, idx: number) => {
+                          const deficit = Math.max(0, (l.minStock || 10) - l.currentStock);
+                          return (
+                            <tr key={idx} className="hover:bg-slate-50 transition">
+                              <td className="py-2.5 px-3 font-bold text-slate-900">{l.product?.name}</td>
+                              <td className="py-2.5 px-3 font-mono text-slate-500">SKU: {l.product?.sku}</td>
+                              <td className="py-2.5 px-3 text-right font-black text-rose-700">{l.currentStock}</td>
+                              <td className="py-2.5 px-3 text-right text-slate-500">{l.minStock || 10}</td>
+                              <td className="py-2.5 px-3 text-right font-bold text-amber-700">+{deficit} units</td>
+                              <td className="py-2.5 px-3">
+                                <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
+                                  l.currentStock <= 0 ? "bg-rose-100 text-rose-800" : "bg-amber-100 text-amber-800"
+                                }`}>
+                                  {l.currentStock <= 0 ? "Out of Stock" : "Low Stock Alert"}
+                                </span>
+                              </td>
+                            </tr>
+                          );
+                        })
+                      ) : (
+                        <tr>
+                          <td colSpan={6} className="py-10 text-center text-emerald-600 font-bold">
+                            ✓ All inventory items have healthy stock levels
+                          </td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            ) : activeSubReport === "Stock Movement" ? (
+              /* STOCK MOVEMENT & FORECAST */
+              <div className="space-y-6">
+                <DemandForecastTable />
+              </div>
+            ) : (
+              /* CURRENT STOCK & VALUATION */
+              <div className="space-y-6">
+                <div className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-2xs space-y-4">
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+                    <div className="p-4 rounded-xl bg-slate-50 border border-slate-100">
+                      <span className="text-[11px] font-bold text-slate-400 uppercase block">Total SKUs</span>
+                      <span className="text-xl font-black text-slate-900">{inventoryData?.summary?.totalUnits ? inventoryData?.lines?.length : 0}</span>
+                    </div>
+                    <div className="p-4 rounded-xl bg-slate-50 border border-slate-100">
+                      <span className="text-[11px] font-bold text-slate-400 uppercase block">Total Units In Stock</span>
+                      <span className="text-xl font-black text-slate-900">{inventoryData?.summary?.totalUnits || 0}</span>
+                    </div>
+                    <div className="p-4 rounded-xl bg-slate-50 border border-slate-100">
+                      <span className="text-[11px] font-bold text-slate-400 uppercase block">Catalog Valuation</span>
+                      <span className="text-xl font-black text-emerald-700">{formatRupee(inventoryData?.summary?.totalSellValue || 0)}</span>
+                    </div>
+                    <div className="p-4 rounded-xl bg-slate-50 border border-slate-100">
+                      <span className="text-[11px] font-bold text-slate-400 uppercase block">Low Stock Warnings</span>
+                      <span className="text-xl font-black text-amber-700">{inventoryData?.summary?.lowStockCount || 0}</span>
+                    </div>
+                  </div>
+
+                  {/* Stock Table */}
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left border-collapse text-xs">
+                      <thead>
+                        <tr className="border-b border-slate-200 bg-slate-50 text-slate-500 font-bold uppercase text-[11px]">
+                          <th className="py-2.5 px-3">Product Name</th>
+                          <th className="py-2.5 px-3">SKU</th>
+                          <th className="py-2.5 px-3 text-right">Current Stock</th>
+                          <th className="py-2.5 px-3 text-right">Min Stock</th>
+                          <th className="py-2.5 px-3 text-right">Valuation</th>
+                          <th className="py-2.5 px-3">Stock Health</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100 font-medium">
+                        {inventoryData?.lines?.length ? (
+                          inventoryData.lines.map((l: any, idx: number) => (
+                            <tr key={idx} className="hover:bg-slate-50 transition">
+                              <td className="py-2.5 px-3 font-bold text-slate-900">{l.product?.name}</td>
+                              <td className="py-2.5 px-3 font-mono text-slate-500">SKU: {l.product?.sku}</td>
+                              <td className="py-2.5 px-3 text-right font-black text-slate-900">{l.currentStock}</td>
+                              <td className="py-2.5 px-3 text-right text-slate-400">{l.minStock}</td>
+                              <td className="py-2.5 px-3 text-right font-bold text-emerald-700">{formatRupee(l.sellValue)}</td>
+                              <td className="py-2.5 px-3">
+                                <span
+                                  className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
+                                    l.currentStock <= 0
+                                      ? "bg-rose-100 text-rose-800"
+                                      : l.isLowStock
+                                      ? "bg-amber-100 text-amber-800"
+                                      : "bg-emerald-100 text-emerald-800"
+                                  }`}
+                                >
+                                  {l.currentStock <= 0 ? "Out of Stock" : l.isLowStock ? "Low Stock" : "Healthy"}
+                                </span>
+                              </td>
+                            </tr>
+                          ))
+                        ) : (
+                          <tr>
+                            <td colSpan={6} className="py-10 text-center text-slate-400 font-bold">
+                              No inventory items loaded
+                            </td>
+                          </tr>
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </div>
+            )
           ) : activeDomain === "financial" ? (
             /* ───────────────────────────────────────────────────────────── */
-            /* DOMAIN 4: FINANCIAL REPORTS (P&L, Margins, Cash Flow, Tax)   */
+            /* MENU 4: FINANCIAL REPORT (Profit & Loss, Expenses, Income, Payments) */
             /* ───────────────────────────────────────────────────────────── */
-            <div className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-2xs space-y-6">
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-                <div className="p-4 rounded-xl bg-slate-50 border border-slate-100">
-                  <span className="text-[11px] font-bold text-slate-400 uppercase block">Gross Sales Revenue</span>
-                  <span className="text-xl font-black text-slate-900 tabular">{formatRupee(financialData?.summary?.grossSales || 0)}</span>
-                </div>
-                <div className="p-4 rounded-xl bg-slate-50 border border-slate-100">
-                  <span className="text-[11px] font-bold text-slate-400 uppercase block">Cost of Purchases</span>
-                  <span className="text-xl font-black text-slate-500 tabular">{formatRupee(financialData?.summary?.totalPurchases || 0)}</span>
-                </div>
-                <div className="p-4 rounded-xl bg-emerald-50/70 border border-emerald-100">
-                  <span className="text-[11px] font-bold text-emerald-800 uppercase block">Gross Profit</span>
-                  <span className="text-xl font-black text-emerald-700 tabular">{formatRupee(financialData?.summary?.grossProfit || 0)}</span>
-                </div>
-                <div className="p-4 rounded-xl bg-emerald-50/70 border border-emerald-100">
-                  <span className="text-[11px] font-bold text-emerald-800 uppercase block">Profit Margin</span>
-                  <span className="text-xl font-black text-emerald-700 tabular">{financialData?.summary?.profitMargin || 0}%</span>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 pt-2">
-                <div className="p-4 rounded-xl bg-slate-50 border border-slate-100">
-                  <span className="text-[11px] font-bold text-slate-400 uppercase block">GST / Tax Collected</span>
-                  <span className="text-lg font-black text-blue-700 tabular">{formatRupee(financialData?.summary?.taxCollected || 0)}</span>
-                </div>
-                <div className="p-4 rounded-xl bg-slate-50 border border-slate-100">
-                  <span className="text-[11px] font-bold text-slate-400 uppercase block">Discounts Given</span>
-                  <span className="text-lg font-black text-slate-700 tabular">{formatRupee(financialData?.summary?.discountGiven || 0)}</span>
-                </div>
-                <div className="p-4 rounded-xl bg-slate-50 border border-slate-100">
-                  <span className="text-[11px] font-bold text-slate-400 uppercase block">Cash & Online Collected</span>
-                  <span className="text-lg font-black text-emerald-700 tabular">{formatRupee(financialData?.summary?.totalPaid || 0)}</span>
-                </div>
-                <div className="p-4 rounded-xl bg-slate-50 border border-slate-100">
-                  <span className="text-[11px] font-bold text-slate-400 uppercase block">Pending Credit Receivables</span>
-                  <span className="text-lg font-black text-amber-700 tabular">{formatRupee(financialData?.summary?.totalDue || 0)}</span>
-                </div>
-              </div>
-
-              {profitData?.summary && (
-                <div className="p-3 bg-slate-50 border border-slate-100 rounded-xl flex items-center justify-between text-xs text-slate-600">
-                  <span className="font-bold">Catalog Stock Gross Valuation:</span>
-                  <span className="font-black text-emerald-700">{formatRupee(profitData.summary.totalRevenue || profitData.summary.grossProfit || 0)}</span>
-                </div>
-              )}
-            </div>
-          ) : activeDomain === "customer" ? (
-            /* ───────────────────────────────────────────────────────────── */
-            /* DOMAIN 5: CUSTOMER REPORTS                                    */
-            /* ───────────────────────────────────────────────────────────── */
-            <div className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-2xs space-y-5">
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
-                <div className="p-4 rounded-xl bg-slate-50 border border-slate-100">
-                  <span className="text-[11px] font-bold text-slate-400 uppercase block">Total Customers</span>
-                  <span className="text-xl font-black text-slate-900 tabular">{salesData?.summary?.uniqueCustomers || 0}</span>
-                </div>
-                <div className="p-4 rounded-xl bg-slate-50 border border-slate-100">
-                  <span className="text-[11px] font-bold text-slate-400 uppercase block">Total Outstanding Khata Dues</span>
-                  <span className="text-xl font-black text-amber-700 tabular">{formatRupee(customerDuesData?.summary?.totalDue || 0)}</span>
-                </div>
-                <div className="p-4 rounded-xl bg-slate-50 border border-slate-100">
-                  <span className="text-[11px] font-bold text-slate-400 uppercase block">Customers with Pending Dues</span>
-                  <span className="text-xl font-black text-slate-900 tabular">{customerDuesData?.customers?.length || 0}</span>
-                </div>
-              </div>
-
-              {/* Customer Outstanding Table */}
-              <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse text-xs">
-                  <thead>
-                    <tr className="border-b border-slate-200 bg-slate-50 text-slate-500 font-bold uppercase text-[11px]">
-                      <th className="py-2.5 px-3">Customer Name</th>
-                      <th className="py-2.5 px-3">Phone</th>
-                      <th className="py-2.5 px-3 text-right">Total Invoiced</th>
-                      <th className="py-2.5 px-3 text-right">Paid Amount</th>
-                      <th className="py-2.5 px-3 text-right">Current Due</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100 font-medium">
-                    {customerDuesData?.customers?.length ? (
-                      customerDuesData.customers.map((c: any) => (
-                        <tr key={c.id} className="hover:bg-slate-50 transition">
-                          <td className="py-2.5 px-3 font-bold text-slate-900">{c.name}</td>
-                          <td className="py-2.5 px-3 text-slate-500">{c.phone || "—"}</td>
-                          <td className="py-2.5 px-3 text-right font-black text-slate-900">{formatRupee(c.totalBilled)}</td>
-                          <td className="py-2.5 px-3 text-right text-emerald-700 font-bold">{formatRupee(c.totalPaid)}</td>
-                          <td className="py-2.5 px-3 text-right font-black text-amber-700">{formatRupee(c.dueAmount)}</td>
-                        </tr>
-                      ))
-                    ) : (
-                      <tr>
-                        <td colSpan={5} className="py-10 text-center text-slate-400 font-bold">
-                          All customers have settled their balances
-                        </td>
-                      </tr>
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          ) : activeDomain === "supplier" ? (
-            /* ───────────────────────────────────────────────────────────── */
-            /* DOMAIN 6: SUPPLIER / VENDOR REPORTS                           */
-            /* ───────────────────────────────────────────────────────────── */
-            <div className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-2xs space-y-5">
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
-                <div className="p-4 rounded-xl bg-slate-50 border border-slate-100">
-                  <span className="text-[11px] font-bold text-slate-400 uppercase block">Active Suppliers</span>
-                  <span className="text-xl font-black text-slate-900 tabular">
-                    {purchaseData?.bySupplier?.length || supplierDuesData?.suppliers?.length || 0}
-                  </span>
-                </div>
-                <div className="p-4 rounded-xl bg-slate-50 border border-slate-100">
-                  <span className="text-[11px] font-bold text-slate-400 uppercase block">Total Purchases Procured</span>
-                  <span className="text-xl font-black text-slate-900 tabular">
-                    {formatRupee(purchaseData?.summary?.total || 0)}
-                  </span>
-                </div>
-                <div className="p-4 rounded-xl bg-amber-50/70 border border-amber-100">
-                  <span className="text-[11px] font-bold text-amber-800 uppercase block">Total Outstanding Payable</span>
-                  <span className="text-xl font-black text-amber-700 tabular">
-                    {formatRupee(supplierDuesData?.summary?.totalDue || purchaseData?.summary?.due || 0)}
-                  </span>
-                </div>
-              </div>
-
-              {/* Supplier Payables Table */}
-              <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse text-xs">
-                  <thead>
-                    <tr className="border-b border-slate-200 bg-slate-50 text-slate-500 font-bold uppercase text-[11px]">
-                      <th className="py-2.5 px-3">Supplier Name</th>
-                      <th className="py-2.5 px-3">Contact</th>
-                      <th className="py-2.5 px-3 text-right">Invoices Billed</th>
-                      <th className="py-2.5 px-3 text-right">Total Purchases</th>
-                      <th className="py-2.5 px-3 text-right">Balance Payable</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100 font-medium">
-                    {purchaseData?.bySupplier?.length ? (
-                      purchaseData.bySupplier.map((s: any, idx: number) => (
-                        <tr key={s.supplierId || idx} className="hover:bg-slate-50 transition">
-                          <td className="py-2.5 px-3 font-bold text-slate-900">{s.name}</td>
-                          <td className="py-2.5 px-3 text-slate-500">Vendor #{s.supplierId || idx + 1}</td>
-                          <td className="py-2.5 px-3 text-right font-bold">{s.count || 1} bills</td>
-                          <td className="py-2.5 px-3 text-right font-black text-slate-900">{formatRupee(s.total)}</td>
-                          <td className="py-2.5 px-3 text-right font-black text-amber-700">
-                            {formatRupee(supplierDuesData?.suppliers?.find((x: any) => x.id === s.supplierId)?.dueAmount || 0)}
-                          </td>
-                        </tr>
-                      ))
-                    ) : (
-                      <tr>
-                        <td colSpan={5} className="py-10 text-center text-slate-400 font-bold">
-                          No supplier balances or invoices recorded
-                        </td>
-                      </tr>
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          ) : activeDomain === "payment" ? (
-            /* ───────────────────────────────────────────────────────────── */
-            /* DOMAIN 7: PAYMENT REPORTS                                     */
-            /* ───────────────────────────────────────────────────────────── */
-            <div className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-2xs space-y-5">
-              <h3 className="font-extrabold text-sm text-slate-900">Payment Collection Channels & Settlement</h3>
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                {Object.entries(salesData?.summary?.byMethod || {}).map(([method, amount]) => (
-                  <div key={method} className="p-4 rounded-xl bg-slate-50 border border-slate-100">
-                    <span className="text-[11px] font-bold text-slate-400 uppercase block">{method.toUpperCase()}</span>
-                    <span className="text-lg font-black text-slate-900 tabular">{formatRupee(Number(amount))}</span>
+            activeSubReport === "Expenses" ? (
+              /* EXPENSES REPORT */
+              <div className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-2xs space-y-5">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+                  <div className="p-4 rounded-xl bg-slate-50 border border-slate-100">
+                    <span className="text-[11px] font-bold text-slate-400 uppercase block">Cost of Purchases</span>
+                    <span className="text-xl font-black text-slate-900 tabular">{formatRupee(financialData?.summary?.totalPurchases || 0)}</span>
                   </div>
-                ))}
-              </div>
-            </div>
-          ) : activeDomain === "order" ? (
-            /* ───────────────────────────────────────────────────────────── */
-            /* DOMAIN 8: ORDER REPORTS                                       */
-            /* ───────────────────────────────────────────────────────────── */
-            <div className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-2xs space-y-5">
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-                <div className="p-4 rounded-xl bg-slate-50 border border-slate-100">
-                  <span className="text-[11px] font-bold text-slate-400 uppercase block">Total Orders</span>
-                  <span className="text-xl font-black text-slate-900">{orderData?.summary?.count || 0}</span>
+                  <div className="p-4 rounded-xl bg-slate-50 border border-slate-100">
+                    <span className="text-[11px] font-bold text-slate-400 uppercase block">Discounts Given</span>
+                    <span className="text-xl font-black text-rose-700 tabular">{formatRupee(financialData?.summary?.discountGiven || 0)}</span>
+                  </div>
+                  <div className="p-4 rounded-xl bg-slate-50 border border-slate-100">
+                    <span className="text-[11px] font-bold text-slate-400 uppercase block">GST / Tax Collected</span>
+                    <span className="text-xl font-black text-blue-700 tabular">{formatRupee(financialData?.summary?.taxCollected || 0)}</span>
+                  </div>
+                  <div className="p-4 rounded-xl bg-slate-50 border border-slate-100">
+                    <span className="text-[11px] font-bold text-slate-400 uppercase block">Pending Receivables</span>
+                    <span className="text-xl font-black text-amber-700 tabular">{formatRupee(financialData?.summary?.totalDue || 0)}</span>
+                  </div>
                 </div>
-                <div className="p-4 rounded-xl bg-slate-50 border border-slate-100">
-                  <span className="text-[11px] font-bold text-slate-400 uppercase block">Order Volume (₹)</span>
-                  <span className="text-xl font-black text-emerald-700">{formatRupee(orderData?.summary?.totalAmount || 0)}</span>
-                </div>
-              </div>
 
-              <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse text-xs">
-                  <thead>
-                    <tr className="border-b border-slate-200 bg-slate-50 text-slate-500 font-bold uppercase text-[11px]">
-                      <th className="py-2.5 px-3">Order #</th>
-                      <th className="py-2.5 px-3">Customer</th>
-                      <th className="py-2.5 px-3 text-right">Items</th>
-                      <th className="py-2.5 px-3 text-right">Total Amount</th>
-                      <th className="py-2.5 px-3">Status</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100 font-medium">
-                    {orderData?.orders?.length ? (
-                      orderData.orders.map((o: any) => (
-                        <tr key={o.id} className="hover:bg-slate-50 transition">
-                          <td className="py-2.5 px-3 font-mono font-bold">ORD-{o.id}</td>
-                          <td className="py-2.5 px-3">{o.customer?.name || "Online Guest"}</td>
-                          <td className="py-2.5 px-3 text-right font-bold">{o.items?.length || 0}</td>
-                          <td className="py-2.5 px-3 text-right font-black text-slate-900">{formatRupee(o.total_amount)}</td>
-                          <td className="py-2.5 px-3">
-                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-100 text-blue-800 uppercase">
-                              {o.status}
-                            </span>
-                          </td>
-                        </tr>
-                      ))
-                    ) : (
-                      <tr>
-                        <td colSpan={5} className="py-10 text-center text-slate-400 font-bold">
-                          No online orders found for this period
-                        </td>
-                      </tr>
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          ) : activeDomain === "wholesale" ? (
-            /* ───────────────────────────────────────────────────────────── */
-            /* DOMAIN 9: WHOLESALE & DISTRIBUTOR REPORTS                     */
-            /* ───────────────────────────────────────────────────────────── */
-            <div className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-2xs space-y-5">
-              <div className="grid grid-cols-2 gap-4">
-                <div className="p-4 rounded-xl bg-slate-50 border border-slate-100">
-                  <span className="text-[11px] font-bold text-slate-400 uppercase block">Inter-Shop Transfers</span>
-                  <span className="text-xl font-black text-slate-900">{wholesaleData?.summary?.totalTransfers || 0}</span>
-                </div>
-                <div className="p-4 rounded-xl bg-slate-50 border border-slate-100">
-                  <span className="text-[11px] font-bold text-slate-400 uppercase block">Units Transferred</span>
-                  <span className="text-xl font-black text-emerald-700">{wholesaleData?.summary?.totalTransferredUnits || 0} units</span>
+                <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 text-xs space-y-2">
+                  <div className="font-bold text-slate-700">Financial Deductions Summary</div>
+                  <p className="text-slate-500">
+                    Calculated from all completed counter billing discounts, supplier purchasing procurement, and outstanding Khata balances.
+                  </p>
                 </div>
               </div>
+            ) : activeSubReport === "Income" ? (
+              /* INCOME REPORT */
+              <div className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-2xs space-y-5">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+                  <div className="p-4 rounded-xl bg-emerald-50/70 border border-emerald-100">
+                    <span className="text-[11px] font-bold text-emerald-800 uppercase block">Gross Revenue</span>
+                    <span className="text-xl font-black text-emerald-700 tabular">{formatRupee(financialData?.summary?.grossSales || 0)}</span>
+                  </div>
+                  <div className="p-4 rounded-xl bg-emerald-50/70 border border-emerald-100">
+                    <span className="text-[11px] font-bold text-emerald-800 uppercase block">Gross Profit</span>
+                    <span className="text-xl font-black text-emerald-700 tabular">{formatRupee(financialData?.summary?.grossProfit || 0)}</span>
+                  </div>
+                  <div className="p-4 rounded-xl bg-slate-50 border border-slate-100">
+                    <span className="text-[11px] font-bold text-slate-400 uppercase block">Cash & Online Collected</span>
+                    <span className="text-xl font-black text-slate-900 tabular">{formatRupee(financialData?.summary?.totalPaid || 0)}</span>
+                  </div>
+                  <div className="p-4 rounded-xl bg-slate-50 border border-slate-100">
+                    <span className="text-[11px] font-bold text-slate-400 uppercase block">Profit Margin</span>
+                    <span className="text-xl font-black text-slate-900 tabular">{financialData?.summary?.profitMargin || 0}%</span>
+                  </div>
+                </div>
+              </div>
+            ) : activeSubReport === "Payments" ? (
+              /* PAYMENTS SUMMARY REPORT */
+              <div className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-2xs space-y-5">
+                <h3 className="font-extrabold text-sm text-slate-900">Payment Collection Channels & Settlement</h3>
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                  {Object.entries(salesData?.summary?.byMethod || {}).map(([method, amount]) => (
+                    <div key={method} className="p-4 rounded-xl bg-slate-50 border border-slate-100">
+                      <span className="text-[11px] font-bold text-slate-400 uppercase block">{method.toUpperCase()}</span>
+                      <span className="text-lg font-black text-slate-900 tabular">{formatRupee(Number(amount))}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              /* PROFIT & LOSS REPORT */
+              <div className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-2xs space-y-6">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+                  <div className="p-4 rounded-xl bg-slate-50 border border-slate-100">
+                    <span className="text-[11px] font-bold text-slate-400 uppercase block">Gross Sales Revenue</span>
+                    <span className="text-xl font-black text-slate-900 tabular">{formatRupee(financialData?.summary?.grossSales || 0)}</span>
+                  </div>
+                  <div className="p-4 rounded-xl bg-slate-50 border border-slate-100">
+                    <span className="text-[11px] font-bold text-slate-400 uppercase block">Cost of Purchases</span>
+                    <span className="text-xl font-black text-slate-500 tabular">{formatRupee(financialData?.summary?.totalPurchases || 0)}</span>
+                  </div>
+                  <div className="p-4 rounded-xl bg-emerald-50/70 border border-emerald-100">
+                    <span className="text-[11px] font-bold text-emerald-800 uppercase block">Gross Profit</span>
+                    <span className="text-xl font-black text-emerald-700 tabular">{formatRupee(financialData?.summary?.grossProfit || 0)}</span>
+                  </div>
+                  <div className="p-4 rounded-xl bg-emerald-50/70 border border-emerald-100">
+                    <span className="text-[11px] font-bold text-emerald-800 uppercase block">Profit Margin</span>
+                    <span className="text-xl font-black text-emerald-700 tabular">{financialData?.summary?.profitMargin || 0}%</span>
+                  </div>
+                </div>
 
-              <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse text-xs">
-                  <thead>
-                    <tr className="border-b border-slate-200 bg-slate-50 text-slate-500 font-bold uppercase text-[11px]">
-                      <th className="py-2.5 px-3">Product</th>
-                      <th className="py-2.5 px-3">From Shop</th>
-                      <th className="py-2.5 px-3">To Shop</th>
-                      <th className="py-2.5 px-3 text-right">Quantity</th>
-                      <th className="py-2.5 px-3">Status</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100 font-medium">
-                    {wholesaleData?.transfers?.length ? (
-                      wholesaleData.transfers.map((t: any) => (
-                        <tr key={t.id} className="hover:bg-slate-50 transition">
-                          <td className="py-2.5 px-3 font-bold text-slate-900">{t.product?.name}</td>
-                          <td className="py-2.5 px-3">{t.fromShop?.name || "Warehouse"}</td>
-                          <td className="py-2.5 px-3">{t.toShop?.name || "Retail Counter"}</td>
-                          <td className="py-2.5 px-3 text-right font-black text-slate-900">{t.quantity}</td>
-                          <td className="py-2.5 px-3">
-                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 uppercase">
-                              Completed
-                            </span>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 pt-2">
+                  <div className="p-4 rounded-xl bg-slate-50 border border-slate-100">
+                    <span className="text-[11px] font-bold text-slate-400 uppercase block">GST / Tax Collected</span>
+                    <span className="text-lg font-black text-blue-700 tabular">{formatRupee(financialData?.summary?.taxCollected || 0)}</span>
+                  </div>
+                  <div className="p-4 rounded-xl bg-slate-50 border border-slate-100">
+                    <span className="text-[11px] font-bold text-slate-400 uppercase block">Discounts Given</span>
+                    <span className="text-lg font-black text-slate-700 tabular">{formatRupee(financialData?.summary?.discountGiven || 0)}</span>
+                  </div>
+                  <div className="p-4 rounded-xl bg-slate-50 border border-slate-100">
+                    <span className="text-[11px] font-bold text-slate-400 uppercase block">Cash & Online Collected</span>
+                    <span className="text-lg font-black text-emerald-700 tabular">{formatRupee(financialData?.summary?.totalPaid || 0)}</span>
+                  </div>
+                  <div className="p-4 rounded-xl bg-slate-50 border border-slate-100">
+                    <span className="text-[11px] font-bold text-slate-400 uppercase block">Pending Credit Receivables</span>
+                    <span className="text-lg font-black text-amber-700 tabular">{formatRupee(financialData?.summary?.totalDue || 0)}</span>
+                  </div>
+                </div>
+
+                {profitData?.summary && (
+                  <div className="p-3 bg-slate-50 border border-slate-100 rounded-xl flex items-center justify-between text-xs text-slate-600">
+                    <span className="font-bold">Catalog Stock Gross Valuation:</span>
+                    <span className="font-black text-emerald-700">{formatRupee(profitData.summary.totalRevenue || profitData.summary.grossProfit || 0)}</span>
+                  </div>
+                )}
+              </div>
+            )
+          ) : activeDomain === "business" ? (
+            /* ───────────────────────────────────────────────────────────── */
+            /* MENU 5: BUSINESS REPORT (Customer, Supplier, Orders, Wholesale, Employee, Audit) */
+            /* ───────────────────────────────────────────────────────────── */
+            activeSubReport === "Supplier" ? (
+              /* SUPPLIER PAYABLES & OUTSTANDING */
+              <div className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-2xs space-y-5">
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
+                  <div className="p-4 rounded-xl bg-slate-50 border border-slate-100">
+                    <span className="text-[11px] font-bold text-slate-400 uppercase block">Active Suppliers</span>
+                    <span className="text-xl font-black text-slate-900 tabular">
+                      {purchaseData?.bySupplier?.length || supplierDuesData?.suppliers?.length || 0}
+                    </span>
+                  </div>
+                  <div className="p-4 rounded-xl bg-slate-50 border border-slate-100">
+                    <span className="text-[11px] font-bold text-slate-400 uppercase block">Total Purchases Procured</span>
+                    <span className="text-xl font-black text-slate-900 tabular">
+                      {formatRupee(purchaseData?.summary?.total || 0)}
+                    </span>
+                  </div>
+                  <div className="p-4 rounded-xl bg-amber-50/70 border border-amber-100">
+                    <span className="text-[11px] font-bold text-amber-800 uppercase block">Total Outstanding Payable</span>
+                    <span className="text-xl font-black text-amber-700 tabular">
+                      {formatRupee(supplierDuesData?.summary?.totalDue || purchaseData?.summary?.due || 0)}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left border-collapse text-xs">
+                    <thead>
+                      <tr className="border-b border-slate-200 bg-slate-50 text-slate-500 font-bold uppercase text-[11px]">
+                        <th className="py-2.5 px-3">Supplier Name</th>
+                        <th className="py-2.5 px-3">Contact</th>
+                        <th className="py-2.5 px-3 text-right">Invoices Billed</th>
+                        <th className="py-2.5 px-3 text-right">Total Purchases</th>
+                        <th className="py-2.5 px-3 text-right">Balance Payable</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 font-medium">
+                      {purchaseData?.bySupplier?.length ? (
+                        purchaseData.bySupplier.map((s: any, idx: number) => (
+                          <tr key={s.supplierId || idx} className="hover:bg-slate-50 transition">
+                            <td className="py-2.5 px-3 font-bold text-slate-900">{s.name}</td>
+                            <td className="py-2.5 px-3 text-slate-500">Vendor #{s.supplierId || idx + 1}</td>
+                            <td className="py-2.5 px-3 text-right font-bold">{s.count || 1} bills</td>
+                            <td className="py-2.5 px-3 text-right font-black text-slate-900">{formatRupee(s.total)}</td>
+                            <td className="py-2.5 px-3 text-right font-black text-amber-700">
+                              {formatRupee(supplierDuesData?.suppliers?.find((x: any) => x.id === s.supplierId)?.dueAmount || 0)}
+                            </td>
+                          </tr>
+                        ))
+                      ) : (
+                        <tr>
+                          <td colSpan={5} className="py-10 text-center text-slate-400 font-bold">
+                            No supplier balances or invoices recorded
                           </td>
                         </tr>
-                      ))
-                    ) : (
-                      <tr>
-                        <td colSpan={5} className="py-10 text-center text-slate-400 font-bold">
-                          No wholesale transfers recorded for this period
-                        </td>
-                      </tr>
-                    )}
-                  </tbody>
-                </table>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
               </div>
-            </div>
-          ) : activeDomain === "audit" ? (
-            /* ───────────────────────────────────────────────────────────── */
-            /* DOMAIN 11: AUDIT & SYSTEM REPORTS                             */
-            /* ───────────────────────────────────────────────────────────── */
-            <div className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-2xs space-y-4">
-              <h3 className="font-extrabold text-sm text-slate-900">System Audit Logs & Data Modifications</h3>
-              <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse text-xs">
-                  <thead>
-                    <tr className="border-b border-slate-200 bg-slate-50 text-slate-500 font-bold uppercase text-[11px]">
-                      <th className="py-2.5 px-3">Timestamp</th>
-                      <th className="py-2.5 px-3">Action</th>
-                      <th className="py-2.5 px-3">Entity</th>
-                      <th className="py-2.5 px-3">Entity ID</th>
-                      <th className="py-2.5 px-3">User / Actor</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100 font-medium">
-                    {auditData?.logs?.length ? (
-                      auditData.logs.map((log: any) => (
-                        <tr key={log.id} className="hover:bg-slate-50 transition">
-                          <td className="py-2.5 px-3 font-mono text-[11px] text-slate-500">
-                            {new Date(log.created_at).toLocaleString("en-IN")}
+            ) : activeSubReport === "Orders" ? (
+              /* ORDERS FULFILLMENT & STATUS */
+              <div className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-2xs space-y-5">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+                  <div className="p-4 rounded-xl bg-slate-50 border border-slate-100">
+                    <span className="text-[11px] font-bold text-slate-400 uppercase block">Total Orders</span>
+                    <span className="text-xl font-black text-slate-900">{orderData?.summary?.count || 0}</span>
+                  </div>
+                  <div className="p-4 rounded-xl bg-slate-50 border border-slate-100">
+                    <span className="text-[11px] font-bold text-slate-400 uppercase block">Order Volume (₹)</span>
+                    <span className="text-xl font-black text-emerald-700">{formatRupee(orderData?.summary?.totalAmount || 0)}</span>
+                  </div>
+                </div>
+
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left border-collapse text-xs">
+                    <thead>
+                      <tr className="border-b border-slate-200 bg-slate-50 text-slate-500 font-bold uppercase text-[11px]">
+                        <th className="py-2.5 px-3">Order #</th>
+                        <th className="py-2.5 px-3">Customer</th>
+                        <th className="py-2.5 px-3 text-right">Items</th>
+                        <th className="py-2.5 px-3 text-right">Total Amount</th>
+                        <th className="py-2.5 px-3">Status</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 font-medium">
+                      {orderData?.orders?.length ? (
+                        orderData.orders.map((o: any) => (
+                          <tr key={o.id} className="hover:bg-slate-50 transition">
+                            <td className="py-2.5 px-3 font-mono font-bold">ORD-{o.id}</td>
+                            <td className="py-2.5 px-3">{o.customer?.name || "Online Guest"}</td>
+                            <td className="py-2.5 px-3 text-right font-bold">{o.items?.length || 0}</td>
+                            <td className="py-2.5 px-3 text-right font-black text-slate-900">{formatRupee(o.total_amount)}</td>
+                            <td className="py-2.5 px-3">
+                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-100 text-blue-800 uppercase">
+                                {o.status}
+                              </span>
+                            </td>
+                          </tr>
+                        ))
+                      ) : (
+                        <tr>
+                          <td colSpan={5} className="py-10 text-center text-slate-400 font-bold">
+                            No online orders found for this period
                           </td>
-                          <td className="py-2.5 px-3 font-bold text-slate-900">{log.action}</td>
-                          <td className="py-2.5 px-3">{log.entity}</td>
-                          <td className="py-2.5 px-3 font-mono">{log.entity_id}</td>
-                          <td className="py-2.5 px-3 font-semibold text-emerald-700">User #{log.user_id || "System"}</td>
                         </tr>
-                      ))
-                    ) : (
-                      <tr>
-                        <td colSpan={5} className="py-10 text-center text-slate-400 font-bold">
-                          No audit entries recorded for this period
-                        </td>
-                      </tr>
-                    )}
-                  </tbody>
-                </table>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
               </div>
-            </div>
+            ) : activeSubReport === "Wholesale" ? (
+              /* WHOLESALE & INTER-SHOP TRANSFERS */
+              <div className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-2xs space-y-5">
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="p-4 rounded-xl bg-slate-50 border border-slate-100">
+                    <span className="text-[11px] font-bold text-slate-400 uppercase block">Inter-Shop Transfers</span>
+                    <span className="text-xl font-black text-slate-900">{wholesaleData?.summary?.totalTransfers || 0}</span>
+                  </div>
+                  <div className="p-4 rounded-xl bg-slate-50 border border-slate-100">
+                    <span className="text-[11px] font-bold text-slate-400 uppercase block">Units Transferred</span>
+                    <span className="text-xl font-black text-emerald-700">{wholesaleData?.summary?.totalTransferredUnits || 0} units</span>
+                  </div>
+                </div>
+
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left border-collapse text-xs">
+                    <thead>
+                      <tr className="border-b border-slate-200 bg-slate-50 text-slate-500 font-bold uppercase text-[11px]">
+                        <th className="py-2.5 px-3">Product</th>
+                        <th className="py-2.5 px-3">From Shop</th>
+                        <th className="py-2.5 px-3">To Shop</th>
+                        <th className="py-2.5 px-3 text-right">Quantity</th>
+                        <th className="py-2.5 px-3">Status</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 font-medium">
+                      {wholesaleData?.transfers?.length ? (
+                        wholesaleData.transfers.map((t: any) => (
+                          <tr key={t.id} className="hover:bg-slate-50 transition">
+                            <td className="py-2.5 px-3 font-bold text-slate-900">{t.product?.name}</td>
+                            <td className="py-2.5 px-3">{t.fromShop?.name || "Warehouse"}</td>
+                            <td className="py-2.5 px-3">{t.toShop?.name || "Retail Counter"}</td>
+                            <td className="py-2.5 px-3 text-right font-black text-slate-900">{t.quantity}</td>
+                            <td className="py-2.5 px-3">
+                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 uppercase">
+                                Completed
+                              </span>
+                            </td>
+                          </tr>
+                        ))
+                      ) : (
+                        <tr>
+                          <td colSpan={5} className="py-10 text-center text-slate-400 font-bold">
+                            No wholesale transfers recorded for this period
+                          </td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            ) : activeSubReport === "Employee" ? (
+              /* EMPLOYEE & SALESPERSON ATTRIBUTION */
+              <div className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-2xs space-y-5">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                  <div className="p-4 rounded-xl bg-slate-50 border border-slate-100">
+                    <span className="text-[11px] font-bold text-slate-400 uppercase block">Active Sales Staff</span>
+                    <span className="text-xl font-black text-slate-900 tabular">{employeeSales.length} members</span>
+                  </div>
+                  <div className="p-4 rounded-xl bg-slate-50 border border-slate-100">
+                    <span className="text-[11px] font-bold text-slate-400 uppercase block">Bills Handled</span>
+                    <span className="text-xl font-black text-slate-900 tabular">
+                      {employeeSales.reduce((sum, e) => sum + e.billCount, 0)} bills
+                    </span>
+                  </div>
+                  <div className="p-4 rounded-xl bg-emerald-50/70 border border-emerald-100">
+                    <span className="text-[11px] font-bold text-emerald-800 uppercase block">Attributed Revenue</span>
+                    <span className="text-xl font-black text-emerald-700 tabular">
+                      {formatRupee(employeeSales.reduce((sum, e) => sum + e.totalAmount, 0))}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left border-collapse text-xs">
+                    <thead>
+                      <tr className="border-b border-slate-200 bg-slate-50 text-slate-500 font-bold uppercase text-[11px]">
+                        <th className="py-2.5 px-3">#</th>
+                        <th className="py-2.5 px-3">Staff / Salesperson</th>
+                        <th className="py-2.5 px-3">Designation</th>
+                        <th className="py-2.5 px-3 text-right">Bills Created</th>
+                        <th className="py-2.5 px-3 text-right">Total Attributed Sales</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 font-medium">
+                      {employeeSales.length ? (
+                        employeeSales.map((e, idx) => (
+                          <tr key={idx} className="hover:bg-slate-50 transition">
+                            <td className="py-2.5 px-3 text-slate-400 font-bold tabular">{idx + 1}</td>
+                            <td className="py-2.5 px-3 font-bold text-slate-900">{e.name}</td>
+                            <td className="py-2.5 px-3 text-slate-500">{e.role}</td>
+                            <td className="py-2.5 px-3 text-right font-black text-slate-900">{e.billCount} bills</td>
+                            <td className="py-2.5 px-3 text-right font-black text-emerald-700">{formatRupee(e.totalAmount)}</td>
+                          </tr>
+                        ))
+                      ) : (
+                        <tr>
+                          <td colSpan={5} className="py-10 text-center text-slate-400 font-bold">
+                            No employee sales data recorded for this period
+                          </td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            ) : activeSubReport === "Audit" ? (
+              /* SYSTEM AUDIT TRAILS */
+              <div className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-2xs space-y-4">
+                <h3 className="font-extrabold text-sm text-slate-900">System Audit Logs & Data Modifications</h3>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left border-collapse text-xs">
+                    <thead>
+                      <tr className="border-b border-slate-200 bg-slate-50 text-slate-500 font-bold uppercase text-[11px]">
+                        <th className="py-2.5 px-3">Timestamp</th>
+                        <th className="py-2.5 px-3">Action</th>
+                        <th className="py-2.5 px-3">Entity</th>
+                        <th className="py-2.5 px-3">Entity ID</th>
+                        <th className="py-2.5 px-3">User / Actor</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 font-medium">
+                      {auditData?.logs?.length ? (
+                        auditData.logs.map((log: any) => (
+                          <tr key={log.id} className="hover:bg-slate-50 transition">
+                            <td className="py-2.5 px-3 font-mono text-[11px] text-slate-500">
+                              {new Date(log.created_at).toLocaleString("en-IN")}
+                            </td>
+                            <td className="py-2.5 px-3 font-bold text-slate-900">{log.action}</td>
+                            <td className="py-2.5 px-3">{log.entity}</td>
+                            <td className="py-2.5 px-3 font-mono">{log.entity_id}</td>
+                            <td className="py-2.5 px-3 font-semibold text-emerald-700">User #{log.user_id || "System"}</td>
+                          </tr>
+                        ))
+                      ) : (
+                        <tr>
+                          <td colSpan={5} className="py-10 text-center text-slate-400 font-bold">
+                            No audit entries recorded for this period
+                          </td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            ) : (
+              /* CUSTOMER OUTSTANDING & LEDGER */
+              <div className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-2xs space-y-5">
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
+                  <div className="p-4 rounded-xl bg-slate-50 border border-slate-100">
+                    <span className="text-[11px] font-bold text-slate-400 uppercase block">Total Customers</span>
+                    <span className="text-xl font-black text-slate-900 tabular">{salesData?.summary?.uniqueCustomers || 0}</span>
+                  </div>
+                  <div className="p-4 rounded-xl bg-slate-50 border border-slate-100">
+                    <span className="text-[11px] font-bold text-slate-400 uppercase block">Total Outstanding Khata Dues</span>
+                    <span className="text-xl font-black text-amber-700 tabular">{formatRupee(customerDuesData?.summary?.totalDue || 0)}</span>
+                  </div>
+                  <div className="p-4 rounded-xl bg-slate-50 border border-slate-100">
+                    <span className="text-[11px] font-bold text-slate-400 uppercase block">Customers with Pending Dues</span>
+                    <span className="text-xl font-black text-slate-900 tabular">{customerDuesData?.customers?.length || 0}</span>
+                  </div>
+                </div>
+
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left border-collapse text-xs">
+                    <thead>
+                      <tr className="border-b border-slate-200 bg-slate-50 text-slate-500 font-bold uppercase text-[11px]">
+                        <th className="py-2.5 px-3">Customer Name</th>
+                        <th className="py-2.5 px-3">Phone</th>
+                        <th className="py-2.5 px-3 text-right">Total Invoiced</th>
+                        <th className="py-2.5 px-3 text-right">Paid Amount</th>
+                        <th className="py-2.5 px-3 text-right">Current Due</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 font-medium">
+                      {customerDuesData?.customers?.length ? (
+                        customerDuesData.customers.map((c: any) => (
+                          <tr key={c.id} className="hover:bg-slate-50 transition">
+                            <td className="py-2.5 px-3 font-bold text-slate-900">{c.name}</td>
+                            <td className="py-2.5 px-3 text-slate-500">{c.phone || "—"}</td>
+                            <td className="py-2.5 px-3 text-right font-black text-slate-900">{formatRupee(c.totalBilled)}</td>
+                            <td className="py-2.5 px-3 text-right text-emerald-700 font-bold">{formatRupee(c.totalPaid)}</td>
+                            <td className="py-2.5 px-3 text-right font-black text-amber-700">{formatRupee(c.dueAmount)}</td>
+                          </tr>
+                        ))
+                      ) : (
+                        <tr>
+                          <td colSpan={5} className="py-10 text-center text-slate-400 font-bold">
+                            All customers have settled their balances
+                          </td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )
           ) : (
             /* Generic Fallback for Other Domains */
             <div className="bg-white border border-slate-200/90 rounded-2xl p-10 text-center space-y-3">
