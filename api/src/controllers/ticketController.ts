@@ -181,9 +181,13 @@ export async function replyCustomerTicket(req: Request, res: Response) {
  */
 export async function listShopTickets(req: Request, res: Response) {
   try {
-    const shopId = (req as any).shopId || (req as any).user?.shop_id;
+    const shopId = (req as any).auth?.shopId || (req as any).shopId || (req as any).user?.shop_id;
+    const { status, category, priority } = req.query;
     const whereClause: any = {};
     if (shopId) whereClause.shop_id = Number(shopId);
+    if (status && status !== "all") whereClause.status = status;
+    if (category && category !== "all") whereClause.category = category;
+    if (priority && priority !== "all") whereClause.priority = priority;
 
     const tickets = await CustomerSupportTicket.findAll({
       where: whereClause,
@@ -200,6 +204,37 @@ export async function listShopTickets(req: Request, res: Response) {
 }
 
 /**
+ * Shop Owner: Get ticket details.
+ * GET /api/tickets/:id
+ */
+export async function getShopTicketDetail(req: Request, res: Response) {
+  try {
+    const { id } = req.params;
+    const shopId = (req as any).auth?.shopId || (req as any).shopId || (req as any).user?.shop_id;
+    const whereClause: any = { id: Number(id) };
+    if (shopId) whereClause.shop_id = Number(shopId);
+
+    const ticket = await CustomerSupportTicket.findOne({
+      where: whereClause,
+      include: [
+        { model: Shop, as: "shop", attributes: ["id", "name", "code", "phone", "email"] },
+      ],
+    });
+
+    if (!ticket) {
+      return res.status(404).json({ success: false, message: "Ticket not found" });
+    }
+
+    return res.json({
+      success: true,
+      data: ticket,
+    });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, message: err.message || "Failed to load ticket" });
+  }
+}
+
+/**
  * Shop Owner: Reply to a ticket or update its status.
  * POST /api/tickets/:id/reply
  */
@@ -207,7 +242,7 @@ export async function replyShopTicket(req: Request, res: Response) {
   try {
     const { id } = req.params;
     const { text, status } = req.body;
-    const user = (req as any).user;
+    const user = (req as any).user || (req as any).auth;
 
     const ticket = await CustomerSupportTicket.findByPk(Number(id));
     if (!ticket) {
@@ -218,7 +253,7 @@ export async function replyShopTicket(req: Request, res: Response) {
     if (text && String(text).trim()) {
       msgs.push({
         sender: "support",
-        senderName: user?.name || "Support Team",
+        senderName: user?.name || user?.email || "Support Team",
         text: String(text).trim(),
         timestamp: new Date().toISOString(),
       });

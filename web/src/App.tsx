@@ -171,6 +171,8 @@ export default function App() {
               {/* Orders: hidden from the menu (FEATURES.showOrdersMenu) but still routable */}
               <Route path="orders" element={<Orders />} />
               <Route path="inventory/overview" element={<InventoryOverview />} />
+              <Route path="tickets" element={<RedirectWithQuery to="/app/customers" params={{ tab: "tickets" }} />} />
+              <Route path="support" element={<RedirectWithQuery to="/app/customers" params={{ tab: "tickets" }} />} />
 
               {/* ── Old links → their new home (query string kept) ─────── */}
               <Route path="categories" element={<RedirectWithQuery to="/app/products" params={{ tab: "categories" }} />} />
