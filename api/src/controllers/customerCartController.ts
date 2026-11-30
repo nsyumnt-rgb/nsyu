@@ -1,6 +1,7 @@
 import { Request, Response } from "express";
 import { marketplaceVisibleWhere } from "../utils/productVisibility";
 import { CustomerCart, CustomerCartItem, Product, ProductStock, ProductImage, Category, Shop, ProductVariant } from "../models";
+import { orderedImagesInclude } from "../utils/productImageOrder";
 
 function round2(n: number): number {
   return Math.round(n * 100) / 100;
@@ -25,7 +26,7 @@ export async function getCart(req: Request, res: Response) {
           as: "product",
           include: [
             { model: Category, as: "category", attributes: ["id", "name"] },
-            { model: ProductImage, as: "images", attributes: ["url", "is_primary"] },
+            orderedImagesInclude(["url", "is_primary"]),
             {
               model: ProductStock,
               as: "stocks",

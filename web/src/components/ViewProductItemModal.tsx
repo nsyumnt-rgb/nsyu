@@ -1,6 +1,7 @@
 import { useState } from "react";
 import ProductItemIcon from "./ProductItemIcon";
 import { resolveAssetUrl } from "../api/client";
+import { sortProductImages } from "../utils/productImages";
 
 export interface ViewableProduct {
   id: number;
@@ -37,7 +38,7 @@ export default function ViewProductItemModal({
 
   if (!product) return null;
 
-  const images = product.images || [];
+  const images = sortProductImages(product.images);
   const primaryImg = images.find((i) => i.is_primary) || images[0];
   const activeImage = images[selectedPhotoIndex]?.url || primaryImg?.url || null;
   const displayPrice =

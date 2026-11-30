@@ -8,6 +8,7 @@ import { ProductPlaceholder } from "../../components/ProductArt";
 import { flyToCart, useStorefront } from "../../store/storefrontStore";
 import { HeartIcon } from "../../components/StoreProduct";
 import { removeCartItemApi } from "../../api/portal";
+import { sortProductImages } from "../../utils/productImages";
 
 /* E-commerce wireframe p4 — product page (single-shop: "other shops", variants,
    reviews and pincode check need marketplace data that doesn't exist yet). */
@@ -122,7 +123,7 @@ export default function PortalProduct() {
     );
   }
 
-  const images = (product.images || []).map((i) => resolveAssetUrl(i.url)).filter(Boolean) as string[];
+  const images = sortProductImages(product.images).map((i) => resolveAssetUrl(i.url)).filter(Boolean) as string[];
   const { price, mrp, off } = priceInfo(product);
   const hasExact = typeof product.inventory?.availableStock === "number";
   const stock = hasExact ? (product.inventory.availableStock as number) : null;

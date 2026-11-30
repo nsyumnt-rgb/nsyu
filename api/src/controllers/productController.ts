@@ -31,6 +31,7 @@ import {
   previewProductImport,
   executeProductImport,
 } from "../utils/productImporter";
+import { orderedImagesInclude, PRODUCT_IMAGE_ORDER } from "../utils/productImageOrder";
 
 /**
  * OWNER-SIDE product create. Product itself is owner-level (see
@@ -213,7 +214,7 @@ export async function listProductsOwnerView(req: Request, res: Response) {
     include: [
       { model: Category, as: "category" },
       { model: Subcategory, as: "subcategory" },
-      { model: ProductImage, as: "images" },
+      orderedImagesInclude(),
       {
         model: ProductStock,
         as: "stocks",
@@ -262,7 +263,7 @@ export async function getProductOwnerView(req: Request, res: Response) {
     include: [
       { model: Category, as: "category" },
       { model: Subcategory, as: "subcategory" },
-      { model: ProductImage, as: "images" },
+      orderedImagesInclude(),
       { model: ProductVariant, as: "variants" },
       { model: ProductStock, as: "stocks", include: [{ model: Shop, as: "shop", attributes: ["id", "name", "code"] }] },
     ],
@@ -465,7 +466,7 @@ export async function reorderProductImages(req: Request, res: Response) {
 
   const images = await ProductImage.findAll({
     where: { product_id: productId },
-    order: [["sort_order", "ASC"], ["id", "ASC"]],
+    order: PRODUCT_IMAGE_ORDER,
   });
 
   await logAudit({ req, module: "products", action: "reorder_images", entityType: "Product", entityId: productId, details: { imageIds } });
@@ -514,7 +515,7 @@ export async function listProductsCustomerView(req: Request, res: Response) {
     where: { owner_id: shop.owner_id, status: "active" },
     include: [
       { model: Category, as: "category", attributes: ["id", "name"] },
-      { model: ProductImage, as: "images", attributes: ["id", "url", "is_primary", "sort_order"] },
+      orderedImagesInclude(["id", "url", "is_primary", "sort_order"]),
       { model: ProductStock, as: "stocks", where: { shop_id: shopId }, required: true, attributes: ["current_stock"] },
     ],
   });

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { Product } from "../types";
 import { resolveAssetUrl } from "../api/client";
+import { sortProductImages } from "../utils/productImages";
 
 interface ProductDetailsModalProps {
   product: Product;
@@ -13,7 +14,7 @@ export default function ProductDetailsModal({
   onClose,
   onAddToCart,
 }: ProductDetailsModalProps) {
-  const images = product.images || [];
+  const images = sortProductImages(product.images);
   const primaryCover = images.find((i) => i.is_primary)?.url || images[0]?.url;
   const [selectedImageUrl, setSelectedImageUrl] = useState<string | null>(primaryCover || null);
   const [quantity, setQuantity] = useState(1);

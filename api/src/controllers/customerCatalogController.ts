@@ -2,6 +2,7 @@ import { Request, Response } from "express";
 import { marketplaceVisibleWhere } from "../utils/productVisibility";
 import { Op, col, fn, literal } from "sequelize";
 import { Product, ProductStock, Category, ProductImage, ShopPortalSettings, Shop } from "../models";
+import { orderedImagesInclude } from "../utils/productImageOrder";
 
 function round2(n: number): number {
   return Math.round(n * 100) / 100;
@@ -149,7 +150,7 @@ export async function getPortalProducts(req: Request, res: Response) {
       ...(sort === "popular" ? { attributes: { include: [[unitsSold, "units_sold"]] } } : {}),
       include: [
         { model: Category, as: "category", attributes: ["id", "name"] },
-        { model: ProductImage, as: "images", attributes: ["id", "url", "is_primary"] },
+        orderedImagesInclude(["id", "url", "is_primary"]),
         {
           model: ProductStock,
           as: "stocks",
@@ -272,7 +273,7 @@ export async function getPortalProduct(req: Request, res: Response) {
       where: { id: productId, owner_id: ownerId, status: "active", ...marketplaceVisibleWhere() },
       include: [
         { model: Category, as: "category", attributes: ["id", "name"] },
-        { model: ProductImage, as: "images", attributes: ["id", "url", "is_primary"] },
+        orderedImagesInclude(["id", "url", "is_primary"]),
         {
           model: ProductStock,
           as: "stocks",

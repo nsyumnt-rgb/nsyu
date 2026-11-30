@@ -144,6 +144,29 @@ async function main() {
     const delReq = seen.find((s) => s.method === "DELETE");
     ok(delReq && JSON.parse(delReq.body.toString()).prefixes?.[0] === rows[1].url.slice(publicPrefix.length), "the stored object is deleted from storage", delReq?.body.toString());
 
+    // Photo order: what the owner sets (cover, then 2nd, 3rd…) is what every screen gets back
+    const more = await upload(`/products/${prod.id}/images`, tokA, "images", [
+      { buf: PNG, name: "side.png", type: "image/png" },
+      { buf: JPG, name: "top.jpg", type: "image/jpeg" },
+    ]);
+    const [idA, idB, idC] = [rows[0].id, more.json?.data?.[0]?.id, more.json?.data?.[1]?.id];
+    ok(more.status === 201 && idB && idC, "owner adds 2 more photos in one upload", more.text);
+    const wanted = [idC, idA, idB];
+    await json("PUT", `/products/images/${idC}/primary`, tokA);
+    const reord = await json("PUT", `/products/${prod.id}/images/reorder`, tokA, { imageIds: wanted });
+    const idsOf = (imgs: any[] | undefined) => (imgs || []).map((i: any) => i.id).join(",");
+    ok(reord.status === 200 && idsOf(reord.json?.data) === wanted.join(","), "reorder returns photos in the new order", idsOf(reord.json?.data));
+    const detail = await json("GET", `/products/${prod.id}`, tokA);
+    ok(idsOf(detail.json?.data?.images) === wanted.join(","), "product details return photos in the owner's order", idsOf(detail.json?.data?.images));
+    const list = await json("GET", `/products?limit=100`, tokA);
+    const listRows: any[] = Array.isArray(list.json?.data) ? list.json.data : list.json?.data?.rows || [];
+    const inList = listRows.find((p: any) => p.id === prod.id);
+    ok(idsOf(inList?.images) === wanted.join(","), "product list returns photos in the owner's order", idsOf(inList?.images));
+    await json("DELETE", `/products/images/${idB}`, tokA);
+    await json("DELETE", `/products/images/${idC}`, tokA);
+    await rows[0].reload();
+    ok((await ProductImage.count({ where: { product_id: prod.id } })) === 1 && rows[0].is_primary, "removing the extra photos leaves the original as cover");
+
     seen.length = 0;
     const rep = await upload(`/products/images/${rows[0].id}`, tokA, "image", [{ buf: WEBP, name: "new.webp", type: "image/webp" }], "PUT");
     const oldUrl = rows[0].url;

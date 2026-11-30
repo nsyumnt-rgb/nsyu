@@ -2,6 +2,7 @@ import { Request, Response } from "express";
 import { marketplaceVisibleSql } from "../utils/productVisibility";
 import { QueryTypes } from "sequelize";
 import { sequelize, Shop, ShopPortalSettings, ProductImage, ProductVariant } from "../models";
+import { PRODUCT_IMAGE_ORDER, PRODUCT_IMAGE_ORDER_SQL } from "../utils/productImageOrder";
 
 /** SQL true when the shop sells without stock (settings.allowNegativeStock), in this database's JSON syntax. */
 function negStockAllowed(alias = "s"): string {
@@ -43,7 +44,7 @@ const LISTING_SELECT = `
   s.id AS shop_id, s.name AS shop_name, s.code AS shop_code, s.address AS shop_address,
   s.settings AS shop_settings,
   COALESCE(ps.current_stock, 0) AS stock,
-  (SELECT pi.url FROM product_images pi WHERE pi.product_id = p.id ORDER BY pi.is_primary DESC, pi.id ASC LIMIT 1) AS image_url
+  (SELECT pi.url FROM product_images pi WHERE pi.product_id = p.id ORDER BY ${PRODUCT_IMAGE_ORDER_SQL} LIMIT 1) AS image_url
 `;
 const LISTING_FROM = `
   FROM products p
@@ -166,7 +167,7 @@ export async function listMarketCategories(_req: Request, res: Response) {
   try {
     const rows = await sequelize.query(
       `SELECT c.name AS name, COUNT(*) AS count,
-              COALESCE(c.image_url, MIN((SELECT pi.url FROM product_images pi WHERE pi.product_id = p.id ORDER BY pi.is_primary DESC, pi.id ASC LIMIT 1))) AS image_url,
+              COALESCE(c.image_url, MIN((SELECT pi.url FROM product_images pi WHERE pi.product_id = p.id ORDER BY ${PRODUCT_IMAGE_ORDER_SQL} LIMIT 1))) AS image_url,
               c.icon AS icon
        ${LISTING_FROM}
        WHERE p.status = 'active'${marketplaceVisibleSql("p")} AND c.name IS NOT NULL
@@ -295,8 +296,8 @@ export async function getListing(req: Request, res: Response) {
 
     const images = await ProductImage.findAll({
       where: { product_id: productId },
-      attributes: ["id", "url", "is_primary"],
-      order: [["is_primary", "DESC"], ["id", "ASC"]],
+      attributes: ["id", "url", "is_primary", "sort_order"],
+      order: PRODUCT_IMAGE_ORDER,
     });
 
     const variants = await ProductVariant.findAll({
