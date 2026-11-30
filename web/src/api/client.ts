@@ -99,6 +99,12 @@ api.interceptors.response.use(
 
 export function apiErrorMessage(err: unknown, fallback = "Something went wrong"): string {
   if (axios.isAxiosError(err)) {
+    if (!err.response) {
+      if (err.code === "ECONNABORTED" || err.message?.includes("timeout")) {
+        return "Request timed out due to slow network. Please check your internet connection.";
+      }
+      return "Network connection unavailable or offline. Please check your internet connection.";
+    }
     const data = err.response?.data as any;
     if (data?.errors && Array.isArray(data.errors) && data.errors.length > 0) {
       const details = data.errors

@@ -9,6 +9,7 @@ import MarketLayout from "./layouts/MarketLayout";
 import AdminLayout from "./layouts/AdminLayout";
 import { RedirectWithQuery } from "./components/PageTabs";
 import ErrorBoundary from "./components/ErrorBoundary";
+import NetworkStatusBanner from "./components/NetworkStatusBanner";
 
 /* Lazy-loaded Pages */
 // Market Pages (Customer B2C Ordering)
@@ -83,6 +84,7 @@ export default function App() {
   return (
     <HashRouter>
       <ErrorBoundary>
+        <NetworkStatusBanner />
         <Suspense fallback={<PageLoader />}>
           <Routes>
           {/* ───────────────────────────────────────────────────────────── */}

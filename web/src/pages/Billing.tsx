@@ -153,14 +153,38 @@ function BillingInner() {
   function loadData() {
     setLoading(true);
     const targetShopId = shopId || activeShop?.id;
+    const cacheKey = `nsyu_pos_cached_products_${targetShopId || "default"}`;
+
     Promise.all([
       listProducts({ shopId: targetShopId || undefined } as any),
       listSales({ limit: 15, shopId: targetShopId || undefined }),
     ])
       .then(([p, s]) => {
         // POS billing only offers products whose SHOW is BOTH or POS.
-        setProducts((p.data.data ?? []).filter(isPosVisible));
+        const visible = (p.data.data ?? []).filter(isPosVisible);
+        setProducts(visible);
+        try {
+          localStorage.setItem(cacheKey, JSON.stringify(visible));
+        } catch {}
         setRecentSales(s.data.data ?? []);
+      })
+      .catch((err) => {
+        // Offline / Weak Network Fallback: Load products from local cache
+        try {
+          const cached = localStorage.getItem(cacheKey);
+          if (cached) {
+            const parsed = JSON.parse(cached);
+            if (Array.isArray(parsed) && parsed.length > 0) {
+              setProducts(parsed);
+              setToast({
+                type: "info",
+                title: "Offline Mode Active",
+                subtitle: `Loaded ${parsed.length} cached product(s) for counter billing.`,
+              });
+            }
+          }
+        } catch {}
+        console.warn("Could not fetch latest products over network; offline cache engaged", err);
       })
       .finally(() => setLoading(false));
   }
