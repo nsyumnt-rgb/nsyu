@@ -82,7 +82,7 @@ export function ProductCard({
   const img = primaryImage(product);
   const [imgFailed, setImgFailed] = useState(false);
   const [showViewModal, setShowViewModal] = useState(false);
-  const { price, mrp, off, isLive } = priceInfo(product);
+  const { price, off } = priceInfo(product);
   const hasExact = typeof product.inventory?.availableStock === "number";
   const stock = hasExact ? (product.inventory.availableStock as number) : null;
   const isAvailable = product.inventory?.isAvailable ?? (product.inventory?.availability !== "out_of_stock");
@@ -98,26 +98,80 @@ export function ProductCard({
     onQty(1);
   };
 
-  return (
-    <div className="group relative flex flex-col h-full rounded-2xl bg-white ring-1 ring-slate-200/80 overflow-hidden transition duration-200 hover:-translate-y-1 hover:shadow-[0_18px_40px_-20px_rgba(4,38,29,0.35)] hover:ring-brand-200">
-      <Link ref={imgBox} to={href} className="relative block aspect-square bg-[#F3F4F2] overflow-hidden" aria-label={`View ${product.name}`}>
-        {img && !imgFailed ? (
-          <img
-            src={img}
-            alt={product.name}
-            loading="lazy"
-            onError={() => setImgFailed(true)}
-            className={`absolute inset-0 w-full h-full object-contain p-[11%] mix-blend-multiply transition-transform duration-500 group-hover:scale-[1.07] ${out ? "opacity-50 grayscale" : ""}`}
-          />
+  const action =
+    qty > 0 ? (
+      <div className="flex items-center justify-between rounded-xl bg-[#047857] text-white h-10.5 px-1 shadow-xs w-full">
+        <button
+          type="button"
+          disabled={updating}
+          onClick={() => onQty(qty - 1)}
+          className="w-10 h-full text-[18px] font-bold disabled:opacity-50 flex items-center justify-center cursor-pointer transition active:scale-95"
+          aria-label={`Remove one ${product.name}`}
+        >
+          −
+        </button>
+        <span className="text-[13px] font-bold tabular">{updating ? "…" : `${qty} in cart`}</span>
+        <button
+          type="button"
+          disabled={updating || (stock !== null && qty >= stock)}
+          onClick={() => {
+            bumpCart();
+            onQty(qty + 1);
+          }}
+          className="w-10 h-full text-[18px] font-bold disabled:opacity-40 flex items-center justify-center cursor-pointer transition active:scale-95"
+          aria-label={`Add one more ${product.name}`}
+        >
+          +
+        </button>
+      </div>
+    ) : (
+      <button
+        type="button"
+        disabled={updating || out}
+        onClick={add}
+        aria-label={`Add ${product.name} to cart`}
+        className="h-10.5 rounded-xl bg-[#047857] hover:bg-[#064E3B] text-white text-[13.5px] font-bold inline-flex items-center justify-center gap-2 shadow-xs transition active:scale-[0.98] disabled:bg-slate-200 disabled:text-slate-400 disabled:shadow-none w-full cursor-pointer"
+      >
+        {updating ? (
+          <span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
         ) : (
-          <ProductPlaceholder name={product.name} category={product.category?.name} brand={product.brand} />
+          <CartIcon className="w-4 h-4" />
         )}
-        {off > 0 && (
-          <span className="absolute left-3 bottom-3 px-2 py-0.5 rounded-md bg-rose-600 text-white text-[11.5px] font-bold tracking-wide shadow-sm">{off}% OFF</span>
-        )}
-        {out && <span className="absolute inset-x-3 top-1/2 -translate-y-1/2 text-center py-1.5 rounded-lg bg-white/90 text-[12px] font-semibold text-slate-600">Out of stock</span>}
+        <span>{out ? "Out of Stock" : "Add to Cart"}</span>
+      </button>
+    );
 
-        {/* Hover Quick View Overlay Pill */}
+  return (
+    <div className="group relative flex flex-col h-full bg-white rounded-2xl border border-slate-200/90 p-4 sm:p-4.5 transition-all duration-200 hover:shadow-md hover:border-emerald-300 text-center shadow-2xs">
+      {/* Wishlist icon at top-right */}
+      <button
+        type="button"
+        onClick={() => toggleWish(product.id)}
+        aria-pressed={wished}
+        aria-label={wished ? "Remove from wishlist" : "Add to wishlist"}
+        className={`absolute right-3.5 top-3.5 w-8 h-8 rounded-full flex items-center justify-center transition active:scale-90 z-10 cursor-pointer ${
+          wished ? "text-rose-600" : "text-slate-300 hover:text-rose-500"
+        }`}
+      >
+        <HeartIcon filled={wished} className="w-[18px] h-[18px]" />
+      </button>
+
+      {/* Product Image: top of card, larger and centered */}
+      <div className="relative w-full aspect-square max-h-48 sm:max-h-52 flex items-center justify-center overflow-hidden mb-3 group/img">
+        <Link ref={imgBox} to={href} className="w-full h-full flex items-center justify-center" aria-label={`View ${product.name}`}>
+          {img && !imgFailed ? (
+            <img
+              src={img}
+              alt={product.name}
+              loading="lazy"
+              onError={() => setImgFailed(true)}
+              className={`w-full h-full object-contain p-2 mix-blend-multiply transition-transform duration-300 group-hover:scale-105 ${out ? "opacity-50 grayscale" : ""}`}
+            />
+          ) : (
+            <ProductPlaceholder name={product.name} category={product.category?.name} brand={product.brand} />
+          )}
+        </Link>
+        {/* Subtle Hover Quick View Pill */}
         <button
           type="button"
           onClick={(e) => {
@@ -125,72 +179,42 @@ export function ProductCard({
             e.stopPropagation();
             setShowViewModal(true);
           }}
-          className="absolute inset-x-3 bottom-2 py-1 px-2.5 rounded-lg bg-white/95 hover:bg-white text-slate-800 text-[11px] font-bold shadow-md opacity-0 group-hover:opacity-100 transition-all duration-200 flex items-center justify-center gap-1 backdrop-blur-xs z-10 cursor-pointer"
+          className="absolute inset-x-2 bottom-1 py-1 px-2.5 rounded-lg bg-white/95 hover:bg-white text-slate-800 text-[11px] font-bold shadow-xs opacity-0 group-hover:opacity-100 transition-all duration-200 flex items-center justify-center gap-1 backdrop-blur-xs z-10 cursor-pointer"
         >
           <span>👁️</span>
           <span>Quick View</span>
         </button>
+      </div>
+
+      {/* Product Name: clean, compact uppercase typography */}
+      <Link
+        to={href}
+        title={product.name}
+        className="block text-[13px] sm:text-[13.5px] font-bold text-slate-800 uppercase tracking-tight leading-snug line-clamp-1 hover:text-brand-700 transition"
+      >
+        {product.name}
       </Link>
 
-      <button
-        type="button"
-        onClick={() => toggleWish(product.id)}
-        aria-pressed={wished}
-        aria-label={wished ? "Remove from wishlist" : "Add to wishlist"}
-        className={`absolute left-2.5 top-2.5 w-9 h-9 rounded-full bg-white/95 shadow-sm ring-1 ring-slate-200/70 flex items-center justify-center transition active:scale-90 ${wished ? "text-rose-600" : "text-slate-400 hover:text-rose-500"}`}
-      >
-        <HeartIcon filled={wished} className="w-[18px] h-[18px]" />
-      </button>
+      {/* SKU: smaller, light-grey text */}
+      <div className="text-[11px] sm:text-[11.5px] text-slate-400 font-medium uppercase tracking-wider mt-0.5">
+        SKU: {product.sku}
+      </div>
 
-      <div className="flex flex-col flex-1 p-3 sm:p-3.5">
-        {product.brand && <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-400 truncate">{product.brand}</span>}
-        <Link to={href} title={product.name} className="mt-0.5 text-[13.5px] sm:text-[14px] font-semibold text-navy-900 leading-snug line-clamp-2 min-h-[2.6em] hover:text-brand-700">
-          {product.name}
-        </Link>
-        <div className="mt-1 text-[11.5px] font-medium">
-          {out ? (
-            <span className="text-slate-400">Currently unavailable</span>
-          ) : product.inventory?.availability === "low_stock" || (stock !== null && stock <= 5) ? (
-            <span className="text-amber-600">
-              {product.inventory?.showStockQty && stock !== null ? `Only ${stock} left` : "Low stock"}
-            </span>
-          ) : (
-            <span className="text-emerald-600">
-              {product.inventory?.showStockQty && stock !== null ? `In stock (${stock})` : "In stock"}
-            </span>
-          )}
-        </div>
+      {/* Price & Discount: highlighted in bold, subtle red discount */}
+      <div className="mt-1.5 mb-3 flex items-center justify-center gap-1.5 flex-wrap">
+        <span className="text-[16px] sm:text-[17px] font-extrabold text-slate-900 tabular">
+          {"₹" + Number(price).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+        </span>
+        {off > 0 && (
+          <span className="text-[11.5px] sm:text-[12px] font-bold text-rose-600">
+            {off}% off
+          </span>
+        )}
+      </div>
 
-        <div className="mt-auto pt-2.5 flex items-end justify-between gap-2">
-          <div className="min-w-0">
-            <div className="flex items-center gap-1.5 flex-wrap">
-              <span className="text-[16px] sm:text-[17px] font-bold text-navy-900 tabular leading-none">{inr(price)}</span>
-              {isLive && (
-                <span className="px-1 py-0.2 rounded text-[9px] font-extrabold uppercase bg-emerald-100 text-emerald-800 border border-emerald-300">
-                  Live
-                </span>
-              )}
-            </div>
-            {off > 0 && <div className="mt-1 text-[12px] text-slate-400 line-through tabular">{inr(mrp)}</div>}
-          </div>
-          {qty > 0 ? (
-            <div className="flex items-center rounded-xl bg-brand-600 text-white h-10 shadow-brand">
-              <button type="button" disabled={updating} onClick={() => onQty(qty - 1)} className="w-8 h-full text-[17px] font-bold disabled:opacity-60" aria-label="Decrease quantity">−</button>
-              <span className="w-6 text-center text-[13.5px] font-bold tabular">{updating ? "…" : qty}</span>
-              <button type="button" disabled={updating || (stock !== null && qty >= stock)} onClick={() => { bumpCart(); onQty(qty + 1); }} className="w-8 h-full text-[17px] font-bold disabled:opacity-40" aria-label="Increase quantity">+</button>
-            </div>
-          ) : (
-            <button
-              type="button"
-              disabled={updating || out}
-              onClick={add}
-              aria-label={`Add ${product.name} to cart`}
-              className="w-10 h-10 shrink-0 rounded-xl bg-brand-600 text-white flex items-center justify-center shadow-brand transition hover:bg-brand-700 active:scale-90 disabled:bg-slate-200 disabled:text-slate-400 disabled:shadow-none cursor-pointer"
-            >
-              {updating ? <span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" /> : <CartIcon className="w-[18px] h-[18px]" />}
-            </button>
-          )}
-        </div>
+      {/* Consistent green Add to Cart button at bottom */}
+      <div className="mt-auto w-full">
+        {action}
       </div>
 
       {showViewModal && (
@@ -243,12 +267,11 @@ export function CatalogCard({
   const img = primaryImage(product);
   const [imgFailed, setImgFailed] = useState(false);
   const [showViewModal, setShowViewModal] = useState(false);
-  const { price, mrp, off, isLive } = priceInfo(product);
+  const { price, off } = priceInfo(product);
   const hasExact = typeof product.inventory?.availableStock === "number";
   const stock = hasExact ? (product.inventory.availableStock as number) : null;
   const isAvailable = product.inventory?.isAvailable ?? (product.inventory?.availability !== "out_of_stock");
   const out = !isAvailable || (stock !== null && stock <= 0);
-  const chip = stockChip(product);
   const wished = useStorefront((s) => s.wishlist.includes(product.id));
   const toggleWish = useStorefront((s) => s.toggleWishlist);
   const bumpCart = useStorefront((s) => s.bumpCart);
@@ -262,10 +285,29 @@ export function CatalogCard({
 
   const action =
     qty > 0 ? (
-      <div className={`flex items-center justify-between rounded-xl bg-brand-700 text-white h-11 ${list ? "w-40" : "w-full"}`}>
-        <button type="button" disabled={updating} onClick={() => onQty(qty - 1)} className="w-11 h-full text-[18px] font-bold disabled:opacity-60" aria-label={`Remove one ${product.name}`}>−</button>
-        <span className="text-[13.5px] font-bold tabular">{updating ? "…" : `${qty} in cart`}</span>
-        <button type="button" disabled={updating || (stock !== null && qty >= stock)} onClick={() => { bumpCart(); onQty(qty + 1); }} className="w-11 h-full text-[18px] font-bold disabled:opacity-40" aria-label={`Add one more ${product.name}`}>+</button>
+      <div className={`flex items-center justify-between rounded-xl bg-[#047857] text-white h-10.5 px-1 shadow-xs ${list ? "w-40 shrink-0" : "w-full"}`}>
+        <button
+          type="button"
+          disabled={updating}
+          onClick={() => onQty(qty - 1)}
+          className="w-10 h-full text-[18px] font-bold disabled:opacity-50 flex items-center justify-center cursor-pointer transition active:scale-95"
+          aria-label={`Remove one ${product.name}`}
+        >
+          −
+        </button>
+        <span className="text-[13px] font-bold tabular">{updating ? "…" : `${qty} in cart`}</span>
+        <button
+          type="button"
+          disabled={updating || (stock !== null && qty >= stock)}
+          onClick={() => {
+            bumpCart();
+            onQty(qty + 1);
+          }}
+          className="w-10 h-full text-[18px] font-bold disabled:opacity-40 flex items-center justify-center cursor-pointer transition active:scale-95"
+          aria-label={`Add one more ${product.name}`}
+        >
+          +
+        </button>
       </div>
     ) : (
       <button
@@ -273,34 +315,46 @@ export function CatalogCard({
         disabled={updating || out}
         onClick={add}
         aria-label={`Add ${product.name} to cart`}
-        className={`h-11 rounded-xl bg-brand-700 hover:bg-brand-800 text-white text-[14px] font-bold inline-flex items-center justify-center gap-2 shadow-sm transition active:scale-[0.98] disabled:bg-slate-200 disabled:text-slate-500 disabled:shadow-none ${list ? "w-40" : "w-full"} cursor-pointer`}
+        className={`h-10.5 rounded-xl bg-[#047857] hover:bg-[#064E3B] text-white text-[13.5px] font-bold inline-flex items-center justify-center gap-2 shadow-xs transition active:scale-[0.98] disabled:bg-slate-200 disabled:text-slate-400 disabled:shadow-none ${list ? "w-40 shrink-0" : "w-full"} cursor-pointer`}
       >
-        {updating ? <span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" /> : <CartIcon className="w-[18px] h-[18px]" />}
-        {out ? "Out of stock" : "Add to Cart"}
+        {updating ? (
+          <span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
+        ) : (
+          <CartIcon className="w-4 h-4" />
+        )}
+        <span>{out ? "Out of Stock" : "Add to Cart"}</span>
       </button>
     );
 
-  return (
-    <div className={`group relative bg-white rounded-2xl border border-border p-4 transition hover:shadow-lift hover:border-brand-200 ${list ? "flex flex-col sm:flex-row sm:items-center gap-4" : "flex flex-col gap-4"}`}>
-      <button
-        type="button"
-        onClick={() => toggleWish(product.id)}
-        aria-pressed={wished}
-        aria-label={wished ? "Remove from wishlist" : "Add to wishlist"}
-        className={`absolute right-3 top-3 w-8 h-8 rounded-full flex items-center justify-center transition ${wished ? "text-rose-600" : "text-slate-300 hover:text-rose-500"}`}
-      >
-        <HeartIcon filled={wished} className="w-[18px] h-[18px]" />
-      </button>
-      <div className="flex gap-4 min-w-0 flex-1">
+  if (list) {
+    return (
+      <div className="group relative bg-white rounded-2xl border border-slate-200/90 p-4 transition hover:shadow-md hover:border-brand-200 flex flex-col sm:flex-row sm:items-center gap-4">
+        <button
+          type="button"
+          onClick={() => toggleWish(product.id)}
+          aria-pressed={wished}
+          aria-label={wished ? "Remove from wishlist" : "Add to wishlist"}
+          className={`absolute right-3.5 top-3.5 w-8 h-8 rounded-full flex items-center justify-center transition active:scale-90 z-10 cursor-pointer ${
+            wished ? "text-rose-600" : "text-slate-300 hover:text-rose-500"
+          }`}
+        >
+          <HeartIcon filled={wished} className="w-[18px] h-[18px]" />
+        </button>
+
         <div className="relative w-24 h-24 sm:w-28 sm:h-28 shrink-0 rounded-xl bg-[#F3F4F2] overflow-hidden flex items-center justify-center group/img">
           <Link ref={imgBox} to={href} className="w-full h-full flex items-center justify-center" aria-label={`View ${product.name}`}>
             {img && !imgFailed ? (
-              <img src={img} alt={product.name} loading="lazy" onError={() => setImgFailed(true)} className={`w-full h-full object-contain p-1.5 mix-blend-multiply transition-transform duration-300 group-hover:scale-105 ${out ? "opacity-50 grayscale" : ""}`} />
+              <img
+                src={img}
+                alt={product.name}
+                loading="lazy"
+                onError={() => setImgFailed(true)}
+                className={`w-full h-full object-contain p-1.5 mix-blend-multiply transition-transform duration-300 group-hover:scale-105 ${out ? "opacity-50 grayscale" : ""}`}
+              />
             ) : (
               <ProductPlaceholder name={product.name} category={product.category?.name} brand={product.brand} compact />
             )}
           </Link>
-          {/* Hover Quick View Overlay Pill */}
           <button
             type="button"
             onClick={(e) => {
@@ -314,25 +368,113 @@ export function CatalogCard({
             <span>Quick View</span>
           </button>
         </div>
-        <div className="min-w-0 flex-1 pr-6">
-          <Link to={href} title={product.name} className="block text-[14.5px] font-bold text-navy-900 leading-snug line-clamp-2 hover:text-brand-700">
+
+        <div className="min-w-0 flex-1 pr-8">
+          <Link to={href} title={product.name} className="block text-[14px] sm:text-[14.5px] font-bold text-slate-800 uppercase tracking-tight leading-snug line-clamp-1 hover:text-brand-700">
             {product.name}
           </Link>
-          <div className="text-[12px] text-slate-500 mt-1 truncate">SKU: {product.sku}</div>
-          <div className="mt-1.5 flex items-baseline gap-2 flex-wrap">
-            <span className="text-[17px] font-bold text-navy-900 font-mono tabular">{"₹" + price.toFixed(2)}</span>
-            {off > 0 && <span className="text-[12px] text-slate-400 line-through tabular">{inr(mrp)}</span>}
-            {off > 0 && <span className="text-[11.5px] font-bold text-rose-600">{off}% off</span>}
-            {isLive && (
-              <span className="px-1.5 py-0.5 rounded text-[10px] font-extrabold uppercase bg-emerald-100 text-emerald-800 border border-emerald-300">
-                Live Price
-              </span>
-            )}
+          <div className="text-[11.5px] text-slate-400 font-medium uppercase tracking-wider mt-0.5">SKU: {product.sku}</div>
+          <div className="mt-1.5 flex items-center gap-2 flex-wrap">
+            <span className="text-[17px] font-extrabold text-navy-900 tabular">
+              {"₹" + Number(price).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+            </span>
+            {off > 0 && <span className="text-[12px] font-bold text-rose-600">{off}% off</span>}
           </div>
-          <span className={`mt-2 inline-block px-2.5 py-1 rounded-md text-[11.5px] font-bold tabular whitespace-nowrap ${chip.cls}`}>{chip.text}</span>
         </div>
+
+        {action}
+
+        {showViewModal && (
+          <ViewProductItemModal
+            product={product}
+            onClose={() => setShowViewModal(false)}
+            onAddToCart={() => {
+              add();
+              setShowViewModal(false);
+            }}
+            viewPageHref={href}
+          />
+        )}
       </div>
-      {action}
+    );
+  }
+
+  // Grid layout (matching the customer catalog screenshot precisely)
+  return (
+    <div className="group relative flex flex-col h-full bg-white rounded-2xl border border-slate-200/90 p-4 sm:p-4.5 transition-all duration-200 hover:shadow-md hover:border-emerald-300 text-center shadow-2xs">
+      {/* Wishlist icon at top-right */}
+      <button
+        type="button"
+        onClick={() => toggleWish(product.id)}
+        aria-pressed={wished}
+        aria-label={wished ? "Remove from wishlist" : "Add to wishlist"}
+        className={`absolute right-3.5 top-3.5 w-8 h-8 rounded-full flex items-center justify-center transition active:scale-90 z-10 cursor-pointer ${
+          wished ? "text-rose-600" : "text-slate-300 hover:text-rose-500"
+        }`}
+      >
+        <HeartIcon filled={wished} className="w-[18px] h-[18px]" />
+      </button>
+
+      {/* Product Image: top of card, larger and centered */}
+      <div className="relative w-full aspect-square max-h-48 sm:max-h-52 flex items-center justify-center overflow-hidden mb-3 group/img">
+        <Link ref={imgBox} to={href} className="w-full h-full flex items-center justify-center" aria-label={`View ${product.name}`}>
+          {img && !imgFailed ? (
+            <img
+              src={img}
+              alt={product.name}
+              loading="lazy"
+              onError={() => setImgFailed(true)}
+              className={`w-full h-full object-contain p-2 mix-blend-multiply transition-transform duration-300 group-hover:scale-105 ${out ? "opacity-50 grayscale" : ""}`}
+            />
+          ) : (
+            <ProductPlaceholder name={product.name} category={product.category?.name} brand={product.brand} />
+          )}
+        </Link>
+        {/* Subtle Hover Quick View Pill */}
+        <button
+          type="button"
+          onClick={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            setShowViewModal(true);
+          }}
+          className="absolute inset-x-2 bottom-1 py-1 px-2.5 rounded-lg bg-white/95 hover:bg-white text-slate-800 text-[11px] font-bold shadow-xs opacity-0 group-hover:opacity-100 transition-all duration-200 flex items-center justify-center gap-1 backdrop-blur-xs z-10 cursor-pointer"
+        >
+          <span>👁️</span>
+          <span>Quick View</span>
+        </button>
+      </div>
+
+      {/* Product Name: clean, compact uppercase typography */}
+      <Link
+        to={href}
+        title={product.name}
+        className="block text-[13px] sm:text-[13.5px] font-bold text-slate-800 uppercase tracking-tight leading-snug line-clamp-1 hover:text-brand-700 transition"
+      >
+        {product.name}
+      </Link>
+
+      {/* SKU: smaller, light-grey text */}
+      <div className="text-[11px] sm:text-[11.5px] text-slate-400 font-medium uppercase tracking-wider mt-0.5">
+        SKU: {product.sku}
+      </div>
+
+      {/* Price & Discount: highlighted in bold, subtle red discount */}
+      <div className="mt-1.5 mb-3 flex items-center justify-center gap-1.5 flex-wrap">
+        <span className="text-[16px] sm:text-[17px] font-extrabold text-slate-900 tabular">
+          {"₹" + Number(price).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+        </span>
+        {off > 0 && (
+          <span className="text-[11.5px] sm:text-[12px] font-bold text-rose-600">
+            {off}% off
+          </span>
+        )}
+      </div>
+
+      {/* Consistent green Add to Cart button at bottom */}
+      <div className="mt-auto w-full">
+        {action}
+      </div>
 
       {showViewModal && (
         <ViewProductItemModal
@@ -352,17 +494,12 @@ export function CatalogCard({
 /** Skeleton placeholder matching ProductCard's footprint. */
 export function ProductCardSkeleton() {
   return (
-    <div className="rounded-2xl bg-white ring-1 ring-slate-200/80 overflow-hidden">
-      <div className="aspect-square bg-slate-100 animate-pulse" />
-      <div className="p-3.5 space-y-2">
-        <div className="h-3 w-1/3 rounded bg-slate-100 animate-pulse" />
-        <div className="h-3.5 w-5/6 rounded bg-slate-100 animate-pulse" />
-        <div className="h-3.5 w-2/3 rounded bg-slate-100 animate-pulse" />
-        <div className="flex items-end justify-between pt-2">
-          <div className="h-5 w-16 rounded bg-slate-100 animate-pulse" />
-          <div className="h-10 w-10 rounded-xl bg-slate-100 animate-pulse" />
-        </div>
-      </div>
+    <div className="rounded-2xl bg-white border border-slate-200/90 p-4 sm:p-4.5 flex flex-col items-center text-center space-y-3">
+      <div className="w-full aspect-square max-h-48 rounded-xl bg-slate-100 animate-pulse" />
+      <div className="h-4 w-3/4 rounded bg-slate-100 animate-pulse" />
+      <div className="h-3 w-1/3 rounded bg-slate-100 animate-pulse" />
+      <div className="h-5 w-1/2 rounded bg-slate-100 animate-pulse" />
+      <div className="h-10 w-full rounded-xl bg-slate-100 animate-pulse mt-auto" />
     </div>
   );
 }
