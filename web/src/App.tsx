@@ -19,6 +19,7 @@ const MarketProduct = lazy(() => import("./pages/market/MarketProduct"));
 const MarketCart = lazy(() => import("./pages/market/MarketCart"));
 const MarketCheckout = lazy(() => import("./pages/market/MarketCheckout"));
 const MarketWishlist = lazy(() => import("./pages/market/MarketWishlist"));
+const MarketOrderTrack = lazy(() => import("./pages/market/MarketOrderTrack"));
 
 // Auth Pages (3 Roles: Super Admin, Owner, Customer)
 const Login = lazy(() => import("./pages/Login"));
@@ -53,6 +54,8 @@ const PortalBills = lazy(() => import("./pages/portal/PortalBills"));
 const PortalBillDetail = lazy(() => import("./pages/portal/PortalBillDetail"));
 const PortalLedger = lazy(() => import("./pages/portal/PortalLedger"));
 const PortalProfile = lazy(() => import("./pages/portal/PortalProfile"));
+const PortalWallet = lazy(() => import("./pages/portal/PortalWallet"));
+const PortalTickets = lazy(() => import("./pages/portal/PortalTickets"));
 
 // Super Admin Pages (Role 1: Manage all shops)
 const AdminDashboard = lazy(() => import("./pages/admin/AdminDashboard"));
@@ -95,6 +98,7 @@ export default function App() {
             <Route path="/market/cart" element={<MarketCart />} />
             <Route path="/market/checkout" element={<MarketCheckout />} />
             <Route path="/market/wishlist" element={<MarketWishlist />} />
+            <Route path="/market/orders/:orderId" element={<MarketOrderTrack />} />
           </Route>
 
           {/* Single Unified Login & Registration */}
@@ -118,6 +122,9 @@ export default function App() {
               <Route path="bills/:id" element={<PortalBillDetail />} />
               <Route path="ledger" element={<PortalLedger />} />
               <Route path="profile" element={<PortalProfile />} />
+              <Route path="wallet" element={<PortalWallet />} />
+              <Route path="tickets" element={<PortalTickets />} />
+              <Route path="support" element={<Navigate to="/portal/tickets" replace />} />
             </Route>
           </Route>
 

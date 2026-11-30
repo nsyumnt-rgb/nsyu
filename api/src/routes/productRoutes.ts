@@ -18,7 +18,13 @@ import {
   listProductsCustomerView,
   importProducts,
   previewProductImportController,
+  listProductVariants,
+  createProductVariant,
+  updateProductVariant,
+  deleteProductVariant,
+  bulkUpdateProducts,
 } from "../controllers/productController";
+import { answerProductQuestion } from "../controllers/productQaController";
 
 const router = Router();
 
@@ -35,12 +41,22 @@ router.use(authenticate);
 router.use(requireShop);
 
 router.get("/", requirePermission("products", "view"), listProductsOwnerView);
+router.post("/bulk-update", requirePermission("products", "edit"), bulkUpdateProducts);
 router.post("/import/preview", requirePermission("products", "create"), csvFileUpload.single("file"), previewProductImportController);
 router.post("/import", requirePermission("products", "create"), csvFileUpload.single("file"), importProducts);
 router.get("/:productId", requirePermission("products", "view"), getProductOwnerView);
 router.post("/", requirePermission("products", "create"), validate(createProductRules), createProduct);
 router.put("/:productId", requirePermission("products", "edit"), updateProduct);
 router.delete("/:productId", requirePermission("products", "delete"), deleteProduct);
+
+// Variants (Size, Color, Weight, Options)
+router.get("/:productId/variants", requirePermission("products", "view"), listProductVariants);
+router.post("/:productId/variants", requirePermission("products", "edit"), createProductVariant);
+router.put("/:productId/variants/:variantId", requirePermission("products", "edit"), updateProductVariant);
+router.delete("/:productId/variants/:variantId", requirePermission("products", "edit"), deleteProductVariant);
+
+// Q&A Answers (Feature 51)
+router.post("/questions/:id/answer", requirePermission("products", "edit"), answerProductQuestion);
 
 // Images
 router.post("/:productId/images", requirePermission("products", "edit"), productImageUpload.array("images", 10), uploadProductImages);

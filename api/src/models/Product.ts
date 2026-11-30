@@ -40,6 +40,7 @@ interface ProductAttributes {
   status: "active" | "inactive";
   visibility: "both" | "marketplace" | "pos" | "hidden";
   reference_code?: string | null;
+  video_url?: string | null;
 }
 
 interface ProductCreationAttributes
@@ -59,6 +60,7 @@ interface ProductCreationAttributes
     | "status"
     | "visibility"
     | "reference_code"
+    | "video_url"
   > {}
 
 export class Product
@@ -85,6 +87,7 @@ export class Product
   public status!: "active" | "inactive";
   public visibility!: "both" | "marketplace" | "pos" | "hidden";
   public reference_code?: string | null;
+  public video_url?: string | null;
 }
 
 Product.init(
@@ -110,6 +113,7 @@ Product.init(
     reference_code: { type: DataTypes.STRING(50), allowNull: true },
     // both | marketplace | pos | hidden — see utils/productVisibility.ts
     visibility: { type: DataTypes.STRING(12), allowNull: false, defaultValue: "both" },
+    video_url: { type: DataTypes.STRING(500), allowNull: true, defaultValue: null },
   },
   {
     sequelize,

@@ -17,6 +17,7 @@ import {
   Shop,
   CustomerAccount,
   Sale,
+  ProductVariant,
 } from "../models";
 
 function round2(n: number): number {
@@ -57,7 +58,7 @@ export async function placeOrder(req: Request, res: Response) {
   const shopId = req.customer!.shopId;
   const ownerId = req.customer!.ownerId;
   const accountId = req.customer!.accountId;
-  const { clientRequestId, note, deliveryType, shippingAddress } = req.body;
+  const { clientRequestId, note, deliveryType, shippingAddress, deliverySlot, preferredDeliveryDate } = req.body;
 
   try {
     // 1. Idempotency check: if clientRequestId is present and order already exists, return it
@@ -138,7 +139,19 @@ export async function placeOrder(req: Request, res: Response) {
         // Note: For online orders, we allow placing the order even if requested > available stock,
         // because the shop can arrange the stock from distributors/suppliers and fulfill it.
 
-        const effectivePrice = product.live_price && Number(product.live_price) > 0 ? product.live_price : product.selling_price;
+        let effectivePrice = product.live_price && Number(product.live_price) > 0 ? product.live_price : product.selling_price;
+        let lineName = product.name;
+        let lineSku = product.sku;
+
+        if (ci.variant_id) {
+          const variant = await ProductVariant.findByPk(ci.variant_id, { transaction: t });
+          if (variant) {
+            if (Number(variant.selling_price) > 0) effectivePrice = variant.selling_price;
+            lineName = `${product.name} (${variant.title})`;
+            if (variant.sku) lineSku = variant.sku;
+          }
+        }
+
         const rate = round2(Number(effectivePrice || 0));
         const discPercent = round2(Number(product.discount || 0));
         const gstPercent = shopDefaultGst > 0 ? round2(Number(product.tax_percent) || shopDefaultGst) : 0;
@@ -155,8 +168,8 @@ export async function placeOrder(req: Request, res: Response) {
 
         orderLines.push({
           product_id: product.id,
-          product_name: product.name,
-          sku: product.sku,
+          product_name: lineName,
+          sku: lineSku,
           available_stock: available,
           quantity: requested,
           rate,
@@ -191,6 +204,7 @@ export async function placeOrder(req: Request, res: Response) {
       );
       const nextNum = Number((maxRow as any)?.[0]?.max_id || 0) + 1;
       const orderNumber = `ORD${String(nextNum).padStart(6, "0")}`;
+      const deliveryOtp = Math.floor(1000 + Math.random() * 9000).toString();
 
       // Save order header
       const newOrder = await Order.create(
@@ -211,6 +225,9 @@ export async function placeOrder(req: Request, res: Response) {
           order_type: deliveryType || "Delivery",
           remarks: note || null,
           shipping_address: shippingAddress || customer.address || null,
+          delivery_slot: deliverySlot ? String(deliverySlot).trim() : null,
+          preferred_delivery_date: preferredDeliveryDate ? String(preferredDeliveryDate).trim() : null,
+          delivery_otp: deliveryOtp,
         },
         { transaction: t }
       );

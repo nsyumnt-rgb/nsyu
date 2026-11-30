@@ -203,7 +203,10 @@ export async function setMarketCartItem(req: Request, res: Response) {
       return res.status(403).json({ success: false, code: "AWAITING_APPROVAL", message: "This shop must approve your account before you can order. You'll be notified." });
     }
     if (acc) {
-      const { status, body } = await runAs(setCartItem as Handler, req, acc, { params: { productId }, body: { quantity: qty } });
+      const { status, body } = await runAs(setCartItem as Handler, req, acc, {
+        params: { productId },
+        body: { quantity: qty, variantId: req.body?.variantId },
+      });
       if (status >= 400) return res.status(status).json(body);
     }
     return res.json({ success: true, data: await groupedCart(req, base) });
@@ -305,6 +308,8 @@ export async function checkout(req: Request, res: Response) {
           note: String(sel?.note || "").trim().slice(0, 300) || undefined,
           deliveryType: pickup ? "Pickup" : "Delivery",
           shippingAddress: pickup ? `Pickup from shop — ${addr.name || ""} ${addr.phone || ""}`.trim() : addressText,
+          deliverySlot: sel?.deliverySlot || undefined,
+          preferredDeliveryDate: sel?.preferredDeliveryDate || undefined,
         },
       });
       if (status >= 400 || !body?.data?.id) {
@@ -313,7 +318,12 @@ export async function checkout(req: Request, res: Response) {
       }
       // placeOrder doesn't take a payment choice; record it on the order for the shop to see.
       await Order.update(
-        { payment_method: PAYMENT_LABEL[method], payment_status: "UNPAID" },
+        {
+          payment_method: PAYMENT_LABEL[method],
+          payment_status: "UNPAID",
+          ...(sel?.deliverySlot ? { delivery_slot: String(sel.deliverySlot) } : {}),
+          ...(sel?.preferredDeliveryDate ? { preferred_delivery_date: String(sel.preferredDeliveryDate) } : {}),
+        },
         { where: { id: body.data.id, customer_account_id: acc.id } }
       );
       results.push({

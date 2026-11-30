@@ -1,7 +1,7 @@
 import { Request, Response } from "express";
 import { marketplaceVisibleSql } from "../utils/productVisibility";
 import { QueryTypes } from "sequelize";
-import { sequelize, Shop, ShopPortalSettings, ProductImage } from "../models";
+import { sequelize, Shop, ShopPortalSettings, ProductImage, ProductVariant } from "../models";
 
 /** SQL true when the shop sells without stock (settings.allowNegativeStock), in this database's JSON syntax. */
 function negStockAllowed(alias = "s"): string {
@@ -36,7 +36,7 @@ export function productMatchKey(name: string, brand?: string | null) {
 }
 
 const LISTING_SELECT = `
-  p.id AS product_id, p.name, p.brand, p.barcode, p.sku, p.description,
+  p.id AS product_id, p.name, p.brand, p.barcode, p.sku, p.description, p.video_url,
   COALESCE(NULLIF(p.live_price, 0), p.selling_price) AS price,
   p.selling_price, p.live_price, p.mrp, p.tax_percent, p.created_at,
   c.name AS category_name,
@@ -299,6 +299,11 @@ export async function getListing(req: Request, res: Response) {
       order: [["is_primary", "DESC"], ["id", "ASC"]],
     });
 
+    const variants = await ProductVariant.findAll({
+      where: { product_id: productId, status: "active" },
+      order: [["id", "ASC"]],
+    });
+
     // Candidates are narrowed in SQL (barcode, or same brand + same first word); the exact
     // "same product" test runs below with whitespace-insensitive keys, which SQL can't do portably.
     const barcode = String(base.barcode || "").trim();
@@ -327,11 +332,119 @@ export async function getListing(req: Request, res: Response) {
       data: {
         ...toListing(base),
         description: base.description || null,
+        videoUrl: base.video_url || null,
         images: images.map((i) => ({ id: i.id, url: i.url, isPrimary: i.is_primary })),
+        variants: variants.map((v) => ({
+          id: v.id,
+          sku: v.sku,
+          barcode: v.barcode,
+          title: v.title,
+          option1Name: v.option1_name,
+          option1Value: v.option1_value,
+          option2Name: v.option2_name,
+          option2Value: v.option2_value,
+          option3Name: v.option3_name,
+          option3Value: v.option3_value,
+          sellingPrice: Number(v.selling_price),
+          mrp: Number(v.mrp),
+          currentStock: Number(v.current_stock),
+          imageUrl: v.image_url,
+        })),
         otherOffers: others.map(toListing),
       },
     });
   } catch (err: any) {
     return res.status(500).json({ success: false, message: err.message || "Could not load product" });
+  }
+}
+
+/**
+ * GET /api/marketplace/shops/:shopId/products/:productId/frequently-bought-together
+ * Identifies complementary or co-purchased items to recommend as a bundle (Feature 34).
+ */
+export async function getFrequentlyBoughtTogether(req: Request, res: Response) {
+  try {
+    const shopId = Number(req.params.shopId);
+    const productId = Number(req.params.productId);
+
+    // 1. Fetch current product
+    const currentRows = (await sequelize.query(
+      `SELECT ${LISTING_SELECT} ${LISTING_FROM}
+       WHERE p.status = 'active'${marketplaceVisibleSql("p")} AND s.id = :shopId AND p.id = :productId`,
+      { replacements: { shopId, productId }, type: QueryTypes.SELECT }
+    )) as any[];
+
+    if (!currentRows.length) {
+      return res.status(404).json({ success: false, message: "Product not found" });
+    }
+    const currentListing = toListing(currentRows[0]);
+
+    // 2. Look for items frequently bought together in SaleItems / OrderItems
+    let candidateIds: number[] = [];
+    try {
+      const coPurchased = (await sequelize.query(
+        `SELECT si2.product_id, COUNT(*) as cnt
+         FROM sale_items si1
+         JOIN sale_items si2 ON si1.sale_id = si2.sale_id
+         WHERE si1.product_id = :productId AND si2.product_id <> :productId
+         GROUP BY si2.product_id
+         ORDER BY cnt DESC
+         LIMIT 2`,
+        { replacements: { productId }, type: QueryTypes.SELECT }
+      )) as any[];
+      candidateIds = coPurchased.map((c) => Number(c.product_id)).filter(Boolean);
+    } catch {}
+
+    // 3. If fewer than 2, complement with top items from same category or same shop
+    if (candidateIds.length < 2) {
+      const needed = 2 - candidateIds.length;
+      const excludeIds = [productId, ...candidateIds];
+      const sameCategoryOrShop = (await sequelize.query(
+        `SELECT p.id
+         FROM products p
+         JOIN product_stocks ps ON ps.product_id = p.id AND ps.shop_id = :shopId
+         WHERE p.status = 'active'${marketplaceVisibleSql("p")}
+           AND ps.current_stock > 0
+           AND p.id NOT IN (:excludeIds)
+         ORDER BY (p.category_id = (SELECT category_id FROM products WHERE id = :productId)) DESC, p.selling_price ASC
+         LIMIT :needed`,
+        { replacements: { shopId, productId, excludeIds, needed }, type: QueryTypes.SELECT }
+      )) as any[];
+
+      for (const row of sameCategoryOrShop) {
+        candidateIds.push(Number(row.id));
+      }
+    }
+
+    // 4. Fetch full listing details for the candidates in this shop
+    let bundleItems: any[] = [];
+    if (candidateIds.length > 0) {
+      const candidateRows = (await sequelize.query(
+        `SELECT ${LISTING_SELECT} ${LISTING_FROM}
+         WHERE p.status = 'active'${marketplaceVisibleSql("p")} AND s.id = :shopId AND p.id IN (:candidateIds)`,
+        { replacements: { shopId, candidateIds }, type: QueryTypes.SELECT }
+      )) as any[];
+      bundleItems = candidateRows.map(toListing);
+    }
+
+    const allItems = [currentListing, ...bundleItems];
+    const totalOriginalPrice = allItems.reduce((acc, it) => acc + (Number(it.price) || 0), 0);
+    const bundleDiscountPercent = 5; // 5% bundle discount
+    const bundlePrice = Math.round(totalOriginalPrice * (1 - bundleDiscountPercent / 100));
+    const bundleSavings = totalOriginalPrice - bundlePrice;
+
+    return res.json({
+      success: true,
+      data: {
+        primaryProduct: currentListing,
+        bundleItems,
+        totalOriginalPrice,
+        bundleDiscountPercent,
+        bundlePrice,
+        bundleSavings,
+      },
+    });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, message: err.message || "Could not load bundle recommendations" });
   }
 }

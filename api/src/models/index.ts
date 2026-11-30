@@ -42,6 +42,17 @@ import { Supplier } from "./Supplier";
 import { Purchase, PurchaseItem } from "./Purchase";
 import { SupplierLedger } from "./SupplierLedger";
 import { MessagingSettings, MessageTemplate, MessageCampaign, MessageDelivery, CustomerMessagePreference } from "./Messaging";
+import { ProductReview } from "./ProductReview";
+import { ProductAlert } from "./ProductAlert";
+import { Coupon } from "./Coupon";
+import { CashRegisterSession } from "./CashRegisterSession";
+import { ProductVariant } from "./ProductVariant";
+import { CustomerWallet } from "./CustomerWallet";
+import { CustomerWalletTransaction } from "./CustomerWalletTransaction";
+import { OrderReturnRequest } from "./OrderReturnRequest";
+import { ProductQuestion } from "./ProductQuestion";
+import { CustomerSupportTicket } from "./CustomerSupportTicket";
+import { GiftCard } from "./GiftCard";
 
 /* ---------------- Owner ---------------- */
 Owner.hasMany(Shop, { foreignKey: "owner_id", as: "shops" });
@@ -99,6 +110,23 @@ Product.belongsTo(Category, { foreignKey: "category_id", as: "category" });
 Product.belongsTo(Subcategory, { foreignKey: "subcategory_id", as: "subcategory" });
 Product.hasMany(ProductImage, { foreignKey: "product_id", as: "images" });
 ProductImage.belongsTo(Product, { foreignKey: "product_id", as: "product" });
+
+/* ---------------- Product Variants ---------------- */
+Product.hasMany(ProductVariant, { foreignKey: "product_id", as: "variants" });
+ProductVariant.belongsTo(Product, { foreignKey: "product_id", as: "product" });
+
+/* ---------------- Product Reviews & Alerts ---------------- */
+Product.hasMany(ProductReview, { foreignKey: "product_id", as: "reviews" });
+ProductReview.belongsTo(Product, { foreignKey: "product_id", as: "product" });
+Shop.hasMany(ProductReview, { foreignKey: "shop_id", as: "reviews" });
+ProductReview.belongsTo(Shop, { foreignKey: "shop_id", as: "shop" });
+Customer.hasMany(ProductReview, { foreignKey: "customer_id", as: "reviews" });
+ProductReview.belongsTo(Customer, { foreignKey: "customer_id", as: "customer" });
+
+Product.hasMany(ProductAlert, { foreignKey: "product_id", as: "alerts" });
+ProductAlert.belongsTo(Product, { foreignKey: "product_id", as: "product" });
+Shop.hasMany(ProductAlert, { foreignKey: "shop_id", as: "alerts" });
+ProductAlert.belongsTo(Shop, { foreignKey: "shop_id", as: "shop" });
 
 /* ---------------- Per-shop stock ---------------- */
 Product.hasMany(ProductStock, { foreignKey: "product_id", as: "stocks" });
@@ -223,6 +251,34 @@ MessageCampaign.belongsTo(MessageTemplate, { foreignKey: "template_id", as: "tem
 Customer.hasOne(CustomerMessagePreference, { foreignKey: "customer_id", as: "messagePreference" });
 CustomerMessagePreference.belongsTo(Customer, { foreignKey: "customer_id", as: "customer" });
 
+/* ---------------- Customer Wallet & Rewards ---------------- */
+Customer.hasOne(CustomerWallet, { foreignKey: "customer_id", as: "wallet" });
+CustomerWallet.belongsTo(Customer, { foreignKey: "customer_id", as: "customer" });
+CustomerWallet.hasMany(CustomerWalletTransaction, { foreignKey: "wallet_id", as: "transactions" });
+CustomerWalletTransaction.belongsTo(CustomerWallet, { foreignKey: "wallet_id", as: "wallet" });
+
+/* ---------------- Order Return Requests ---------------- */
+Order.hasMany(OrderReturnRequest, { foreignKey: "order_id", as: "returnRequests" });
+OrderReturnRequest.belongsTo(Order, { foreignKey: "order_id", as: "order" });
+
+/* ---------------- Product Q&A (Feature 51) ---------------- */
+Product.hasMany(ProductQuestion, { foreignKey: "product_id", as: "questions" });
+ProductQuestion.belongsTo(Product, { foreignKey: "product_id", as: "product" });
+Shop.hasMany(ProductQuestion, { foreignKey: "shop_id", as: "productQuestions" });
+ProductQuestion.belongsTo(Shop, { foreignKey: "shop_id", as: "shop" });
+
+/* ---------------- Customer Support Tickets (Feature 108) ---------------- */
+Customer.hasMany(CustomerSupportTicket, { foreignKey: "customer_id", as: "supportTickets" });
+CustomerSupportTicket.belongsTo(Customer, { foreignKey: "customer_id", as: "customer" });
+Shop.hasMany(CustomerSupportTicket, { foreignKey: "shop_id", as: "supportTickets" });
+CustomerSupportTicket.belongsTo(Shop, { foreignKey: "shop_id", as: "shop" });
+
+/* ---------------- Gift Cards & Store Credit (Features 62, 103, 242) ---------------- */
+Customer.hasMany(GiftCard, { foreignKey: "customer_id", as: "giftCards" });
+GiftCard.belongsTo(Customer, { foreignKey: "customer_id", as: "customer" });
+Shop.hasMany(GiftCard, { foreignKey: "shop_id", as: "giftCards" });
+GiftCard.belongsTo(Shop, { foreignKey: "shop_id", as: "shop" });
+
 export {
   MessagingSettings,
   MessageTemplate,
@@ -275,4 +331,15 @@ export {
   Purchase,
   PurchaseItem,
   SupplierLedger,
+  ProductReview,
+  ProductAlert,
+  Coupon,
+  CashRegisterSession,
+  ProductVariant,
+  CustomerWallet,
+  CustomerWalletTransaction,
+  OrderReturnRequest,
+  ProductQuestion,
+  CustomerSupportTicket,
+  GiftCard,
 };

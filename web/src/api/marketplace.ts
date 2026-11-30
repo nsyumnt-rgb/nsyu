@@ -22,9 +22,28 @@ export interface MarketListing {
   shop: { id: number; name: string; code: string; address: string | null };
 }
 
+export interface ProductVariantItem {
+  id: number;
+  sku: string;
+  barcode?: string | null;
+  title: string;
+  option1Name?: string | null;
+  option1Value?: string | null;
+  option2Name?: string | null;
+  option2Value?: string | null;
+  option3Name?: string | null;
+  option3Value?: string | null;
+  sellingPrice: number;
+  mrp: number;
+  currentStock: number;
+  imageUrl?: string | null;
+}
+
 export interface MarketListingDetail extends MarketListing {
   description: string | null;
+  videoUrl?: string | null;
   images: { id: number; url: string; isPrimary: boolean }[];
+  variants?: ProductVariantItem[];
   otherOffers: MarketListing[];
 }
 
@@ -260,7 +279,7 @@ export async function setMarketCartItem(
   shopId: number,
   productId: number,
   quantity: number,
-  details?: Partial<GuestCartItem>
+  details?: Partial<GuestCartItem> & { variantId?: number }
 ): Promise<MarketCart> {
   const token = usePortalStore.getState().accessToken;
   if (!token) {
@@ -294,38 +313,51 @@ export async function setMarketCartItem(
     return guestCartToMarketCart(items);
   }
 
-  const res = await portalApi.put(`/customer-portal/market/cart/${shopId}/items/${productId}`, { quantity });
+  const res = await portalApi.put(`/customer-portal/market/cart/${shopId}/items/${productId}`, {
+    quantity,
+    variantId: details?.variantId,
+  });
   return res.data?.data;
 }
 
-/** Adds a market listing product to cart (guest or logged-in). */
-export async function addListingToMarketCart(listing: MarketListing, qty: number = 1): Promise<MarketCart> {
+/** Adds a market listing product to cart (guest or logged-in), with optional variant selection. */
+export async function addListingToMarketCart(
+  listing: MarketListing,
+  qty: number = 1,
+  variant?: { id: number; title: string; price?: number; mrp?: number; sku?: string; stock?: number }
+): Promise<MarketCart> {
   const token = usePortalStore.getState().accessToken;
+  const effectivePrice = variant?.price !== undefined && variant.price > 0 ? variant.price : listing.price;
+  const effectiveMrp = variant?.mrp !== undefined && variant.mrp > 0 ? variant.mrp : listing.mrp;
+  const effectiveSku = variant?.sku || listing.sku;
+  const effectiveName = variant ? `${listing.name} (${variant.title})` : listing.name;
+  const effectiveStock = variant?.stock !== undefined ? variant.stock : listing.stock;
+
   if (!token) {
     const items = getGuestCart();
     const existingIndex = items.findIndex(
-      (it) => it.shop.id === listing.shop.id && it.productId === listing.productId
+      (it) => it.shop.id === listing.shop.id && it.productId === listing.productId && (!variant || it.name === effectiveName)
     );
     if (existingIndex >= 0) {
       const cur = items[existingIndex];
-      const maxStock = listing.stock > 0 ? listing.stock : 99;
+      const maxStock = effectiveStock > 0 ? effectiveStock : 99;
       cur.quantity = Math.min(maxStock, cur.quantity + qty);
-      cur.unitPrice = listing.price;
-      cur.mrp = listing.mrp;
-      cur.availableStock = listing.stock > 0 ? listing.stock : (listing.inStock ? 99 : 0);
+      cur.unitPrice = effectivePrice;
+      cur.mrp = effectiveMrp;
+      cur.availableStock = effectiveStock > 0 ? effectiveStock : (listing.inStock ? 99 : 0);
     } else {
       items.push({
         productId: listing.productId,
-        name: listing.name,
+        name: effectiveName,
         brand: listing.brand,
-        sku: listing.sku,
+        sku: effectiveSku,
         category: listing.category,
-        unitPrice: listing.price,
-        mrp: listing.mrp,
+        unitPrice: effectivePrice,
+        mrp: effectiveMrp,
         discountPercent: listing.discountPercent,
         gstPercent: listing.gstPercent,
         imageUrl: listing.imageUrl,
-        availableStock: listing.stock > 0 ? listing.stock : (listing.inStock ? 99 : 0),
+        availableStock: effectiveStock > 0 ? effectiveStock : (listing.inStock ? 99 : 0),
         quantity: qty,
         shop: {
           id: listing.shop.id,
@@ -343,7 +375,15 @@ export async function addListingToMarketCart(listing: MarketListing, qty: number
   const existingGroup = currentCart.groups.find((g) => g.shop.id === listing.shop.id);
   const existingItem = existingGroup?.cart?.items.find((it) => it.productId === listing.productId);
   const nextQty = (existingItem?.quantity || 0) + qty;
-  return setMarketCartItem(listing.shop.id, listing.productId, nextQty);
+  return setMarketCartItem(listing.shop.id, listing.productId, nextQty, {
+    variantId: variant?.id,
+    name: effectiveName,
+    unitPrice: effectivePrice,
+    mrp: effectiveMrp,
+    sku: effectiveSku,
+    availableStock: effectiveStock,
+    shop: listing.shop,
+  });
 }
 
 /** Merges all items from guest cart into the customer's server cart after login/registration. */
@@ -404,6 +444,8 @@ export interface CheckoutShopChoice {
   deliveryType: "delivery" | "pickup";
   paymentMethod: PayMethod;
   note?: string;
+  deliverySlot?: string;
+  preferredDeliveryDate?: string;
 }
 export interface CheckoutResult {
   shopId: number;
@@ -430,4 +472,129 @@ export async function placeMarketCheckout(body: { checkoutId: string; address: C
     if (err?.response?.data?.data?.results) return err.response.data;
     throw err;
   }
+}
+
+export interface ProductReviewItem {
+  id: number;
+  rating: number;
+  title: string | null;
+  comment: string | null;
+  customerName: string;
+  isVerifiedPurchase: boolean;
+  createdAt: string;
+}
+
+export interface ProductReviewsResponse {
+  averageRating: number;
+  totalReviews: number;
+  distribution: Record<number, number>;
+  reviews: ProductReviewItem[];
+}
+
+export async function getProductReviews(shopId: number, productId: number): Promise<ProductReviewsResponse> {
+  const res = await marketApi.get(`/marketplace/shops/${shopId}/products/${productId}/reviews`);
+  return res.data?.data || { averageRating: 0, totalReviews: 0, distribution: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 }, reviews: [] };
+}
+
+export async function submitProductReview(body: {
+  shopId: number;
+  productId: number;
+  rating: number;
+  title?: string;
+  comment?: string;
+  customerName?: string;
+}): Promise<any> {
+  const res = await marketApi.post("/marketplace/reviews", body);
+  return res.data;
+}
+
+export async function subscribeProductAlert(body: {
+  shopId: number;
+  productId: number;
+  email?: string;
+  phone?: string;
+  alertType: "back_in_stock" | "price_drop";
+  targetPrice?: number;
+}): Promise<any> {
+  const res = await marketApi.post("/marketplace/alerts/subscribe", body);
+  return res.data;
+}
+
+export interface AvailableCoupon {
+  id: number;
+  code: string;
+  description: string | null;
+  discountType: "percentage" | "flat";
+  discountValue: number;
+  minOrderValue: number;
+  maxDiscount: number | null;
+}
+
+export interface AppliedCouponResult {
+  code: string;
+  discountType: "percentage" | "flat";
+  discountValue: number;
+  discountAmount: number;
+  finalTotal: number;
+}
+
+export async function getAvailableCoupons(shopId?: number): Promise<AvailableCoupon[]> {
+  const res = await marketApi.get("/marketplace/coupons", { params: { shopId } });
+  return res.data?.data || [];
+}
+
+export async function applyCouponApi(code: string, subtotal: number, shopId?: number) {
+  const res = await marketApi.post("/marketplace/coupons/apply", { code, subtotal, shopId });
+  return res.data as { success: boolean; message: string; data: AppliedCouponResult };
+}
+
+/* ---------------- Product Q&A (Feature 51) ---------------- */
+export interface ProductQuestionItem {
+  id: number;
+  productId: number;
+  customerName: string;
+  question: string;
+  answer: string | null;
+  answeredBy: string | null;
+  answeredAt: string | null;
+  upvotes: number;
+  createdAt: string;
+}
+
+export async function getProductQuestions(productId: number): Promise<ProductQuestionItem[]> {
+  const res = await marketApi.get(`/marketplace/products/${productId}/questions`);
+  return res.data?.data || [];
+}
+
+export async function askProductQuestion(
+  productId: number,
+  data: { question: string; customerName?: string; shopId?: number }
+): Promise<any> {
+  const res = await marketApi.post(`/marketplace/products/${productId}/questions`, data);
+  return res.data;
+}
+
+export async function upvoteProductQuestion(questionId: number): Promise<{ id: number; upvotes: number }> {
+  const res = await marketApi.post(`/marketplace/questions/${questionId}/upvote`);
+  return res.data?.data;
+}
+
+/* ---------------- Frequently Bought Together & Bundles (Feature 34) ---------------- */
+export interface FrequentlyBoughtTogetherData {
+  primaryProduct: MarketListing;
+  bundleItems: MarketListing[];
+  totalOriginalPrice: number;
+  bundleDiscountPercent: number;
+  bundlePrice: number;
+  bundleSavings: number;
+}
+
+export async function getFrequentlyBoughtTogetherApi(
+  shopId: number,
+  productId: number
+): Promise<FrequentlyBoughtTogetherData | null> {
+  const res = await marketApi.get<{ success: boolean; data: FrequentlyBoughtTogetherData }>(
+    `/marketplace/shops/${shopId}/products/${productId}/frequently-bought-together`
+  );
+  return res.data?.data || null;
 }

@@ -531,3 +531,174 @@ export async function payrollReport(req: Request, res: Response) {
 export async function advanceReport(req: Request, res: Response) {
   return res.json({ success: true, data: { summary: { totalDisbursed: 0, totalOutstanding: 0, totalRecovered: 0 }, advances: [] } });
 }
+
+/**
+ * Product Demand Forecast (Feature 294)
+ * Analyzes last 30 days of sales items to estimate run-out days and recommended reorders.
+ */
+export async function getDemandForecast(req: Request, res: Response) {
+  try {
+    const { shopId } = resolveShopScope(req);
+    const thirtyDaysAgo = new Date();
+    thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
+
+    const saleWhere: any = {
+      invoice_date: { [Op.gte]: thirtyDaysAgo },
+      status: { [Op.ne]: "cancelled" },
+    };
+    if (shopId) saleWhere.shop_id = shopId;
+
+    const sales = await Sale.findAll({
+      where: saleWhere,
+      include: [{ model: SaleItem, as: "items" }],
+    });
+
+    const velocityMap: Record<number, number> = {};
+    for (const s of sales) {
+      for (const item of (s as any).items || []) {
+        const pId = Number(item.product_id);
+        const qty = Number(item.quantity || 0) - Number(item.returned_quantity || 0);
+        if (qty > 0) {
+          velocityMap[pId] = (velocityMap[pId] || 0) + qty;
+        }
+      }
+    }
+
+    const prodWhere: any = { status: "active" };
+    if (req.auth?.ownerId) prodWhere.owner_id = req.auth.ownerId;
+
+    const products = await Product.findAll({
+      where: prodWhere,
+      include: [
+        {
+          model: ProductStock,
+          as: "stocks",
+          ...(shopId ? { where: { shop_id: shopId }, required: false } : {}),
+        },
+      ],
+    });
+
+    const forecast = products.map((p) => {
+      const sold30 = velocityMap[p.id] || 0;
+      const dailyVelocity = round2(sold30 / 30);
+      const stockItem = (p as any).stocks?.[0];
+      const currentStock = Number(stockItem?.current_stock ?? p.min_stock ?? 0);
+
+      let daysToRunOut = 999;
+      if (dailyVelocity > 0) {
+        daysToRunOut = Math.max(0, Math.floor(currentStock / dailyVelocity));
+      } else if (currentStock <= 0) {
+        daysToRunOut = 0;
+      }
+
+      // 14-day safety buffer reorder recommendation
+      const targetBuffer = Math.ceil(dailyVelocity * 14);
+      const reorderQty = Math.max(0, targetBuffer - currentStock);
+
+      let urgency: "critical" | "warning" | "healthy" | "dead_stock" | "out_of_stock" = "healthy";
+      if (currentStock <= 0) urgency = "out_of_stock";
+      else if (daysToRunOut <= 3) urgency = "critical";
+      else if (daysToRunOut <= 7) urgency = "warning";
+      else if (sold30 === 0 && currentStock > 0) urgency = "dead_stock";
+
+      return {
+        productId: p.id,
+        name: p.name,
+        sku: p.sku,
+        brand: p.brand,
+        sellingPrice: Number(p.selling_price),
+        currentStock,
+        sold30Days: sold30,
+        dailyVelocity,
+        daysToRunOut,
+        reorderQty,
+        urgency,
+      };
+    });
+
+    // Sort: critical first, then warning, then highest velocity
+    forecast.sort((a, b) => a.daysToRunOut - b.daysToRunOut);
+
+    return res.json({
+      success: true,
+      data: {
+        forecast,
+        summary: {
+          totalProducts: forecast.length,
+          criticalCount: forecast.filter((f) => f.urgency === "critical" || f.urgency === "out_of_stock").length,
+          warningCount: forecast.filter((f) => f.urgency === "warning").length,
+          deadStockCount: forecast.filter((f) => f.urgency === "dead_stock").length,
+        },
+      },
+    });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, message: err.message || "Could not calculate demand forecast" });
+  }
+}
+
+/**
+ * Sales Heatmap (Feature 295)
+ * Groups sales into a 7x24 matrix (day-of-week by hour-of-day).
+ */
+export async function getSalesHeatmap(req: Request, res: Response) {
+  try {
+    const { shopId } = resolveShopScope(req);
+    const sixtyDaysAgo = new Date();
+    sixtyDaysAgo.setDate(sixtyDaysAgo.getDate() - 60);
+
+    const saleWhere: any = {
+      invoice_date: { [Op.gte]: sixtyDaysAgo },
+      status: { [Op.ne]: "cancelled" },
+    };
+    if (shopId) saleWhere.shop_id = shopId;
+
+    const sales = await Sale.findAll({
+      where: saleWhere,
+      attributes: ["id", "invoice_date", "total_amount"],
+    });
+
+    // 7 rows (0: Sun to 6: Sat), 24 columns (hour 0 to 23)
+    const matrix: Array<Array<{ count: number; revenue: number }>> = Array.from({ length: 7 }, () =>
+      Array.from({ length: 24 }, () => ({ count: 0, revenue: 0 }))
+    );
+
+    let maxCount = 0;
+    let peakDay = 0;
+    let peakHour = 0;
+
+    for (const s of sales) {
+      const dt = new Date((s as any).invoice_date || (s as any).createdAt);
+      const day = dt.getDay(); // 0 - 6
+      const hour = dt.getHours(); // 0 - 23
+      const rev = Number(s.total_amount || 0);
+
+      matrix[day][hour].count += 1;
+      matrix[day][hour].revenue = round2(matrix[day][hour].revenue + rev);
+
+      if (matrix[day][hour].count > maxCount) {
+        maxCount = matrix[day][hour].count;
+        peakDay = day;
+        peakHour = hour;
+      }
+    }
+
+    const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+
+    return res.json({
+      success: true,
+      data: {
+        matrix,
+        maxCount,
+        peakTime: {
+          day: DAYS[peakDay],
+          dayIndex: peakDay,
+          hour: peakHour,
+          formatted: `${DAYS[peakDay]} at ${peakHour}:00`,
+        },
+        totalSalesAnalyzed: sales.length,
+      },
+    });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, message: err.message || "Could not generate sales heatmap" });
+  }
+}

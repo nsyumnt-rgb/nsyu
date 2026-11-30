@@ -20,6 +20,7 @@ import RequireModule from "../components/RequireModule";
 import type { Customer, Product } from "../types";
 import { Avatar, ChoiceGroup, EmptyState, Icon, IconButton, Modal, PageHeader, Pagination, SearchInput, Segmented, StatCard } from "../components/ui";
 import { listNotificationsApi, type AppNotification } from "../api/notifications";
+import ShippingLabelModal from "../components/ShippingLabelModal";
 
 type WorkflowStep =
   | "list"
@@ -114,6 +115,7 @@ export default function Orders() {
   const [detailLoading, setDetailLoading] = useState(false);
   const [orderNotifs, setOrderNotifs] = useState<AppNotification[]>([]);
   const [notifLoading, setNotifLoading] = useState(false);
+  const [shippingLabelOrderId, setShippingLabelOrderId] = useState<number | null>(null);
 
   useEffect(() => {
     if ((step !== "tracking" && step !== "view") || !selectedOrder) return;
@@ -654,6 +656,14 @@ export default function Orders() {
                                         <Icon name="refresh" className="w-3.5 h-3.5" /> Update status
                                       </button>
                                     )}
+                                    <button
+                                      type="button"
+                                      onClick={() => setShippingLabelOrderId(ord.id)}
+                                      className="btn-soft btn-sm text-[11px] font-bold"
+                                      title="Print Shipping Label & Packing Slip (Feature 269)"
+                                    >
+                                      🏷️ Label
+                                    </button>
                                     <IconButton title="View order" icon="eye" onClick={() => { setSelectedOrder(ord); setStep("view"); }} />
                                     <IconButton title="Invoice / print" icon="file" onClick={() => { setSelectedOrder(ord); setStep("invoice"); }} />
                                   </div>
@@ -751,6 +761,13 @@ export default function Orders() {
                                   className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold transition flex items-center gap-1"
                                 >
                                   <Icon name="file" className="w-3.5 h-3.5" /> Print
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setShippingLabelOrderId(ord.id)}
+                                  className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold transition flex items-center gap-1"
+                                >
+                                  🏷️ Label
                                 </button>
                               </div>
 
@@ -1146,9 +1163,18 @@ export default function Orders() {
                   <span className="flex items-center gap-2 text-[13px] font-medium text-amber-800">
                     <Icon name="clock" className="w-4 h-4" /> Currently <b className="capitalize">{s}</b>. Mark it delivered to bill it.
                   </span>
-                  <button type="button" onClick={() => openUpdate("Delivered", "Order marked Delivered.")} className="btn-secondary btn-sm self-start sm:self-auto">
-                    <Icon name="truck" className="w-3.5 h-3.5" /> Mark delivered
-                  </button>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <button
+                      type="button"
+                      onClick={() => setShippingLabelOrderId(o.id)}
+                      className="btn-secondary btn-sm self-start sm:self-auto"
+                    >
+                      🏷️ Shipping Label
+                    </button>
+                    <button type="button" onClick={() => openUpdate("Delivered", "Order marked Delivered.")} className="btn-secondary btn-sm self-start sm:self-auto">
+                      <Icon name="truck" className="w-3.5 h-3.5" /> Mark delivered
+                    </button>
+                  </div>
                 </div>
               ) : null}
 
@@ -1657,6 +1683,13 @@ export default function Orders() {
             </form>
           </Modal>
         )}
+
+        {/* Shipping Label & Packing Slip Generator Modal (Feature 269) */}
+        <ShippingLabelModal
+          orderId={shippingLabelOrderId}
+          isOpen={Boolean(shippingLabelOrderId)}
+          onClose={() => setShippingLabelOrderId(null)}
+        />
       </div>
     </RequireModule>
   );
@@ -1811,6 +1844,8 @@ function useOrderStatusForm(order: OrderRecord, onSaved: (o: OrderRecord) => voi
   const [status, setStatus] = useState(current);
   const [payment, setPayment] = useState(currentPay);
   const [note, setNote] = useState("");
+  const [deliveryOtp, setDeliveryOtp] = useState("");
+  const [overrideDeliveryOtp, setOverrideDeliveryOtp] = useState(false);
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
@@ -1824,7 +1859,7 @@ function useOrderStatusForm(order: OrderRecord, onSaved: (o: OrderRecord) => voi
     ...STATUS_OPTIONS.filter(([k]) => k !== current && (!allowed || allowed.includes(k))),
   ].sort((a, b) => rank(a[0]) - rank(b[0]));
   const paymentOptions = PAYMENT_OPTIONS.includes(currentPay) ? PAYMENT_OPTIONS : [currentPay, ...PAYMENT_OPTIONS];
-  const dirty = status !== current || payment !== currentPay || note.trim() !== "";
+  const dirty = status !== current || payment !== currentPay || note.trim() !== "" || deliveryOtp.trim() !== "";
   const cancelling = status === "cancelled" && current !== "cancelled";
 
   async function save(): Promise<boolean> {
@@ -1836,6 +1871,12 @@ function useOrderStatusForm(order: OrderRecord, onSaved: (o: OrderRecord) => voi
         status: status !== current ? status : undefined,
         payment_status: payment !== currentPay ? payment : undefined,
         remarks: note.trim() || undefined,
+        ...(status === "delivered"
+          ? {
+              otp: deliveryOtp.trim() || undefined,
+              overrideReason: overrideDeliveryOtp ? "Counter Verification" : undefined,
+            }
+          : {}),
       });
       if (res.data.data) onSaved(res.data.data);
       return true;
@@ -1847,7 +1888,26 @@ function useOrderStatusForm(order: OrderRecord, onSaved: (o: OrderRecord) => voi
     }
   }
 
-  return { current, status, setStatus, payment, setPayment, note, setNote, saving, err, dirty, cancelling, statusOptions, paymentOptions, save };
+  return {
+    current,
+    status,
+    setStatus,
+    payment,
+    setPayment,
+    note,
+    setNote,
+    deliveryOtp,
+    setDeliveryOtp,
+    overrideDeliveryOtp,
+    setOverrideDeliveryOtp,
+    saving,
+    err,
+    dirty,
+    cancelling,
+    statusOptions,
+    paymentOptions,
+    save,
+  };
 }
 
 function CancelWarning() {
@@ -1895,6 +1955,42 @@ function OrderStatusEditor({ order, onSaved }: { order: OrderRecord; onSaved: (o
           <Icon name={done ? "check" : "edit"} className="w-4 h-4" /> {f.saving ? "Saving…" : done ? "Saved" : "Save"}
         </button>
       </div>
+      {f.status === "delivered" && (
+        <div className="mt-3 p-3 bg-amber-50 border border-amber-200 rounded-xl space-y-2">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold text-amber-950 flex items-center gap-1.5">
+              <span>🔒</span>
+              <span>Delivery Handover OTP Verification (Feature 266)</span>
+            </span>
+            <button
+              type="button"
+              onClick={() => f.setOverrideDeliveryOtp(!f.overrideDeliveryOtp)}
+              className="text-[11px] text-amber-800 hover:underline font-semibold"
+            >
+              {f.overrideDeliveryOtp ? "Use OTP instead" : "Bypass with Counter Override"}
+            </button>
+          </div>
+          {!f.overrideDeliveryOtp ? (
+            <div>
+              <label className="text-[11px] text-slate-600 block mb-1">
+                Enter 4-digit OTP provided by customer:
+              </label>
+              <input
+                type="text"
+                maxLength={6}
+                value={f.deliveryOtp}
+                onChange={(e) => f.setDeliveryOtp(e.target.value.trim())}
+                placeholder="e.g. 4829"
+                className="px-3 py-1.5 text-xs font-mono font-bold tracking-widest bg-white border border-amber-300 rounded-lg w-36 outline-none focus:ring-2 focus:ring-amber-500"
+              />
+            </div>
+          ) : (
+            <p className="text-[11.5px] text-amber-800 italic">
+              Overriding OTP: Delivery will be logged as Counter Verified Handover.
+            </p>
+          )}
+        </div>
+      )}
       {f.cancelling && <div className="mt-3"><CancelWarning /></div>}
       {f.err && <p className="mt-3 flex items-center gap-1.5 text-[12.5px] text-rose-600"><Icon name="alert" className="w-3.5 h-3.5" /> {f.err}</p>}
     </section>
@@ -1973,6 +2069,42 @@ function UpdateStatusModal({ order, onClose, onSaved }: { order: OrderRecord; on
           <label className="label" htmlFor="modal-order-note">Note (optional)</label>
           <input id="modal-order-note" value={f.note} onChange={(e) => f.setNote(e.target.value)} placeholder="e.g. courier tracking ID" className="input" />
         </div>
+        {f.status === "delivered" && (
+          <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold text-amber-950 flex items-center gap-1.5">
+                <span>🔒</span>
+                <span>Delivery Handover OTP Verification (Feature 266)</span>
+              </span>
+              <button
+                type="button"
+                onClick={() => f.setOverrideDeliveryOtp(!f.overrideDeliveryOtp)}
+                className="text-[11px] text-amber-800 hover:underline font-semibold"
+              >
+                {f.overrideDeliveryOtp ? "Use OTP instead" : "Bypass with Counter Override"}
+              </button>
+            </div>
+            {!f.overrideDeliveryOtp ? (
+              <div>
+                <label className="text-[11px] text-slate-600 block mb-1">
+                  Enter 4-digit OTP provided by customer:
+                </label>
+                <input
+                  type="text"
+                  maxLength={6}
+                  value={f.deliveryOtp}
+                  onChange={(e) => f.setDeliveryOtp(e.target.value.trim())}
+                  placeholder="e.g. 4829"
+                  className="px-3 py-1.5 text-xs font-mono font-bold tracking-widest bg-white border border-amber-300 rounded-lg w-36 outline-none focus:ring-2 focus:ring-amber-500"
+                />
+              </div>
+            ) : (
+              <p className="text-[11.5px] text-amber-800 italic">
+                Overriding OTP: Delivery will be logged as Counter Verified Handover.
+              </p>
+            )}
+          </div>
+        )}
         {f.cancelling && <CancelWarning />}
         {f.err && <p className="flex items-center gap-1.5 text-[12.5px] text-rose-600"><Icon name="alert" className="w-3.5 h-3.5" /> {f.err}</p>}
 

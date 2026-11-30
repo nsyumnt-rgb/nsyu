@@ -23,7 +23,14 @@ async function ensureSingleLedgerSchema() {
       ALTER TABLE public.sales ADD COLUMN IF NOT EXISTS payment_status VARCHAR(20) NOT NULL DEFAULT 'UNPAID';
       ALTER TABLE public.sales ADD COLUMN IF NOT EXISTS client_request_id VARCHAR(120);
       ALTER TABLE public.orders ADD COLUMN IF NOT EXISTS billed_at TIMESTAMPTZ;
+      ALTER TABLE public.orders ADD COLUMN IF NOT EXISTS delivery_slot VARCHAR(60);
+      ALTER TABLE public.orders ADD COLUMN IF NOT EXISTS preferred_delivery_date VARCHAR(30);
+      ALTER TABLE public.orders ADD COLUMN IF NOT EXISTS delivery_otp VARCHAR(10);
+      ALTER TABLE public.orders ADD COLUMN IF NOT EXISTS delivery_proof VARCHAR(50);
+      ALTER TABLE public.orders ADD COLUMN IF NOT EXISTS dispatched_at TIMESTAMPTZ;
+      ALTER TABLE public.orders ADD COLUMN IF NOT EXISTS delivered_at TIMESTAMPTZ;
       ALTER TABLE public.products ADD COLUMN IF NOT EXISTS live_price NUMERIC(12, 2);
+      ALTER TABLE public.products ADD COLUMN IF NOT EXISTS video_url VARCHAR(500);
       ALTER TABLE public.categories ADD COLUMN IF NOT EXISTS alias VARCHAR(20);
       CREATE UNIQUE INDEX IF NOT EXISTS sales_unique_order_id_uidx ON public.sales (order_id) WHERE order_id IS NOT NULL;
       CREATE UNIQUE INDEX IF NOT EXISTS sales_owner_client_request_uidx ON public.sales (owner_id, client_request_id) WHERE client_request_id IS NOT NULL;
@@ -210,6 +217,115 @@ async function ensureProductVisibilitySchema() {
   }
 }
 
+async function ensureProductReviewsAndAlertsSchema() {
+  try {
+    const { ProductReview } = await import("./models/ProductReview");
+    const { ProductAlert } = await import("./models/ProductAlert");
+    const { Coupon } = await import("./models/Coupon");
+    const { CashRegisterSession } = await import("./models/CashRegisterSession");
+    const { ProductVariant } = await import("./models/ProductVariant");
+    const { CustomerWallet } = await import("./models/CustomerWallet");
+    const { CustomerWalletTransaction } = await import("./models/CustomerWalletTransaction");
+    const { OrderReturnRequest } = await import("./models/OrderReturnRequest");
+    const { ProductQuestion } = await import("./models/ProductQuestion");
+    const { CustomerSupportTicket } = await import("./models/CustomerSupportTicket");
+    const { GiftCard } = await import("./models/GiftCard");
+    await ProductReview.sync();
+    await ProductAlert.sync();
+    await Coupon.sync();
+    await CashRegisterSession.sync();
+    await ProductVariant.sync();
+    await CustomerWallet.sync();
+    await CustomerWalletTransaction.sync();
+    await OrderReturnRequest.sync();
+    await ProductQuestion.sync();
+    await CustomerSupportTicket.sync();
+    await GiftCard.sync();
+
+    // Ensure customer_cart_items has variant columns
+    try {
+      const qi = sequelize.getQueryInterface();
+      const cartCols = await qi.describeTable("customer_cart_items");
+      if (!cartCols.variant_id) {
+        await qi.addColumn("customer_cart_items", "variant_id", {
+          type: DataTypes.INTEGER,
+          allowNull: true,
+        });
+      }
+      if (!cartCols.variant_title) {
+        await qi.addColumn("customer_cart_items", "variant_title", {
+          type: DataTypes.STRING(150),
+          allowNull: true,
+        });
+      }
+    } catch (colErr) {
+      // ignore table describe if not created yet
+    }
+
+    // Seed welcoming coupons if none exist
+    const count = await Coupon.count();
+    if (count === 0) {
+      const nextYear = new Date();
+      nextYear.setFullYear(nextYear.getFullYear() + 1);
+      await Coupon.bulkCreate([
+        {
+          code: "WELCOME10",
+          description: "10% OFF on your order (Up to ₹150 discount)",
+          discount_type: "percentage",
+          discount_value: 10,
+          min_order_value: 199,
+          max_discount: 150,
+          valid_from: new Date(),
+          valid_until: nextYear,
+          status: "active",
+        },
+        {
+          code: "FLAT50",
+          description: "Flat ₹50 OFF on orders above ₹499",
+          discount_type: "flat",
+          discount_value: 50,
+          min_order_value: 499,
+          valid_from: new Date(),
+          valid_until: nextYear,
+          status: "active",
+        },
+        {
+          code: "FESTIVAL100",
+          description: "Special Festival Discount ₹100 OFF on orders above ₹999",
+          discount_type: "flat",
+          discount_value: 100,
+          min_order_value: 999,
+          valid_from: new Date(),
+          valid_until: nextYear,
+          status: "active",
+        },
+      ]);
+      console.log("✅ Seeded promotional coupons");
+    }
+
+    // Seed demo gift cards if none exist
+    const giftCardCount = await GiftCard.count();
+    if (giftCardCount === 0) {
+      const nextYear = new Date();
+      nextYear.setFullYear(nextYear.getFullYear() + 1);
+      await GiftCard.create({
+        code: "GIFT-FESTIVE-500",
+        card_type: "gift_card",
+        initial_balance: 500,
+        current_balance: 500,
+        status: "active",
+        expiry_date: nextYear,
+        notes: "Festive celebration gift card ₹500 off",
+      });
+      console.log("✅ Seeded demo gift card GIFT-FESTIVE-500");
+    }
+
+    console.log("✅ Product reviews, alerts, coupons & cash register schema verified");
+  } catch (err) {
+    console.warn("⚠️ Retail extensions schema check warning:", err);
+  }
+}
+
 async function start() {
   try {
     await sequelize.authenticate();
@@ -226,6 +342,7 @@ async function start() {
     await ensureMessagingSchema();
     await ensureShopEmailColumns();
     await ensureStockTransferSchema();
+    await ensureProductReviewsAndAlertsSchema();
 
     app.listen(Number(PORT), "0.0.0.0", () => {
       console.log(`🚀 NSYU Business API running on port ${PORT} (0.0.0.0)`);

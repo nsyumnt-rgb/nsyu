@@ -138,6 +138,28 @@ export interface Campaign {
   deliveries?: HistoryItem[];
 }
 
+export interface AbandonedCartItem {
+  cartId: number;
+  customerId: number;
+  customerName: string;
+  customerPhone?: string | null;
+  customerEmail?: string | null;
+  itemCount: number;
+  totalValue: number;
+  items: { productId: number; name: string; price: number; quantity: number; variantTitle?: string | null }[];
+  lastActiveAt: string;
+  ageHours: number;
+}
+
+export interface AbandonedCartReminderResult {
+  customerName: string;
+  customerPhone?: string | null;
+  customerEmail?: string | null;
+  reminderText: string;
+  waUrl?: string;
+  emailSent?: boolean;
+}
+
 const d = <T,>(p: Promise<{ data: { data: T; message?: string } }>) => p.then((r) => r.data.data);
 
 export const messagingApi = {
@@ -188,6 +210,10 @@ export const messagingApi = {
 
   customerPrefs: (customerId: number) => d<CustomerPrefs>(api.get(`/messaging/customers/${customerId}/preferences`)),
   saveCustomerPrefs: (customerId: number, body: Partial<CustomerPrefs>) => api.put(`/messaging/customers/${customerId}/preferences`, body).then((r) => r.data),
+
+  abandonedCarts: () => d<AbandonedCartItem[]>(api.get("/messaging/abandoned-carts")),
+  remindAbandonedCart: (cartId: number, couponCode?: string) =>
+    api.post(`/messaging/abandoned-carts/${cartId}/remind`, { couponCode }).then((r) => r.data),
 };
 
 /** Unsubscribe / preference link (no sign-in; the token in the link is the key). */

@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { getMarketCart, setMarketCartItem, type MarketCart as Cart } from "../../api/marketplace";
+import { getMarketCart, setMarketCartItem, addListingToMarketCart, type MarketCart as Cart } from "../../api/marketplace";
 import { resolveAssetUrl, apiErrorMessage } from "../../api/client";
 import { usePortalStore } from "../../store/portalStore";
+import { useCartDrawerStore, type SavedForLaterItem } from "../../store/cartDrawerStore";
 import { rupees } from "../../components/MarketCard";
 import { ProductPlaceholder } from "../../components/ProductArt";
 
@@ -13,6 +14,37 @@ export default function MarketCart() {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const { savedForLater, saveItemForLater, removeSavedItem } = useCartDrawerStore();
+
+  async function handleMoveToCart(item: SavedForLaterItem) {
+    setError(null);
+    try {
+      await addListingToMarketCart(
+        {
+          productId: item.productId,
+          name: item.name,
+          brand: item.brand || null,
+          sku: item.sku || "",
+          category: item.category || null,
+          price: item.unitPrice,
+          mrp: item.mrp || item.unitPrice,
+          discountPercent: item.discountPercent || 0,
+          gstPercent: 0,
+          stock: item.availableStock || 99,
+          inStock: true,
+          imageUrl: item.imageUrl || null,
+          shop: item.shop as any,
+        },
+        1
+      );
+      removeSavedItem(item.shop.id, item.productId);
+      window.dispatchEvent(new Event("market-cart-changed"));
+      const c = await getMarketCart();
+      setCart(c);
+    } catch (err) {
+      setError(apiErrorMessage(err, "Could not move item to cart"));
+    }
+  }
 
   useEffect(() => {
     getMarketCart()
@@ -146,7 +178,39 @@ export default function MarketCart() {
                                   </div>
                                 );
                               })()}
-                              <button type="button" disabled={busy === key} onClick={() => setQty(g.shop.id, it.productId, 0)} className="text-[12.5px] font-semibold text-slate-500 hover:text-rose-600 min-h-[40px] px-2">Remove</button>
+                              <div className="flex items-center gap-2">
+                                <button
+                                  type="button"
+                                  disabled={busy === key}
+                                  onClick={() => {
+                                    saveItemForLater({
+                                      productId: it.productId,
+                                      name: it.name,
+                                      brand: it.brand,
+                                      sku: it.sku,
+                                      unitPrice: it.unitPrice,
+                                      mrp: it.mrp,
+                                      discountPercent: it.discountPercent,
+                                      imageUrl: it.imageUrl,
+                                      availableStock: it.availableStock,
+                                      shop: { id: g.shop.id, name: g.shop.name, code: g.shop.code },
+                                    });
+                                    setQty(g.shop.id, it.productId, 0);
+                                  }}
+                                  className="text-[12.5px] font-medium text-slate-500 hover:text-brand-700 min-h-[40px] px-2"
+                                >
+                                  Save for later
+                                </button>
+                                <span className="text-slate-300">·</span>
+                                <button
+                                  type="button"
+                                  disabled={busy === key}
+                                  onClick={() => setQty(g.shop.id, it.productId, 0)}
+                                  className="text-[12.5px] font-semibold text-slate-500 hover:text-rose-600 min-h-[40px] px-2"
+                                >
+                                  Remove
+                                </button>
+                              </div>
                             </div>
                           </div>
                         </li>
@@ -156,6 +220,53 @@ export default function MarketCart() {
                 )}
               </section>
             ))}
+
+            {/* Saved for Later Section (Feature 60) */}
+            {savedForLater.length > 0 && (
+              <section className="card p-5 space-y-4">
+                <div className="flex items-center justify-between">
+                  <h3 className="card-title text-base flex items-center gap-2">
+                    <span>🔖</span> Saved for Later ({savedForLater.length})
+                  </h3>
+                  <span className="text-xs text-slate-400">Items you want to buy later</span>
+                </div>
+
+                <div className="divide-y divide-slate-100">
+                  {savedForLater.map((s) => (
+                    <div key={`${s.shop.id}-${s.productId}`} className="py-3.5 flex items-center justify-between gap-4">
+                      <div className="min-w-0 flex-1">
+                        <Link
+                          to={`/market/p/${s.shop.id}/${s.productId}`}
+                          className="text-[13.5px] font-semibold text-navy-900 hover:text-brand-700 truncate block"
+                        >
+                          {s.name}
+                        </Link>
+                        <p className="text-xs text-slate-500 mt-0.5">
+                          {rupees(s.unitPrice)} · Sold by {s.shop.name}
+                        </p>
+                      </div>
+
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => handleMoveToCart(s)}
+                          className="btn-secondary text-xs px-3 py-1.5 rounded-lg"
+                        >
+                          Move to Cart
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => removeSavedItem(s.shop.id, s.productId)}
+                          className="text-slate-400 hover:text-rose-600 text-xs px-2 py-1 font-semibold"
+                        >
+                          Delete
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </section>
+            )}
           </div>
 
           <aside className="lg:col-span-4 card p-5 space-y-3 lg:sticky lg:top-24">

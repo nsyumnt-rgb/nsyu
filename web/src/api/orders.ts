@@ -68,6 +68,12 @@ export interface OrderRecord {
   channel?: OrderChannel;
   shipping_address?: string;
   remarks?: string | null;
+  delivery_slot?: string | null;
+  preferred_delivery_date?: string | null;
+  delivery_otp?: string | null;
+  delivery_proof?: string | null;
+  dispatched_at?: string | null;
+  delivered_at?: string | null;
   converted_sale_id?: number | null;
   billed_bill_id?: number | null;
   billed_at?: string | null;
@@ -150,5 +156,50 @@ export function convertOrderToBill(
 ) {
   const body = typeof options === "number" ? { saleId: options } : (options || {});
   return api.post<ApiEnvelope<{ order: OrderRecord; bill: any }>>(`/orders/${id}/convert`, body);
+}
+
+export interface ShippingLabelData {
+  orderId: number;
+  orderNumber: string;
+  orderDate: string;
+  orderType: string;
+  deliverySlot: string;
+  preferredDeliveryDate?: string | null;
+  paymentMethod: string;
+  paymentStatus: string;
+  totalAmount: number;
+  remarks?: string | null;
+  deliveryOtp?: string | null;
+  deliveryOtpRequired: boolean;
+  fromShop: {
+    name: string;
+    address: string;
+    phone: string;
+    gstin?: string | null;
+  };
+  toCustomer: {
+    name: string;
+    phone: string;
+    shippingAddress: string;
+  };
+  items: Array<{
+    name: string;
+    sku: string;
+    quantity: number;
+    rate: number;
+    amount: number;
+  }>;
+  totalPieces: number;
+}
+
+export function getShippingLabelApi(id: number | string) {
+  return api.get<ApiEnvelope<ShippingLabelData>>(`/orders/${id}/shipping-label`);
+}
+
+export function verifyOrderDeliveryApi(
+  id: number | string,
+  payload: { otp?: string; overrideReason?: string }
+) {
+  return api.post<ApiEnvelope<OrderRecord>>(`/orders/${id}/verify-delivery`, payload);
 }
 

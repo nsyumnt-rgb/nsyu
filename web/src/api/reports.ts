@@ -45,3 +45,35 @@ export function getShopPerformanceReport(params?: ReportParams) {
 export function getPayrollReport(params?: ReportParams) {
   return api.get<ApiEnvelope<any>>("/reports/payroll", { params });
 }
+
+export interface DemandForecastItem {
+  productId: number;
+  productName: string;
+  sku: string;
+  categoryName: string;
+  currentStock: number;
+  minStock: number;
+  soldLast30Days: number;
+  dailyVelocity: number;
+  estimatedDaysUntilStockout: number;
+  urgency: "out_of_stock" | "critical" | "warning" | "healthy";
+  recommendedReorderQty: number;
+}
+
+export interface SalesHeatmapData {
+  days: string[];
+  hours: number[];
+  matrix: number[][];
+  maxSalesPerHour: number;
+  peakDay: string;
+  peakHour: number;
+  totalSalesCount: number;
+}
+
+export function getDemandForecastApi(params?: { shopId?: number }) {
+  return api.get<ApiEnvelope<DemandForecastItem[]>>("/reports/demand-forecast", { params });
+}
+
+export function getSalesHeatmapApi(params?: { shopId?: number }) {
+  return api.get<ApiEnvelope<SalesHeatmapData>>("/reports/sales-heatmap", { params });
+}

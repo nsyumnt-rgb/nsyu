@@ -87,6 +87,12 @@ export default function PortalHome() {
               <span>Browse Catalog & Order</span>
             </Link>
             <Link
+              to="/portal/wallet"
+              className="px-4 py-2 bg-amber-400 hover:bg-amber-300 text-slate-900 rounded-xl text-sm font-bold shadow transition flex items-center gap-2"
+            >
+              <span>💰 Wallet & Rewards</span>
+            </Link>
+            <Link
               to="/portal/cart"
               className="px-4 py-2 bg-emerald-800/80 hover:bg-emerald-800 text-white border border-white/20 rounded-xl text-sm font-semibold transition flex items-center gap-2"
             >

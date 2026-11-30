@@ -94,8 +94,11 @@ async function main() {
     r = await put(C.token, B.shop.id, B.product.id, 3);
     check("second add reuses the shop account", (await CustomerAccount.count({ where: { shop_id: B.shop.id } })) === 1 && r.json.data.groups.find((g: any) => g.shop.id === B.shop.id).cart.items[0].quantity === 3);
 
+    // Online orders are backorders: more than the shop's stock is accepted, with a note that the shop will arrange it.
     r = await put(C.token, B.shop.id, B.product.id, 9);
-    check("over stock → 400 from existing cart rules", r.status === 400, r.json);
+    const overB = r.json?.data?.groups?.find((g: any) => g.shop.id === B.shop.id)?.cart.items[0];
+    check("over stock → accepted as backorder with a note", r.status === 200 && overB?.quantity === 9 && /arrange/i.test(overB?.warning || ""), r.json);
+    r = await put(C.token, B.shop.id, B.product.id, 3);
     r = await put(C.token, N.shop.id, N.product.id, 9);
     check("shop that never set the option sells beyond stock (new default)", r.status === 200 && r.json.data.groups.find((g: any) => g.shop.id === N.shop.id)?.cart.items[0].quantity === 9, r.json);
     r = await put(C.token, N.shop.id, N.product.id, 0);
@@ -171,19 +174,25 @@ async function main() {
     console.log("Partial success");
     await put(C.token, A.shop.id, A.product.id, 2);
     await put(C.token, B.shop.id, B.product.id, 1);
-    await ProductStock.update({ current_stock: 1 }, { where: { shop_id: A.shop.id, product_id: A.product.id } }); // stock dropped under the cart
+    await ProductStock.update({ current_stock: 1 }, { where: { shop_id: B.shop.id, product_id: B.product.id } });
+    A.shop.settings = { ...(A.shop.settings || {}), enableCredit: false }; // shop A stops khata after the cart was filled
+    await A.shop.save();
     co = await call("POST", "/checkout", C.token, {
       checkoutId: "chk-44444444",
       address: addr,
       shops: [
-        { shopId: A.shop.id, deliveryType: "delivery", paymentMethod: "cod" },
+        { shopId: A.shop.id, deliveryType: "delivery", paymentMethod: "khata" },
         { shopId: B.shop.id, deliveryType: "pickup", paymentMethod: "cod" },
       ],
     });
     const rA = co.json.data.results.find((x: any) => x.shopId === A.shop.id);
     const rB = co.json.data.results.find((x: any) => x.shopId === B.shop.id);
-    check("shop with changed stock fails, the other shop still orders", co.status === 201 && rA.ok === false && rB.ok === true, co.json.data.results);
-    check("failed shop's items stay in the cart", co.json.data.cart.groups.some((g: any) => g.shop.id === A.shop.id), co.json.data.cart);
+    check("one shop refuses, the other shop still orders", co.status === 201 && rA.ok === false && rB.ok === true, co.json.data.results);
+    check("refused shop's items stay in the cart", co.json.data.cart.groups.some((g: any) => g.shop.id === A.shop.id), co.json.data.cart);
+    await ProductStock.update({ current_stock: 0 }, { where: { shop_id: B.shop.id, product_id: B.product.id } });
+    await put(C.token, B.shop.id, B.product.id, 2);
+    co = await call("POST", "/checkout", C.token, { checkoutId: "chk-44444445", address: addr, shops: [{ shopId: B.shop.id, deliveryType: "pickup", paymentMethod: "cod" }] });
+    check("out-of-stock item still orders online (shop arranges it)", co.status === 201 && co.json.data.results[0].ok === true, co.json.data.results);
 
     console.log("Checkout isolation");
     co = await call("POST", "/checkout", D.token, { checkoutId: "chk-55555555", address: addr, shops: [{ shopId: A.shop.id, deliveryType: "delivery", paymentMethod: "cod" }] });

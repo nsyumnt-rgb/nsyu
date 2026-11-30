@@ -12,7 +12,9 @@ import ProductItemIcon from "../components/ProductItemIcon";
 import type { Product, Sale } from "../types";
 import Cart from "./Cart";
 import ReceivePaymentModal from "../components/ReceivePaymentModal";
+import CashRegisterModal from "../components/CashRegisterModal";
 import { ToastNotification, type ToastProps } from "../components/AnimatedFeedback";
+import { getOfflineQueue, syncOfflineSalesQueue, type OfflineSaleItem } from "../utils/offlineBillingQueue";
 
 /**
  * The POS Cart & Checkout, shown in place of the billing screen inside the
@@ -48,6 +50,7 @@ function BillingInner() {
   const [products, setProducts] = useState<Product[]>([]);
   const [recentSales, setRecentSales] = useState<Sale[]>([]);
   const [payingSale, setPayingSale] = useState<Sale | null>(null);
+  const [cashClosingOpen, setCashClosingOpen] = useState(false);
   const [loading, setLoading] = useState(true);
 
   // POS Store State
@@ -77,6 +80,66 @@ function BillingInner() {
   // Recent bills filter & search
   const [billListTab, setBillListTab] = useState<"all" | "paid" | "pending" | "cancelled">("all");
   const [billSearch, setBillSearch] = useState("");
+
+  // Offline Billing Queue State (Feature 184)
+  const [offlineQueue, setOfflineQueue] = useState<OfflineSaleItem[]>(getOfflineQueue);
+  const [syncingOffline, setSyncingOffline] = useState(false);
+  const [isOnline, setIsOnline] = useState(navigator.onLine);
+
+  useEffect(() => {
+    const handleOnline = async () => {
+      setIsOnline(true);
+      const queue = getOfflineQueue();
+      if (queue.length > 0) {
+        setSyncingOffline(true);
+        const res = await syncOfflineSalesQueue();
+        setSyncingOffline(false);
+        setOfflineQueue(getOfflineQueue());
+        if (res.synced > 0) {
+          loadData();
+          setToast({
+            type: "success",
+            title: "Offline Bills Synchronized",
+            subtitle: `Successfully synchronized ${res.synced} offline bill(s) with the server!`,
+          });
+        }
+      }
+    };
+    const handleOffline = () => setIsOnline(false);
+    const handleQueueChange = () => setOfflineQueue(getOfflineQueue());
+
+    window.addEventListener("online", handleOnline);
+    window.addEventListener("offline", handleOffline);
+    window.addEventListener("nsyu-offline-queue-changed", handleQueueChange);
+
+    return () => {
+      window.removeEventListener("online", handleOnline);
+      window.removeEventListener("offline", handleOffline);
+      window.removeEventListener("nsyu-offline-queue-changed", handleQueueChange);
+    };
+  }, []);
+
+  const handleManualSync = async () => {
+    if (syncingOffline) return;
+    setSyncingOffline(true);
+    const res = await syncOfflineSalesQueue();
+    setSyncingOffline(false);
+    setOfflineQueue(getOfflineQueue());
+    if (res.synced > 0) {
+      loadData();
+      setToast({
+        type: "success",
+        title: "Offline Bills Synchronized",
+        subtitle: `Successfully synced ${res.synced} bill(s).`,
+      });
+    } else if (res.failed > 0) {
+      setToast({
+        type: "error",
+        title: "Sync Failed",
+        subtitle: res.errors.join("; ") || "Could not sync bills",
+      });
+    }
+  };
 
   // Toast feedback
   const [toast, setToast] = useState<{
@@ -266,6 +329,43 @@ function BillingInner() {
 
   return (
     <div className="space-y-6 pb-24 lg:pb-12 max-w-7xl mx-auto">
+      {/* Offline POS Notification & Auto-Sync Banner (Feature 184) */}
+      {(!isOnline || offlineQueue.length > 0) && (
+        <div
+          className={`p-4 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs font-semibold shadow-xs ${
+            !isOnline
+              ? "bg-rose-50 border border-rose-200 text-rose-800"
+              : "bg-amber-50 border border-amber-200 text-amber-900"
+          }`}
+        >
+          <div className="flex items-center gap-3">
+            <span className="text-xl">{!isOnline ? "⚡📶" : "🔄"}</span>
+            <div>
+              <div className="font-bold text-sm">
+                {!isOnline
+                  ? "Network Offline — Billing continues in local queue mode."
+                  : "Offline Bills Pending Cloud Sync"}
+              </div>
+              <div className="text-[11.5px] opacity-80 mt-0.5">
+                {offlineQueue.length > 0
+                  ? `${offlineQueue.length} bill(s) stored locally on this terminal. Cash and counter billing operate smoothly.`
+                  : "All current bills are synced."}
+              </div>
+            </div>
+          </div>
+          {isOnline && offlineQueue.length > 0 && (
+            <button
+              type="button"
+              disabled={syncingOffline}
+              onClick={handleManualSync}
+              className="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold transition shadow-2xs shrink-0 self-start sm:self-auto disabled:opacity-50"
+            >
+              {syncingOffline ? "Synchronizing…" : `Sync ${offlineQueue.length} Bill${offlineQueue.length > 1 ? "s" : ""} Now 🔄`}
+            </button>
+          )}
+        </div>
+      )}
+
       {/* Top Banner: Staged Cart Notification & Quick Checkout */}
       {posCount > 0 && (
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 p-4 bg-emerald-50 border border-emerald-200 rounded-2xl shadow-xs">
@@ -334,6 +434,16 @@ function BillingInner() {
               Standard Shop Counter Rate
             </span>
           )}
+          <button
+            type="button"
+            onClick={() => setCashClosingOpen(true)}
+            className="px-3.5 py-1.5 rounded-xl border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-900 text-xs font-bold transition shadow-2xs flex items-center gap-1.5"
+            title="Reconcile daily cash register & shift summary"
+          >
+            <span>💰</span>
+            <span>Cash Closing</span>
+          </button>
+
           <button
             type="button"
             onClick={openCart}
@@ -760,6 +870,14 @@ function BillingInner() {
               subtitle: `₹${amt.toLocaleString("en-IN", { minimumFractionDigits: 2 })} received for ${bill.invoice_number}${bill.customer?.name ? ` · ${bill.customer.name}` : ""}.`,
             });
           }}
+        />
+      )}
+      {cashClosingOpen && (
+        <CashRegisterModal
+          isOpen={cashClosingOpen}
+          onClose={() => setCashClosingOpen(false)}
+          shopId={shopId || 1}
+          shopName={activeShop?.name || "Counter Register"}
         />
       )}
       {toast && (

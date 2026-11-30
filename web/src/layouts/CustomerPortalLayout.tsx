@@ -121,7 +121,7 @@ export default function CustomerPortalLayout() {
     { to: "/portal/home", label: "Home", active: path === "/portal/home" },
     { to: "/portal/catalog", label: "Shop", active: onCatalog && !catsOpen },
     { to: "/portal/orders", label: "My Orders", active: path.startsWith("/portal/orders") },
-    { to: "/portal/account", label: "My Account", active: ["/portal/account", "/portal/profile", "/portal/bills", "/portal/ledger", "/portal/wishlist", "/portal/notifications"].some((p) => path.startsWith(p)) },
+    { to: "/portal/account", label: "My Account", active: ["/portal/account", "/portal/profile", "/portal/bills", "/portal/ledger", "/portal/wishlist", "/portal/notifications", "/portal/wallet"].some((p) => path.startsWith(p)) },
   ];
 
   const Brand = (
@@ -461,6 +461,8 @@ export default function CustomerPortalLayout() {
 
 const ACCOUNT_LINKS = [
   { to: "/portal/account", label: "My account" },
+  { to: "/portal/wallet", label: "💰 Wallet & Rewards" },
+  { to: "/portal/tickets", label: "🎫 Support Tickets" },
   { to: "/portal/orders", label: "My orders" },
   { to: "/portal/bills", label: "Bills & invoices" },
   { to: "/portal/ledger", label: "Khata / statement" },

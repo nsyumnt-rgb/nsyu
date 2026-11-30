@@ -12,6 +12,7 @@ import {
 import { listCategories, createCategory } from "../api/categories";
 import { apiErrorMessage, resolveAssetUrl } from "../api/client";
 import ProductPhotos from "../components/ProductPhotos";
+import BulkProductEditorModal from "../components/BulkProductEditorModal";
 import { useAuthStore } from "../store/authStore";
 import { usePosStore } from "../store/posStore";
 import { byRecentChange } from "../utils/productRecency";
@@ -161,6 +162,7 @@ function ProductsInner() {
   const [showViewModal, setShowViewModal] = useState(false);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [showImportModal, setShowImportModal] = useState(false);
+  const [showBulkEditModal, setShowBulkEditModal] = useState(false);
 
   // Import Modal states
   const [importStep, setImportStep] = useState<"upload" | "preview" | "success">("upload");
@@ -285,6 +287,7 @@ function ProductsInner() {
     mrp: "",
     min_stock: "5",
     opening_stock: "10",
+    video_url: "",
   });
   const [saving, setSaving] = useState(false);
   const [modalError, setModalError] = useState<string | null>(null);
@@ -473,6 +476,7 @@ function ProductsInner() {
       mrp: String(p.mrp || 0),
       min_stock: String(p.min_stock || 5),
       opening_stock: String(p.stocks?.[0]?.current_stock || 0),
+      video_url: p.video_url || "",
     });
     setModalError(null);
     setShowEditModal(true);
@@ -494,6 +498,7 @@ function ProductsInner() {
         selling_price: Number(form.selling_price) || 0,
         mrp: Number(form.mrp) || 0,
         min_stock: Number(form.min_stock) || 0,
+        video_url: form.video_url?.trim() || undefined,
       });
       setShowEditModal(false);
       loadData();
@@ -518,6 +523,7 @@ function ProductsInner() {
       mrp: "",
       min_stock: "5",
       opening_stock: "10",
+      video_url: "",
     });
     setModalError(null);
     setShowAddModal(true);
@@ -575,6 +581,7 @@ function ProductsInner() {
         selling_price: Number(form.selling_price) || 0,
         mrp: Number(form.mrp) || 0,
         min_stock: Number(form.min_stock) || 5,
+        video_url: form.video_url?.trim() || undefined,
         opening_stock: shopId && form.opening_stock ? { shopId, quantity: Number(form.opening_stock) } : undefined,
       });
       setShowAddModal(false);
@@ -657,6 +664,16 @@ function ProductsInner() {
               <line x1="12" y1="15" x2="12" y2="3" />
             </svg>
             <span>Export</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setShowBulkEditModal(true)}
+            className="px-3.5 py-2 bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 font-bold rounded-xl text-xs transition shadow-xs flex items-center gap-1.5"
+            title="Fast batch stock and price adjustments across products"
+          >
+            <span className="text-sm">⚡</span>
+            <span>Bulk Stock & Price</span>
           </button>
 
           <button
@@ -1316,6 +1333,16 @@ function ProductsInner() {
                   />
                 </div>
 
+                <div className="col-span-2">
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Product Video Link (YouTube / Vimeo / MP4)</label>
+                  <input
+                    value={form.video_url}
+                    onChange={(e) => setForm({ ...form, video_url: e.target.value })}
+                    placeholder="https://www.youtube.com/watch?v=..."
+                    className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 focus:border-blue-500 focus:outline-none"
+                  />
+                </div>
+
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
                     Purchase Price (₹)
@@ -1496,6 +1523,16 @@ function ProductsInner() {
                   <input
                     value={form.brand}
                     onChange={(e) => setForm({ ...form, brand: e.target.value })}
+                    className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 focus:border-blue-500 focus:outline-none"
+                  />
+                </div>
+
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Product Video Link (YouTube / Vimeo / MP4)</label>
+                  <input
+                    value={form.video_url}
+                    onChange={(e) => setForm({ ...form, video_url: e.target.value })}
+                    placeholder="https://www.youtube.com/watch?v=..."
                     className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 focus:border-blue-500 focus:outline-none"
                   />
                 </div>
@@ -2295,6 +2332,14 @@ function ProductsInner() {
           </div>
         </div>
       )}
+
+      {/* BULK PRODUCT EDITOR MODAL */}
+      <BulkProductEditorModal
+        isOpen={showBulkEditModal}
+        onClose={() => setShowBulkEditModal(false)}
+        products={products}
+        onSuccess={loadData}
+      />
 
     </div>
   );

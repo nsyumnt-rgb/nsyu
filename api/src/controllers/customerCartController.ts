@@ -1,6 +1,6 @@
 import { Request, Response } from "express";
 import { marketplaceVisibleWhere } from "../utils/productVisibility";
-import { CustomerCart, CustomerCartItem, Product, ProductStock, ProductImage, Category, Shop } from "../models";
+import { CustomerCart, CustomerCartItem, Product, ProductStock, ProductImage, Category, Shop, ProductVariant } from "../models";
 
 function round2(n: number): number {
   return Math.round(n * 100) / 100;
@@ -65,7 +65,26 @@ export async function getCart(req: Request, res: Response) {
         continue;
       }
 
-      const effectivePrice = product.live_price && Number(product.live_price) > 0 ? product.live_price : product.selling_price;
+      let effectivePrice = product.live_price && Number(product.live_price) > 0 ? product.live_price : product.selling_price;
+      let variantTitle: string | null = item.variant_title || null;
+      let itemSku = product.sku;
+
+      const stockRow = product.stocks?.[0];
+      const rawStock = stockRow ? Number(stockRow.current_stock || 0) : 0;
+      let availableStock = rawStock > 0 ? rawStock : 999;
+
+      if (item.variant_id) {
+        const variant = await ProductVariant.findByPk(item.variant_id);
+        if (variant) {
+          if (Number(variant.selling_price) > 0) effectivePrice = variant.selling_price;
+          variantTitle = variant.title;
+          if (variant.sku) itemSku = variant.sku;
+          if (variant.current_stock !== undefined && variant.current_stock !== null) {
+            availableStock = Number(variant.current_stock);
+          }
+        }
+      }
+
       const rate = round2(Number(effectivePrice || 0));
       const discPercent = round2(Number(product.discount || 0));
       const gstPercent = shopDefaultGst > 0 ? round2(Number(product.tax_percent) || shopDefaultGst) : 0;
@@ -80,10 +99,6 @@ export async function getCart(req: Request, res: Response) {
       taxAmount = round2(taxAmount + lineTax);
       totalDiscount = round2(totalDiscount + lineDisc);
 
-      const stockRow = product.stocks?.[0];
-      const rawStock = stockRow ? Number(stockRow.current_stock || 0) : 0;
-      const availableStock = rawStock > 0 ? rawStock : 999;
-
       let warning: string | undefined = undefined;
       if (rawStock <= 0) {
         warning = "Low/out of shop stock — shop will arrange for you";
@@ -96,8 +111,10 @@ export async function getCart(req: Request, res: Response) {
       items.push({
         id: item.id,
         productId: product.id,
-        name: product.name,
-        sku: product.sku,
+        variantId: item.variant_id || null,
+        variantTitle: variantTitle || null,
+        name: variantTitle ? `${product.name} (${variantTitle})` : product.name,
+        sku: itemSku,
         brand: product.brand,
         category: (product as any).category?.name || product.brand || null,
         imageUrl: primaryImg ? primaryImg.url : null,
@@ -139,7 +156,7 @@ export async function setCartItem(req: Request, res: Response) {
     const shopId = req.customer!.shopId;
     const ownerId = req.customer!.ownerId;
     const productId = Number(req.params.productId);
-    const { quantity } = req.body;
+    const { quantity, variantId } = req.body;
 
     if (quantity === undefined || quantity === null) {
       return res.status(400).json({ success: false, message: "quantity is required" });
@@ -189,6 +206,17 @@ export async function setCartItem(req: Request, res: Response) {
     // Note: Online orders allow adding to cart even if stock is low or 0,
     // so the shop can arrange the products from distributors upon order.
 
+    // Check if variant exists and matches product
+    let variantTitle: string | null = null;
+    let validVariantId: number | null = null;
+    if (variantId) {
+      const v = await ProductVariant.findOne({ where: { id: Number(variantId), product_id: productId } });
+      if (v) {
+        validVariantId = v.id;
+        variantTitle = v.title;
+      }
+    }
+
     // Upsert cart item
     const existingItem = await CustomerCartItem.findOne({
       where: { cart_id: cart.id, product_id: productId },
@@ -196,11 +224,17 @@ export async function setCartItem(req: Request, res: Response) {
 
     if (existingItem) {
       existingItem.quantity = qty;
+      if (variantId !== undefined) {
+        existingItem.variant_id = validVariantId;
+        existingItem.variant_title = variantTitle;
+      }
       await existingItem.save();
     } else {
       await CustomerCartItem.create({
         cart_id: cart.id,
         product_id: productId,
+        variant_id: validVariantId,
+        variant_title: variantTitle,
         quantity: qty,
       });
     }

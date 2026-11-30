@@ -17,6 +17,8 @@ import {
   salaryReport,
   payrollReport,
   advanceReport,
+  getDemandForecast,
+  getSalesHeatmap,
 } from "../controllers/reportController";
 
 const router = Router();
@@ -38,5 +40,9 @@ router.get("/attendance", attendanceReport);
 router.get("/salary", salaryReport);
 router.get("/payroll", payrollReport);
 router.get("/advances", advanceReport);
+
+// Advanced Predictive Analytics & Heatmaps (Features 294, 295)
+router.get("/demand-forecast", getDemandForecast);
+router.get("/sales-heatmap", getSalesHeatmap);
 
 export default router;

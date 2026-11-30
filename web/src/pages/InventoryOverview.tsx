@@ -8,12 +8,13 @@ import { usePermission } from "../hooks/usePermission";
 import { useAuthStore } from "../store/authStore";
 import RequireModule from "../components/RequireModule";
 import ProductItemIcon from "../components/ProductItemIcon";
+import DemandForecastTable from "../components/DemandForecastTable";
 import type { InventoryTransaction, Product } from "../types";
 import { EmptyState, Icon, Meter, PageHeader, Pagination, SearchInput, Segmented, StatCard, Toast } from "../components/ui";
 
 /* Marketplace wireframe — board 15 (Inventory). */
 
-type Tab = "all" | "low" | "out" | "movements";
+type Tab = "all" | "low" | "out" | "movements" | "forecast";
 type Reason = "count" | "damaged" | "return" | "other";
 
 const REASONS: { key: Reason; label: string; hint: string }[] = [
@@ -51,7 +52,7 @@ function InventoryInner() {
   const shopId = useAuthStore((s) => s.shopId);
   const [params, setParams] = useSearchParams();
   const tabParam = params.get("tab") as Tab | null;
-  const tab: Tab = tabParam && ["all", "low", "out", "movements"].includes(tabParam) ? tabParam : "all";
+  const tab: Tab = tabParam && ["all", "low", "out", "movements", "forecast"].includes(tabParam) ? tabParam : "all";
   const setTab = (t: Tab) => setParams(t === "all" ? {} : { tab: t });
 
   const [products, setProducts] = useState<Product[]>([]);
@@ -259,10 +260,11 @@ function InventoryInner() {
                 { key: "all", label: "All stock", count: kpi.skus },
                 { key: "low", label: "Low", count: kpi.low, tone: "amber" },
                 { key: "out", label: "Out", count: kpi.out, tone: "rose" },
+                { key: "forecast", label: "Demand Forecast" },
                 { key: "movements", label: "Movements" },
               ]}
             />
-            {tab !== "movements" && <SearchInput className="md:w-[260px]" value={search} onChange={setSearch} placeholder="Search name, SKU or barcode…" />}
+            {tab !== "movements" && tab !== "forecast" && <SearchInput className="md:w-[260px]" value={search} onChange={setSearch} placeholder="Search name, SKU or barcode…" />}
           </div>
 
           {error && (
@@ -271,7 +273,11 @@ function InventoryInner() {
             </div>
           )}
 
-          {tab === "movements" ? (
+          {tab === "forecast" ? (
+            <div className="p-3 sm:p-4">
+              <DemandForecastTable />
+            </div>
+          ) : tab === "movements" ? (
             <MovementList moves={moves} loading={loading} full />
           ) : loading ? (
             <div className="p-5 space-y-3">

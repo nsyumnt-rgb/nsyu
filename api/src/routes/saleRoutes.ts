@@ -12,11 +12,17 @@ import {
   downloadBillPdf,
   sendSaleEmail,
   updateSale,
+  getCashRegisterDailySummary,
+  closeCashRegister,
 } from "../controllers/saleController";
 
 const router = Router();
 
 router.use(authenticate, requireShop);
+
+// Cash Register & Shift Closing (Feature 182)
+router.get("/register/summary", requirePermission("billing", "view"), getCashRegisterDailySummary);
+router.post("/register/close", requirePermission("billing", "create"), closeCashRegister);
 
 router.get("/", requirePermission("sales", "view"), listSales);
 router.get("/:saleId", requirePermission("sales", "view"), getSale);

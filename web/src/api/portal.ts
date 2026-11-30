@@ -285,3 +285,150 @@ export async function updatePortalMessagePrefsApi(data: Partial<PortalMessagePre
   const res = await portalApi.put("/customer-portal/me/message-preferences", data);
   return res.data.data;
 }
+
+/* ---------------- Wallet & Loyalty Rewards (Features 104, 105, 107) ---------------- */
+export interface WalletTransaction {
+  id: number;
+  type: string;
+  amount: number;
+  points: number;
+  balanceAfter: number;
+  pointsAfter: number;
+  description: string;
+  createdAt: string;
+}
+
+export interface CustomerWalletData {
+  id: number;
+  cashbackBalance: number;
+  loyaltyPoints: number;
+  referralCode: string;
+  status: string;
+  transactions: WalletTransaction[];
+}
+
+export async function getCustomerWalletApi(): Promise<CustomerWalletData> {
+  const res = await portalApi.get("/customer-portal/wallet");
+  return res.data?.data;
+}
+
+export async function redeemLoyaltyPointsApi(points: number, cartTotal: number) {
+  const res = await portalApi.post("/customer-portal/wallet/redeem-points", { points, cartTotal });
+  return res.data;
+}
+
+export async function applyReferralCodeApi(code: string) {
+  const res = await portalApi.post("/customer-portal/wallet/apply-referral", { code });
+  return res.data;
+}
+
+/* ---------------- Self-Service Order Returns & Replacements (Features 82, 83) ---------------- */
+export interface CreateOrderReturnPayload {
+  requestType: "return" | "replacement";
+  reason: string;
+  itemDetails: Array<{
+    product_id: number;
+    product_name: string;
+    quantity: number;
+    amount: number;
+  }>;
+  customerComments?: string;
+  imageUrl?: string;
+}
+
+export async function createOrderReturnRequestApi(orderId: number, payload: CreateOrderReturnPayload) {
+  const res = await portalApi.post(`/customer-portal/orders/${orderId}/returns`, payload);
+  return res.data;
+}
+
+export async function getOrderReturnRequestsApi(orderId: number) {
+  const res = await portalApi.get(`/customer-portal/orders/${orderId}/returns`);
+  return res.data?.data || [];
+}
+
+export async function listCustomerReturnsApi() {
+  const res = await portalApi.get("/customer-portal/returns");
+  return res.data?.data || [];
+}
+
+/* ---------------- Customer Support Tickets (Feature 108) ---------------- */
+export interface TicketMessageItem {
+  sender: "customer" | "support";
+  senderName: string;
+  text: string;
+  timestamp: string;
+}
+
+export interface SupportTicketItem {
+  id: number;
+  ticket_number: string;
+  shop_id: number;
+  customer_id: number;
+  customer_name: string;
+  order_id?: number | null;
+  category: "order_status" | "delivery_delay" | "payment_issue" | "return_refund" | "product_defect" | "general";
+  priority: "low" | "medium" | "high" | "urgent";
+  status: "open" | "in_progress" | "resolved" | "closed";
+  subject: string;
+  message: string;
+  messages?: TicketMessageItem[] | null;
+  resolved_at?: string | null;
+  createdAt: string;
+  updatedAt: string;
+  shop?: {
+    id: number;
+    name: string;
+    code: string;
+    phone?: string;
+    email?: string;
+  };
+}
+
+export async function listCustomerTicketsApi(): Promise<SupportTicketItem[]> {
+  const res = await portalApi.get("/customer-portal/tickets");
+  return res.data?.data || [];
+}
+
+export async function getCustomerTicketDetailApi(id: number): Promise<SupportTicketItem> {
+  const res = await portalApi.get(`/customer-portal/tickets/${id}`);
+  return res.data?.data;
+}
+
+export async function createCustomerTicketApi(data: {
+  subject: string;
+  category: string;
+  message: string;
+  priority?: string;
+  orderId?: number;
+  shopId?: number;
+}) {
+  const res = await portalApi.post("/customer-portal/tickets", data);
+  return res.data;
+}
+
+export async function replyCustomerTicketApi(id: number, text: string) {
+  const res = await portalApi.post(`/customer-portal/tickets/${id}/reply`, { text });
+  return res.data;
+}
+
+/* ---------------- Tiered VIP Customer Clubs (Feature 106) ---------------- */
+export interface CustomerMembershipData {
+  tier: "bronze" | "silver" | "gold" | "platinum";
+  tierTitle: string;
+  tierMultiplier: number;
+  lifetimeSpend: number;
+  currentPoints: number;
+  nextTier: "silver" | "gold" | "platinum" | null;
+  targetSpend: number;
+  targetPoints: number;
+  spendNeeded: number;
+  progressPercent: number;
+  perks: string[];
+}
+
+export async function getCustomerMembershipApi(): Promise<CustomerMembershipData | null> {
+  const res = await portalApi.get<{ success: boolean; data: CustomerMembershipData }>(
+    "/customer-portal/membership"
+  );
+  return res.data?.data || null;
+}

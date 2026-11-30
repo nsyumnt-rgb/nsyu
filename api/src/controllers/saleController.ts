@@ -17,6 +17,7 @@ import {
   ProductStock,
   Order,
   OrderStatusHistory,
+  CashRegisterSession,
 } from "../models";
 import { PAYMENT_METHODS, PaymentMethod, computeBillPaymentStatus } from "../models/Sale";
 import { recordStockMovement } from "../utils/inventory";
@@ -1350,6 +1351,209 @@ export async function updateSale(req: Request, res: Response) {
     return res.json({ success: true, data: sale });
   } catch (err: any) {
     return res.status(500).json({ success: false, message: err.message });
+  }
+}
+
+/** Daily Cash Register Closing summary report (Feature 182) */
+export async function getCashRegisterDailySummary(req: Request, res: Response) {
+  try {
+    const ownerId = req.auth!.ownerId;
+    const shopId = Number(req.query.shopId || req.auth!.shopId);
+    if (!shopId) return res.status(400).json({ success: false, message: "shopId is required" });
+
+    const dateStr = String(req.query.date || new Date().toISOString().slice(0, 10));
+    const startOfDay = new Date(`${dateStr}T00:00:00.000Z`);
+    const endOfDay = new Date(`${dateStr}T23:59:59.999Z`);
+
+    const session = await CashRegisterSession.findOne({
+      where: { owner_id: ownerId, shop_id: shopId, session_date: dateStr },
+    });
+
+    const sales = await Sale.findAll({
+      where: {
+        owner_id: ownerId,
+        shop_id: shopId,
+        invoice_date: { [Op.between]: [startOfDay, endOfDay] },
+        status: { [Op.ne]: "cancelled" },
+      },
+    });
+
+    let cashSales = 0;
+    let upiSales = 0;
+    let cardSales = 0;
+    let khataSales = 0;
+    let totalSales = 0;
+
+    for (const s of sales) {
+      const total = Number(s.total_amount) || 0;
+      const paid = Number(s.paid_amount) || 0;
+      const method = String(s.payment_method || "cash").toLowerCase();
+
+      totalSales += total;
+
+      if (s.status === "paid" || paid > 0) {
+        if (method.includes("cash")) cashSales += paid;
+        else if (method.includes("upi")) upiSales += paid;
+        else if (method.includes("card")) cardSales += paid;
+        else cashSales += paid;
+      }
+
+      if (Number(s.due_amount) > 0 || method.includes("credit") || method.includes("khata")) {
+        khataSales += Number(s.due_amount) || (total - paid);
+      }
+    }
+
+    const returns = await SaleReturn.findAll({
+      where: {
+        owner_id: ownerId,
+        shop_id: shopId,
+        return_date: { [Op.between]: [startOfDay, endOfDay] },
+      },
+    });
+
+    const returnsAmount = returns.reduce((acc, r) => acc + (Number(r.refund_amount) || 0), 0);
+    const openingCash = session ? Number(session.opening_cash) : 0;
+    const expectedCash = round2(openingCash + cashSales - returnsAmount);
+
+    return res.json({
+      success: true,
+      data: {
+        sessionDate: dateStr,
+        shopId,
+        status: session?.status || "open",
+        openingCash,
+        cashSales: round2(cashSales),
+        upiSales: round2(upiSales),
+        cardSales: round2(cardSales),
+        khataSales: round2(khataSales),
+        returnsAmount: round2(returnsAmount),
+        totalSales: round2(totalSales),
+        expectedCash,
+        actualCash: session?.actual_cash !== undefined ? Number(session.actual_cash) : expectedCash,
+        difference: session ? Number(session.difference) : 0,
+        billsCount: sales.length,
+        closedAt: session?.closed_at || null,
+        notes: session?.notes || null,
+      },
+    });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, message: err.message || "Failed to load cash register summary" });
+  }
+}
+
+/** Close and reconcile the daily cash register (Feature 182) */
+export async function closeCashRegister(req: Request, res: Response) {
+  try {
+    const ownerId = req.auth!.ownerId;
+    const { shopId, date, openingCash, actualCash, notes } = req.body;
+    if (!shopId) return res.status(400).json({ success: false, message: "shopId is required" });
+
+    const dateStr = String(date || new Date().toISOString().slice(0, 10));
+    const startOfDay = new Date(`${dateStr}T00:00:00.000Z`);
+    const endOfDay = new Date(`${dateStr}T23:59:59.999Z`);
+
+    const sales = await Sale.findAll({
+      where: {
+        owner_id: ownerId,
+        shop_id: Number(shopId),
+        invoice_date: { [Op.between]: [startOfDay, endOfDay] },
+        status: { [Op.ne]: "cancelled" },
+      },
+    });
+
+    let cashSales = 0;
+    let upiSales = 0;
+    let cardSales = 0;
+    let khataSales = 0;
+
+    for (const s of sales) {
+      const paid = Number(s.paid_amount) || 0;
+      const method = String(s.payment_method || "cash").toLowerCase();
+      if (s.status === "paid" || paid > 0) {
+        if (method.includes("cash")) cashSales += paid;
+        else if (method.includes("upi")) upiSales += paid;
+        else if (method.includes("card")) cardSales += paid;
+        else cashSales += paid;
+      }
+      if (Number(s.due_amount) > 0) khataSales += Number(s.due_amount);
+    }
+
+    const returns = await SaleReturn.findAll({
+      where: {
+        owner_id: ownerId,
+        shop_id: Number(shopId),
+        return_date: { [Op.between]: [startOfDay, endOfDay] },
+      },
+    });
+    const returnsAmount = returns.reduce((acc, r) => acc + (Number(r.refund_amount) || 0), 0);
+
+    const openCash = Number(openingCash || 0);
+    const expectedCash = round2(openCash + cashSales - returnsAmount);
+    const actCash = Number(actualCash || 0);
+    const difference = round2(actCash - expectedCash);
+
+    let session = await CashRegisterSession.findOne({
+      where: { owner_id: ownerId, shop_id: Number(shopId), session_date: dateStr },
+    });
+
+    if (session) {
+      session.opening_cash = openCash;
+      session.cash_sales = round2(cashSales);
+      session.upi_sales = round2(upiSales);
+      session.card_sales = round2(cardSales);
+      session.khata_sales = round2(khataSales);
+      session.returns_amount = round2(returnsAmount);
+      session.expected_cash = expectedCash;
+      session.actual_cash = actCash;
+      session.difference = difference;
+      session.bills_count = sales.length;
+      session.status = "closed";
+      session.notes = notes || null;
+      session.closed_at = new Date();
+      await session.save();
+    } else {
+      session = await CashRegisterSession.create({
+        owner_id: ownerId,
+        shop_id: Number(shopId),
+        session_date: dateStr,
+        opening_cash: openCash,
+        cash_sales: round2(cashSales),
+        upi_sales: round2(upiSales),
+        card_sales: round2(cardSales),
+        khata_sales: round2(khataSales),
+        returns_amount: round2(returnsAmount),
+        expected_cash: expectedCash,
+        actual_cash: actCash,
+        difference,
+        bills_count: sales.length,
+        status: "closed",
+        notes: notes || null,
+        closed_at: new Date(),
+      });
+    }
+
+    await logAudit({
+      req,
+      module: "sales",
+      action: "close_cash_register",
+      entityType: "CashRegisterSession",
+      entityId: session.id,
+      details: {
+        date: dateStr,
+        expectedCash,
+        actualCash: actCash,
+        difference,
+        notes,
+      },
+    });
+
+    return res.json({
+      success: true,
+      message: "Cash register closed and reconciled successfully",
+      data: session,
+    });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, message: err.message || "Failed to close cash register" });
   }
 }
 

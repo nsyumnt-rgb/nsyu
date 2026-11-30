@@ -1,7 +1,7 @@
 import { Request, Response } from "express";
 import crypto from "crypto";
 import { Op } from "sequelize";
-import { Customer, CustomerAccount, EmailNotification, Shop } from "../models";
+import { Customer, CustomerAccount, EmailNotification, Shop, CustomerCart, CustomerCartItem, Product, Order } from "../models";
 import {
   MessagingSettings,
   MessageTemplate,
@@ -971,4 +971,154 @@ export async function receiveWebhook(req: Request, res: Response) {
     console.warn("[MESSAGING] webhook processing error:", err?.message || err);
   }
   return res.sendStatus(200);
+}
+
+/* ---------------- Abandoned Cart Recovery (Feature 243) ---------------- */
+
+export async function getAbandonedCarts(req: Request, res: Response) {
+  try {
+    const shopId = Number(req.auth!.shopId);
+    // Find customer carts for this shop updated more than 1 hour ago (and within the last 14 days)
+    const oneHourAgo = new Date(Date.now() - 60 * 60 * 1000);
+    const fourteenDaysAgo = new Date(Date.now() - 14 * 24 * 60 * 60 * 1000);
+
+    const carts = await CustomerCart.findAll({
+      where: {
+        shop_id: shopId,
+        updated_at: {
+          [Op.lt]: oneHourAgo,
+          [Op.gte]: fourteenDaysAgo,
+        },
+      },
+      order: [["updated_at", "DESC"]],
+      limit: 50,
+    });
+
+    const results: any[] = [];
+
+    for (const c of carts) {
+      const items = await CustomerCartItem.findAll({
+        where: { cart_id: c.id },
+      });
+
+      if (!items || items.length === 0) continue;
+
+      const customer = await CustomerAccount.findByPk(c.customer_id);
+      if (!customer) continue;
+
+      // Check if the customer placed an order with this shop after the cart was updated
+      const recentOrder = await Order.findOne({
+        where: {
+          customer_account_id: c.customer_id,
+          shop_id: shopId,
+          created_at: { [Op.gte]: c.updated_at },
+        },
+      });
+
+      if (recentOrder) {
+        // Converted, not abandoned
+        continue;
+      }
+
+      // Collect product details & totals
+      let totalValue = 0;
+      let totalQty = 0;
+      const productSummaries: any[] = [];
+
+      for (const it of items) {
+        const prod = await Product.findByPk(it.product_id);
+        const price = prod ? Number(prod.selling_price) : 0;
+        const qty = Number(it.quantity) || 1;
+        totalValue += price * qty;
+        totalQty += qty;
+
+        productSummaries.push({
+          productId: it.product_id,
+          name: prod ? prod.name : `Product #${it.product_id}`,
+          price,
+          quantity: qty,
+          variantTitle: it.variant_title,
+        });
+      }
+
+      if (totalQty === 0) continue;
+
+      const cust = await Customer.findByPk(customer.customer_id);
+      const custName = cust?.name || customer.phone || "Shopper";
+
+      const ageMs = Date.now() - new Date(c.updated_at).getTime();
+      const ageHours = Math.floor(ageMs / (1000 * 60 * 60));
+
+      results.push({
+        cartId: c.id,
+        customerId: customer.id,
+        customerName: custName,
+        customerPhone: customer.phone || cust?.phone,
+        customerEmail: customer.email || cust?.email,
+        itemCount: totalQty,
+        totalValue: Math.round(totalValue * 100) / 100,
+        items: productSummaries,
+        lastActiveAt: c.updated_at,
+        ageHours,
+      });
+    }
+
+    return res.json({ success: true, data: results });
+  } catch (err: any) {
+    console.error("Error in getAbandonedCarts:", err);
+    return res.status(500).json({ success: false, message: "Failed to fetch abandoned carts" });
+  }
+}
+
+export async function sendAbandonedCartReminder(req: Request, res: Response) {
+  try {
+    const shopId = Number(req.auth!.shopId);
+    const cartId = Number(req.params.cartId);
+    const { couponCode = "WELCOME10" } = req.body || {};
+
+    const cart = await CustomerCart.findOne({ where: { id: cartId, shop_id: shopId } });
+    if (!cart) return fail(res, 404, "Cart not found");
+
+    const customer = await CustomerAccount.findByPk(cart.customer_id);
+    if (!customer) return fail(res, 404, "Customer not found");
+
+    const shop = await Shop.findByPk(shopId);
+    const shopName = shop?.name || "our store";
+
+    const items = await CustomerCartItem.findAll({ where: { cart_id: cart.id } });
+    let totalValue = 0;
+    for (const it of items) {
+      const prod = await Product.findByPk(it.product_id);
+      totalValue += (prod ? Number(prod.selling_price) : 0) * Number(it.quantity || 1);
+    }
+
+    const cust = await Customer.findByPk(customer.customer_id);
+    const customerName = cust?.name || customer.phone || "Valued Shopper";
+    const cartLink = `${apiBase(req)}/market/cart`;
+
+    const reminderText = `Hi ${customerName}! 🛍️ You left ${items.length} item(s) worth ₹${Math.round(totalValue)} in your cart at ${shopName}.\n\nComplete your order now: ${cartLink}\n\nUse promo code ${couponCode} for an instant discount at checkout!`;
+
+    // Construct WhatsApp Click-to-Chat URL
+    let waUrl = "";
+    if (customer.phone) {
+      const cleanPhone = customer.phone.replace(/\D/g, "");
+      const formattedPhone = cleanPhone.length === 10 ? `91${cleanPhone}` : cleanPhone;
+      waUrl = `https://api.whatsapp.com/send?phone=${formattedPhone}&text=${encodeURIComponent(reminderText)}`;
+    }
+
+    return res.json({
+      success: true,
+      message: "Abandoned cart reminder prepared successfully",
+      data: {
+        customerName,
+        customerPhone: customer.phone,
+        customerEmail: customer.email,
+        reminderText,
+        waUrl,
+      },
+    });
+  } catch (err: any) {
+    console.error("Error in sendAbandonedCartReminder:", err);
+    return res.status(500).json({ success: false, message: "Failed to send reminder" });
+  }
 }

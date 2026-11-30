@@ -7,6 +7,8 @@ import { listProducts } from "../api/products";
 import { getOrders, updateOrderStatus, type OrderRecord } from "../api/orders";
 import ReferenceLink from "../components/ReferenceLink";
 import ProductItemIcon from "../components/ProductItemIcon";
+import SalesHeatmapCard from "../components/SalesHeatmapCard";
+import DemandForecastTable from "../components/DemandForecastTable";
 import { Avatar, DeltaPill, EmptyState, Icon, Meter, Segmented, StatCard, TONE, Toast } from "../components/ui";
 
 /* ───────────────────────── period helpers ───────────────────────── */
@@ -435,6 +437,12 @@ export default function Dashboard() {
           </>
         )}
       </section>
+
+      {/* Sales Heatmap & Demand Forecast Analytics (Features 294, 295) */}
+      <div className="space-y-5">
+        <SalesHeatmapCard />
+        <DemandForecastTable />
+      </div>
 
       {/* Top customer dues + Operations Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">

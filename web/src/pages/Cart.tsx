@@ -5,6 +5,7 @@ import { useAuthStore } from "../store/authStore";
 import { resolveAssetUrl, apiErrorMessage } from "../api/client";
 import { listCustomers, createCustomer } from "../api/customers";
 import { createSale, downloadInvoicePdf, sendSaleEmail } from "../api/sales";
+import { enqueueOfflineSale } from "../utils/offlineBillingQueue";
 import { createOrder } from "../api/orders";
 import { Icon } from "../components/ui";
 import ProductItemIcon from "../components/ProductItemIcon";
@@ -288,6 +289,7 @@ export default function Cart({ onClose }: { onClose?: () => void } = {}) {
 
   async function handleCheckout() {
     const errors: string[] = [];
+    const selectedCustomer = customers.find((c) => c.id === Number(selectedCustomerId));
     if (!selectedCustomerId) {
       errors.push("Customer is required. Please select or add a customer.");
     }
@@ -320,9 +322,39 @@ export default function Cart({ onClose }: { onClose?: () => void } = {}) {
     }
 
     setProcessing(true);
+    const rateLabel = priceSource === "live" ? "Live Price" : "Selling Price";
+
+    // Offline POS billing mode (Feature 184)
+    if (!navigator.onLine) {
+      const offlineSale = enqueueOfflineSale(
+        {
+          customerId: selectedCustomerId ? Number(selectedCustomerId) : undefined,
+          customerEmail: selectedCustomer?.email || undefined,
+          items: items.map((c) => ({
+            productId: c.product.id,
+            quantity: c.quantity,
+            unitPrice: c.unitPrice,
+          })),
+          overallDiscount: discount,
+          paymentMethod: paymentMethod,
+          paidAmount: paidNow,
+          notes:
+            `POS Bill from Cart (${rateLabel}) [OFFLINE]` +
+            (changeDue > 0 ? ` · Cash received ${formatINR(received)}, change ${formatINR(changeDue)}` : ""),
+        },
+        selectedCustomer?.name || "Counter Customer",
+        grandTotal
+      );
+      clearCart();
+      setAmountReceived("");
+      setPayMode("full");
+      setDiscountAmount(0);
+      setProcessing(false);
+      setSavedModalSale(offlineSale);
+      return;
+    }
+
     try {
-      const rateLabel = priceSource === "live" ? "Live Price" : "Selling Price";
-      const selectedCustomer = customers.find((c) => c.id === Number(selectedCustomerId));
       const res = await createSale({
         customerId: Number(selectedCustomerId),
         customerEmail: selectedCustomer?.email || undefined,
@@ -346,6 +378,33 @@ export default function Cart({ onClose }: { onClose?: () => void } = {}) {
       setDiscountAmount(0);
       setSavedModalSale(newSale);
     } catch (err: any) {
+      if (!navigator.onLine || !err.response || err.code === "ERR_NETWORK" || err.message?.includes("Network Error")) {
+        const offlineSale = enqueueOfflineSale(
+          {
+            customerId: selectedCustomerId ? Number(selectedCustomerId) : undefined,
+            customerEmail: selectedCustomer?.email || undefined,
+            items: items.map((c) => ({
+              productId: c.product.id,
+              quantity: c.quantity,
+              unitPrice: c.unitPrice,
+            })),
+            overallDiscount: discount,
+            paymentMethod: paymentMethod,
+            paidAmount: paidNow,
+            notes:
+              `POS Bill from Cart (${rateLabel}) [OFFLINE RECOVERY]` +
+              (changeDue > 0 ? ` · Cash received ${formatINR(received)}, change ${formatINR(changeDue)}` : ""),
+          },
+          selectedCustomer?.name || "Counter Customer",
+          grandTotal
+        );
+        clearCart();
+        setAmountReceived("");
+        setPayMode("full");
+        setDiscountAmount(0);
+        setSavedModalSale(offlineSale);
+        return;
+      }
       setFailureReason(apiErrorMessage(err, "Could not save bill. Please try again."));
     } finally {
       setProcessing(false);

@@ -5,13 +5,15 @@ export interface CustomerCartItemAttributes {
   id: number;
   cart_id: number;
   product_id: number;
+  variant_id?: number | null;
+  variant_title?: string | null;
   quantity: number;
   created_at?: Date;
   updated_at?: Date;
 }
 
 export interface CustomerCartItemCreationAttributes
-  extends Optional<CustomerCartItemAttributes, "id" | "quantity" | "created_at" | "updated_at"> {}
+  extends Optional<CustomerCartItemAttributes, "id" | "variant_id" | "variant_title" | "quantity" | "created_at" | "updated_at"> {}
 
 export class CustomerCartItem
   extends Model<CustomerCartItemAttributes, CustomerCartItemCreationAttributes>
@@ -20,6 +22,8 @@ export class CustomerCartItem
   public id!: number;
   public cart_id!: number;
   public product_id!: number;
+  public variant_id?: number | null;
+  public variant_title?: string | null;
   public quantity!: number;
   public readonly created_at!: Date;
   public readonly updated_at!: Date;
@@ -30,6 +34,8 @@ CustomerCartItem.init(
     id: { type: DataTypes.BIGINT, autoIncrement: true, primaryKey: true },
     cart_id: { type: DataTypes.BIGINT, allowNull: false },
     product_id: { type: DataTypes.INTEGER, allowNull: false },
+    variant_id: { type: DataTypes.INTEGER, allowNull: true },
+    variant_title: { type: DataTypes.STRING(150), allowNull: true },
     quantity: { type: DataTypes.DECIMAL(10, 2), allowNull: false, defaultValue: 1 },
   },
   {

@@ -1,6 +1,9 @@
 import { useEffect, useState } from "react";
 import { useParams, Link, useNavigate } from "react-router-dom";
-import { getPortalOrderApi, cancelPortalOrderApi } from "../../api/portal";
+import { getPortalOrderApi, cancelPortalOrderApi, getOrderReturnRequestsApi } from "../../api/portal";
+import { addListingToMarketCart } from "../../api/marketplace";
+import { useCartDrawerStore } from "../../store/cartDrawerStore";
+import ReturnRequestModal from "../../components/storefront/ReturnRequestModal";
 import { OrderStatusBadge } from "./PortalHome";
 
 export default function PortalOrderDetail() {
@@ -8,16 +11,62 @@ export default function PortalOrderDetail() {
   const navigate = useNavigate();
 
   const [order, setOrder] = useState<any | null>(null);
+  const [returnRequests, setReturnRequests] = useState<any[]>([]);
+  const [returnModalOpen, setReturnModalOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [cancelling, setCancelling] = useState(false);
+  const [reordering, setReordering] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const handleReorder = async () => {
+    if (!order?.items?.length) return;
+    setReordering(true);
+    try {
+      for (const item of order.items) {
+        if (!item.product_id) continue;
+        await addListingToMarketCart(
+          {
+            productId: item.product_id,
+            name: item.product_name,
+            brand: null,
+            sku: item.sku || "",
+            category: null,
+            price: Number(item.rate || 0),
+            mrp: Number(item.rate || 0),
+            discountPercent: 0,
+            gstPercent: 0,
+            stock: 99,
+            inStock: true,
+            imageUrl: null,
+            shop: {
+              id: order.shop_id || order.shop?.id,
+              name: order.shop?.name || "Shop",
+              code: order.shop?.code || "",
+              address: null,
+            },
+          },
+          Number(item.quantity || 1)
+        );
+      }
+      window.dispatchEvent(new Event("market-cart-changed"));
+      useCartDrawerStore.getState().openDrawer();
+    } catch (e) {
+      alert("Some items could not be added to your cart.");
+    } finally {
+      setReordering(false);
+    }
+  };
 
   const fetchOrder = async () => {
     if (!id) return;
     setLoading(true);
     try {
-      const data = await getPortalOrderApi(Number(id));
-      setOrder(data);
+      const [orderData, returnsData] = await Promise.all([
+        getPortalOrderApi(Number(id)),
+        getOrderReturnRequestsApi(Number(id)).catch(() => []),
+      ]);
+      setOrder(orderData);
+      setReturnRequests(returnsData || []);
     } catch (err: any) {
       setError(err.response?.data?.message || "Failed to load order details");
     } finally {
@@ -110,17 +159,46 @@ export default function PortalOrderDetail() {
             </div>
           </div>
 
-          {/* Cancel button if pending */}
-          {order.status === "pending" && (
+          <div className="flex items-center gap-2 self-start sm:self-auto print:hidden">
             <button
               type="button"
-              disabled={cancelling}
-              onClick={handleCancel}
-              className="px-4 py-2 bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold rounded-xl text-xs transition border border-rose-200 self-start sm:self-auto"
+              onClick={() => window.print()}
+              className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 font-semibold hover:bg-slate-50 transition text-xs shadow-2xs"
             >
-              {cancelling ? "Cancelling..." : "Cancel Order"}
+              Print Receipt
             </button>
-          )}
+            <button
+              type="button"
+              disabled={reordering}
+              onClick={handleReorder}
+              className="px-3 py-1.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 font-bold hover:bg-emerald-100 transition text-xs shadow-2xs disabled:opacity-50"
+            >
+              {reordering ? "Reordering…" : "Reorder All"}
+            </button>
+
+            {/* Return / Replacement button */}
+            {order.status === "delivered" && (
+              <button
+                type="button"
+                onClick={() => setReturnModalOpen(true)}
+                className="px-3 py-1.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 font-bold hover:bg-amber-100 transition text-xs shadow-2xs"
+              >
+                ↩ Return / Replace
+              </button>
+            )}
+
+            {/* Cancel button if pending */}
+            {order.status === "pending" && (
+              <button
+                type="button"
+                disabled={cancelling}
+                onClick={handleCancel}
+                className="px-3 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold rounded-lg text-xs transition border border-rose-200"
+              >
+                {cancelling ? "Cancelling..." : "Cancel"}
+              </button>
+            )}
+          </div>
         </div>
 
         {/* Bill conversion alert if billed */}
@@ -136,6 +214,42 @@ export default function PortalOrderDetail() {
             >
               View Invoice &rarr;
             </Link>
+          </div>
+        )}
+
+        {/* Return / Replacement Status Alert */}
+        {returnRequests.length > 0 && (
+          <div className="space-y-3">
+            {returnRequests.map((ret: any) => (
+              <div key={ret.id} className="p-4 rounded-xl bg-amber-50/80 border border-amber-200 text-amber-950 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span className="font-bold text-amber-900 uppercase tracking-wide">
+                      {ret.request_type === "return" ? "↩ Return & Refund Request" : "🔄 Replacement Request"}
+                    </span>
+                    <span className="px-2 py-0.5 rounded-full text-[11px] font-bold uppercase bg-amber-200 text-amber-900 border border-amber-300">
+                      {ret.status}
+                    </span>
+                  </div>
+                  <div className="text-amber-800 mt-1">
+                    <span className="font-medium">Reason: </span>{ret.reason}
+                  </div>
+                  {ret.resolution_notes && (
+                    <div className="text-amber-900 font-semibold mt-1">
+                      Shop Note: {ret.resolution_notes}
+                    </div>
+                  )}
+                  {ret.status === "refunded" && Number(ret.refund_amount) > 0 && (
+                    <div className="text-emerald-700 font-bold mt-1">
+                      Refund Credited: ₹{Number(ret.refund_amount).toLocaleString("en-IN")}
+                    </div>
+                  )}
+                </div>
+                <div className="text-[11px] text-amber-700/80 shrink-0 self-start sm:self-center">
+                  Submitted {new Date(ret.created_at || ret.createdAt).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}
+                </div>
+              </div>
+            ))}
           </div>
         )}
 
@@ -181,6 +295,49 @@ export default function PortalOrderDetail() {
         ) : (
           <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-semibold">
             This order was cancelled.
+          </div>
+        )}
+
+        {/* Delivery Handover Verification OTP Banner (Feature 266) */}
+        {order.status === "shipped" && (order as any).delivery_otp && (
+          <div className="p-4 rounded-2xl bg-gradient-to-r from-amber-50 to-orange-50 border-2 border-amber-300 shadow-xs flex flex-col sm:flex-row items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-amber-500 text-white flex items-center justify-center font-black text-xl shrink-0">
+                🔒
+              </div>
+              <div>
+                <span className="text-xs font-bold uppercase tracking-wider text-amber-900 block">
+                  Delivery Handover Verification Code
+                </span>
+                <p className="text-[11.5px] text-amber-800">
+                  Please share this 4-digit code with the delivery person when receiving your package.
+                </p>
+              </div>
+            </div>
+            <div className="px-4 py-2 bg-white rounded-xl border border-amber-300 text-center shadow-xs shrink-0">
+              <span className="text-[10px] uppercase font-bold text-slate-500 block">Verification OTP</span>
+              <span className="text-2xl font-black font-mono tracking-widest text-navy-950">
+                {(order as any).delivery_otp}
+              </span>
+            </div>
+          </div>
+        )}
+
+        {/* Delivery Slot info */}
+        {(order as any).delivery_slot && (
+          <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 text-xs flex items-center justify-between">
+            <span className="text-slate-600 font-medium">Scheduled Delivery Window:</span>
+            <span className="font-bold text-slate-900 uppercase">
+              {(order as any).delivery_slot.replace(/_/g, " ")} {((order as any).preferred_delivery_date ? `(${(order as any).preferred_delivery_date})` : "")}
+            </span>
+          </div>
+        )}
+
+        {/* If Delivered with Verified Proof */}
+        {order.status === "delivered" && (order as any).delivery_proof && (
+          <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-semibold text-emerald-800 flex items-center gap-2">
+            <span>✓</span>
+            <span>Handover Proof: {(order as any).delivery_proof}</span>
           </div>
         )}
 
@@ -296,6 +453,13 @@ export default function PortalOrderDetail() {
           </div>
         )}
       </div>
+
+      <ReturnRequestModal
+        isOpen={returnModalOpen}
+        onClose={() => setReturnModalOpen(false)}
+        order={order}
+        onSuccess={fetchOrder}
+      />
     </div>
   );
 }

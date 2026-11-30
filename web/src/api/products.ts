@@ -1,5 +1,5 @@
 import { api } from "./client";
-import type { ApiEnvelope, CustomerProduct, Product, ProductImage, ProductLocation } from "../types";
+import type { ApiEnvelope, CustomerProduct, Product, ProductImage, ProductLocation, ProductVariant } from "../types";
 
 export function listProducts(params?: { status?: string; limit?: number; offset?: number; shopId?: number }) {
   return api.get<ApiEnvelope<Product[]>>("/products", {
@@ -27,6 +27,7 @@ export interface CreateProductPayload {
   tax_percent?: number;
   min_stock?: number;
   supplier_id?: number;
+  video_url?: string;
   opening_stock?: { shopId: number; quantity: number };
 }
 
@@ -194,4 +195,56 @@ export function importProductsApi(payload: {
 
 export function setPrimaryProductImage(imageId: number) {
   return api.put<ApiEnvelope<ProductImage>>(`/products/images/${imageId}/primary`);
+}
+
+/* ---------------- Variants ---------------- */
+
+export interface CreateVariantPayload {
+  sku?: string;
+  barcode?: string;
+  title: string;
+  option1_name?: string;
+  option1_value?: string;
+  option2_name?: string;
+  option2_value?: string;
+  option3_name?: string;
+  option3_value?: string;
+  selling_price?: number;
+  mrp?: number;
+  current_stock?: number;
+  image_url?: string;
+  status?: "active" | "inactive";
+}
+
+export function listProductVariants(productId: number) {
+  return api.get<ApiEnvelope<ProductVariant[]>>(`/products/${productId}/variants`);
+}
+
+export function createProductVariant(productId: number, payload: CreateVariantPayload) {
+  return api.post<ApiEnvelope<ProductVariant>>(`/products/${productId}/variants`, payload);
+}
+
+export function updateProductVariant(productId: number, variantId: number, payload: Partial<CreateVariantPayload>) {
+  return api.put<ApiEnvelope<ProductVariant>>(`/products/${productId}/variants/${variantId}`, payload);
+}
+
+export function deleteProductVariant(productId: number, variantId: number) {
+  return api.delete<ApiEnvelope<null>>(`/products/${productId}/variants/${variantId}`);
+}
+
+/* ---------------- Bulk Price & Stock Updates (Features 147, 148) ---------------- */
+export interface BulkProductUpdateItem {
+  productId: number;
+  sellingPrice?: number;
+  livePrice?: number | null;
+  mrp?: number;
+  discount?: number;
+  currentStock?: number;
+  minStock?: number;
+  status?: "active" | "inactive";
+  visibility?: "both" | "marketplace" | "pos" | "hidden";
+}
+
+export function bulkUpdateProductsApi(updates: BulkProductUpdateItem[]) {
+  return api.post<ApiEnvelope<{ updatedCount: number }>>("/products/bulk-update", { updates });
 }

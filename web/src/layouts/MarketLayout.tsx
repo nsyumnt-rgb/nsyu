@@ -7,6 +7,10 @@ import { useWishlistStore } from "../store/wishlistStore";
 import BusinessFooter from "./BusinessFooter";
 import MobileBottomNav from "../components/MobileBottomNav";
 import LoginModal from "../components/LoginModal";
+import CompareDrawer from "../components/CompareDrawer";
+import CartDrawer from "../components/CartDrawer";
+import StorefrontChatWidget from "../components/storefront/StorefrontChatWidget";
+import { useCartDrawerStore } from "../store/cartDrawerStore";
 
 export default function MarketLayout() {
   const navigate = useNavigate();
@@ -21,6 +25,7 @@ export default function MarketLayout() {
   const [searchQuery, setSearchQuery] = useState("");
   const [loginModalOpen, setLoginModalOpen] = useState(false);
   const [loginModalTab, setLoginModalTab] = useState<"customer" | "staff">("customer");
+  const openCartDrawer = useCartDrawerStore((s) => s.openDrawer);
 
   const refreshCart = () => {
     getMarketCart()
@@ -179,11 +184,13 @@ export default function MarketLayout() {
               )}
             </Link>
 
-            {/* Cart Icon Button */}
-            <Link
-              to="/market/cart"
+            {/* Cart Icon Button (opens CartDrawer) */}
+            <button
+              type="button"
+              onClick={openCartDrawer}
               className="relative shrink-0 w-10 h-10 sm:w-11 sm:h-11 rounded-xl border border-border bg-white hover:border-brand-400 hover:bg-brand-50/60 hover:shadow-soft text-navy-950 transition-all duration-200 flex items-center justify-center group"
               title="View Cart"
+              aria-label="Open Shopping Cart Drawer"
             >
               <svg className="w-5 h-5 group-hover:scale-110 transition-transform text-navy-900" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z" />
@@ -193,7 +200,7 @@ export default function MarketLayout() {
                   {cartCount}
                 </span>
               )}
-            </Link>
+            </button>
 
             {/* Account / Login Pill */}
             {customer ? (
@@ -310,6 +317,15 @@ export default function MarketLayout() {
         initialTab={loginModalTab}
         onSuccess={handleLoginSuccess}
       />
+
+      {/* Floating Product Comparison Dock & Modal */}
+      <CompareDrawer />
+
+      {/* Slide-out Interactive Cart Drawer */}
+      <CartDrawer />
+
+      {/* Floating Customer Live Chat Widget (Feature 109) */}
+      <StorefrontChatWidget />
     </div>
   );
 }

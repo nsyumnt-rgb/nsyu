@@ -46,6 +46,24 @@ import {
   getPortalProfile,
   updatePortalProfile,
 } from "../controllers/customerFinancialsController";
+import {
+  getCustomerWallet,
+  redeemLoyaltyPoints,
+  applyReferralCode,
+  getCustomerMembership,
+} from "../controllers/walletController";
+import {
+  createCustomerTicket,
+  listCustomerTickets,
+  getCustomerTicketDetail,
+  replyCustomerTicket,
+} from "../controllers/ticketController";
+import { listCustomerGiftCards } from "../controllers/giftCardController";
+import {
+  createOrderReturnRequest,
+  getOrderReturnRequests,
+  listCustomerReturns,
+} from "../controllers/orderReturnController";
 
 const router = Router();
 
@@ -85,6 +103,22 @@ router.post("/orders", placeOrder);
 router.get("/orders", listPortalOrders);
 router.get("/orders/:id", getPortalOrder);
 router.post("/orders/:id/cancel", cancelPortalOrder);
+router.post("/orders/:orderId/returns", createOrderReturnRequest);
+router.get("/orders/:orderId/returns", getOrderReturnRequests);
+router.get("/returns", listCustomerReturns);
+
+// Wallet, Cashback & Loyalty Rewards (Features 104, 105, 107)
+router.get("/wallet", getCustomerWallet);
+router.get("/membership", getCustomerMembership);
+router.post("/wallet/redeem-points", redeemLoyaltyPoints);
+router.post("/wallet/apply-referral", applyReferralCode);
+router.get("/gift-cards", listCustomerGiftCards);
+
+// Customer Support Tickets (Feature 108)
+router.get("/tickets", listCustomerTickets);
+router.post("/tickets", createCustomerTicket);
+router.get("/tickets/:id", getCustomerTicketDetail);
+router.post("/tickets/:id/reply", replyCustomerTicket);
 
 // Bills
 router.get("/bills", listPortalBills);

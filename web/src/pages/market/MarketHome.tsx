@@ -9,6 +9,8 @@ import {
 } from "../../api/marketplace";
 import MarketCard, { listingHref } from "../../components/MarketCard";
 import MarketCategorySidebar from "../../components/MarketCategorySidebar";
+import FlashSaleBanner from "../../components/storefront/FlashSaleBanner";
+import RecentlyViewedShelf from "../../components/storefront/RecentlyViewedShelf";
 import { ProductPlaceholder } from "../../components/ProductArt";
 import { resolveAssetUrl } from "../../api/client";
 
@@ -324,7 +326,12 @@ export default function MarketHome() {
       </div>
 
       {/* ============================================================== */}
-      {/* 2. FULL-WIDTH: NEW ARRIVALS (Live Products from Backend API)   */}
+      {/* 2. FLASH SALE & FESTIVAL COUNTDOWN (Features 24, 25, 26, 240)  */}
+      {/* ============================================================== */}
+      <FlashSaleBanner products={[...bestSellers, ...newArrivals]} />
+
+      {/* ============================================================== */}
+      {/* 3. FULL-WIDTH: NEW ARRIVALS (Live Products from Backend API)   */}
       {/* ============================================================== */}
       <section className="space-y-4">
         <div className="flex items-center justify-between">
@@ -412,6 +419,11 @@ export default function MarketHome() {
           </div>
         )}
       </section>
+
+      {/* ============================================================== */}
+      {/* 3.5. RECENTLY VIEWED PRODUCTS (Feature 32)                     */}
+      {/* ============================================================== */}
+      <RecentlyViewedShelf />
 
       {/* ============================================================== */}
       {/* 4. TRUST & ASSURANCE BANNER                                    */}

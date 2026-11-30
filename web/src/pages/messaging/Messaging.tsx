@@ -8,14 +8,16 @@ import History from "./History";
 import Templates from "./Templates";
 import Automations from "./Automations";
 import Channels from "./Channels";
+import AbandonedCartsTab from "./AbandonedCartsTab";
 
-type Tab = "compose" | "history" | "templates" | "automations" | "channels";
+type Tab = "compose" | "history" | "templates" | "automations" | "channels" | "abandoned";
 const TABS: { key: Tab; label: string }[] = [
   { key: "compose", label: "Compose" },
   { key: "history", label: "History" },
   { key: "templates", label: "Templates" },
   { key: "automations", label: "Automations" },
   { key: "channels", label: "Channels" },
+  { key: "abandoned", label: "Abandoned Carts" },
 ];
 
 export interface MessagingCtx {
@@ -111,6 +113,7 @@ export default function Messaging() {
         {tab === "templates" && <Templates ctx={ctx} />}
         {tab === "automations" && <Automations ctx={ctx} />}
         {tab === "channels" && <Channels ctx={ctx} />}
+        {tab === "abandoned" && <AbandonedCartsTab ctx={ctx} />}
       </div>
 
       {toastMsg && <Toast text={toastMsg.text} ok={toastMsg.ok} />}

@@ -552,6 +552,24 @@ export async function updateOrderStatus(req: Request, res: Response) {
 
     const previousStatus = order.status;
     if (statusChanged) {
+      if (targetStatus === "shipped") {
+        if (!order.delivery_otp) {
+          order.delivery_otp = Math.floor(1000 + Math.random() * 9000).toString();
+        }
+        order.dispatched_at = new Date();
+      } else if (targetStatus === "delivered") {
+        const inputOtp = req.body.otp ? String(req.body.otp).trim() : null;
+        if (order.delivery_otp && !req.body.force && !req.body.overrideReason) {
+          if (!inputOtp || inputOtp !== order.delivery_otp) {
+            return res.status(400).json({
+              success: false,
+              message: "Invalid or missing Delivery Handover OTP. Ask customer for 4-digit code.",
+            });
+          }
+        }
+        order.delivery_proof = inputOtp === order.delivery_otp ? "OTP_VERIFIED" : "MANUAL_DELIVERY_CONFIRMATION";
+        order.delivered_at = new Date();
+      }
       order.status = targetStatus;
     }
     if (remarks !== undefined) order.remarks = remarks;
@@ -571,6 +589,11 @@ export async function updateOrderStatus(req: Request, res: Response) {
 
       // Notify customer and owner
       try {
+        const notifMsg =
+          targetStatus === "shipped" && order.delivery_otp
+            ? `Your order #${order.order_number} is out for delivery! Give OTP ${order.delivery_otp} to delivery person upon arrival.`
+            : `Your order #${order.order_number} status has been updated to ${targetStatus}.`;
+
         await Notification.create({
           owner_id: ownerId,
           shop_id: order.shop_id,
@@ -578,7 +601,7 @@ export async function updateOrderStatus(req: Request, res: Response) {
           recipient_id: order.customer_id,
           type: "order_status_changed",
           title: `Order Status: ${targetStatus}`,
-          message: `Your order #${order.order_number} status has been updated to ${targetStatus}.`,
+          message: notifMsg,
           reference_type: "order",
           reference_id: order.id,
           is_read: false,
@@ -1087,5 +1110,130 @@ export async function convertOrderToBill(req: Request, res: Response) {
       data: err.billedBillId ? { billedBillId: err.billedBillId } : undefined,
       shortLines: err.shortLines,
     });
+  }
+}
+
+/**
+ * Verify delivery proof OTP and mark order delivered (Feature 266)
+ * POST /api/orders/:id/verify-delivery
+ */
+export async function verifyOrderDelivery(req: Request, res: Response) {
+  try {
+    const ownerId = req.auth!.ownerId;
+    const { id } = req.params;
+    const { otp, overrideReason } = req.body;
+
+    const orList = buildOrderLookupConditions(id);
+    const order = await Order.findOne({
+      where: { owner_id: ownerId, [Op.or]: orList },
+      include: [{ model: Customer, as: "customer" }],
+    });
+
+    if (!order) {
+      return res.status(404).json({ success: false, message: "Order not found" });
+    }
+
+    const cleanOtp = otp ? String(otp).trim() : "";
+    if (order.delivery_otp && !overrideReason) {
+      if (cleanOtp !== order.delivery_otp) {
+        return res.status(400).json({
+          success: false,
+          message: "Incorrect Delivery OTP. Please ask recipient for the code shown in their app.",
+        });
+      }
+    }
+
+    const previousStatus = order.status;
+    order.status = "delivered";
+    order.delivery_proof = cleanOtp === order.delivery_otp ? "OTP_VERIFIED" : `OVERRIDE: ${overrideReason || "Manual"}`;
+    order.delivered_at = new Date();
+    await order.save();
+
+    await OrderStatusHistory.create({
+      order_id: order.id,
+      from_status: String(previousStatus),
+      to_status: "delivered",
+      changed_by_type: req.auth!.isOwner ? "owner" : "employee",
+      changed_by_id: req.auth!.isOwner ? req.auth!.ownerId : (req.auth!.employeeId || req.auth!.ownerId),
+      note: cleanOtp === order.delivery_otp ? "Delivered successfully with verified recipient OTP" : `Delivered with override: ${overrideReason}`,
+    });
+
+    return res.json({
+      success: true,
+      message: "Order successfully delivered & verified!",
+      data: order,
+    });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, message: err.message || "Failed to verify delivery" });
+  }
+}
+
+/**
+ * Generate Shipping Label and Thermal Packing Slip Data (Feature 269)
+ * GET /api/orders/:id/shipping-label
+ */
+export async function getShippingLabel(req: Request, res: Response) {
+  try {
+    const ownerId = req.auth!.ownerId;
+    const { id } = req.params;
+
+    const orList = buildOrderLookupConditions(id);
+    const order = await Order.findOne({
+      where: { owner_id: ownerId, [Op.or]: orList },
+      include: [
+        { model: OrderItem, as: "items" },
+        { model: Customer, as: "customer" },
+        { model: Shop, as: "shop" },
+      ],
+    });
+
+    if (!order) {
+      return res.status(404).json({ success: false, message: "Order not found" });
+    }
+
+    const shop = (order as any).shop || {};
+    const customer = (order as any).customer || {};
+    const items = (order as any).items || [];
+
+    const labelData = {
+      orderId: order.id,
+      orderNumber: order.order_number,
+      orderDate: order.order_date,
+      orderType: order.order_type || "Standard Delivery",
+      deliverySlot: order.delivery_slot || "Standard Slot",
+      preferredDeliveryDate: order.preferred_delivery_date || null,
+      paymentMethod: order.payment_method || "Cash on delivery",
+      paymentStatus: order.payment_status || "UNPAID",
+      totalAmount: Number(order.total_amount || 0),
+      remarks: order.remarks,
+      deliveryOtp: order.delivery_otp || null,
+      deliveryOtpRequired: Boolean(order.delivery_otp),
+      fromShop: {
+        name: shop.name || "NSYU Store",
+        address: shop.address || "Main Market",
+        phone: shop.phone || "",
+        gstin: shop.settings?.gstin || shop.gstin || null,
+      },
+      toCustomer: {
+        name: customer.name || "Customer",
+        phone: customer.phone || "",
+        shippingAddress: order.shipping_address || customer.address || "Store Pickup",
+      },
+      items: items.map((item: any) => ({
+        name: item.product_name,
+        sku: item.sku || "—",
+        quantity: item.quantity,
+        rate: Number(item.rate || 0),
+        amount: Number(item.amount || 0),
+      })),
+      totalPieces: items.reduce((sum: number, i: any) => sum + Number(i.quantity || 1), 0),
+    };
+
+    return res.json({
+      success: true,
+      data: labelData,
+    });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, message: err.message || "Failed to generate shipping label" });
   }
 }

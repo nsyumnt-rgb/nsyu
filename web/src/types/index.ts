@@ -203,6 +203,27 @@ export interface ProductStockEntry {
 // require one catalog record, not a duplicated per-shop row).
 export type ProductVisibility = "both" | "marketplace" | "pos" | "hidden";
 
+export interface ProductVariant {
+  id: number;
+  product_id: number;
+  sku: string;
+  barcode?: string | null;
+  title: string;
+  option1_name?: string | null;
+  option1_value?: string | null;
+  option2_name?: string | null;
+  option2_value?: string | null;
+  option3_name?: string | null;
+  option3_value?: string | null;
+  selling_price: number;
+  mrp: number;
+  current_stock: number;
+  image_url?: string | null;
+  status: "active" | "inactive";
+  createdAt?: string;
+  updatedAt?: string;
+}
+
 export interface Product {
   id: number;
   owner_id: number;
@@ -228,7 +249,9 @@ export interface Product {
   status: "active" | "inactive";
   /** Where the product is offered: BOTH / MKT / POS / HIDE. Missing on older APIs = "both". */
   visibility?: ProductVisibility;
+  video_url?: string | null;
   images?: ProductImage[];
+  variants?: ProductVariant[];
   stocks?: ProductStockEntry[]; // filtered to the active shop when browsing normally
   created_at?: string;
   updated_at?: string;

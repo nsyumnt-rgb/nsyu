@@ -31,6 +31,7 @@ import marketplaceRoutes from "./routes/marketplaceRoutes";
 import marketCartRoutes from "./routes/marketCartRoutes";
 import supplierPortalRoutes from "./routes/supplierPortalRoutes";
 import messagingRoutes from "./routes/messagingRoutes";
+import giftCardRoutes from "./routes/giftCardRoutes";
 import { errorHandler } from "./middleware/errorHandler";
 import { sequelize } from "./models";
 
@@ -126,6 +127,7 @@ app.use("/api/marketplace", marketplaceRoutes);
 app.use("/api/customer-portal/market", marketCartRoutes);
 app.use("/api/supplier-portal", supplierPortalRoutes);
 app.use("/api/messaging", messagingRoutes);
+app.use("/api/gift-cards", giftCardRoutes);
 
 app.use((req, res) => res.status(404).json({ success: false, message: "Route not found" }));
 app.use(errorHandler);

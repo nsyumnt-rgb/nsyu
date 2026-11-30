@@ -39,6 +39,12 @@ export interface OrderAttributes {
   customer_account_id?: number | null;
   client_request_id?: string | null;
   reference_code?: string | null;
+  delivery_slot?: string | null;
+  preferred_delivery_date?: string | null;
+  delivery_otp?: string | null;
+  delivery_proof?: string | null;
+  dispatched_at?: Date | null;
+  delivered_at?: Date | null;
   created_at?: Date;
   updated_at?: Date;
 }
@@ -65,6 +71,12 @@ export interface OrderCreationAttributes
     | "customer_account_id"
     | "client_request_id"
     | "reference_code"
+    | "delivery_slot"
+    | "preferred_delivery_date"
+    | "delivery_otp"
+    | "delivery_proof"
+    | "dispatched_at"
+    | "delivered_at"
     | "created_at"
     | "updated_at"
   > {}
@@ -95,6 +107,12 @@ export class Order extends Model<OrderAttributes, OrderCreationAttributes> imple
   public customer_account_id?: number | null;
   public client_request_id?: string | null;
   public reference_code?: string | null;
+  public delivery_slot?: string | null;
+  public preferred_delivery_date?: string | null;
+  public delivery_otp?: string | null;
+  public delivery_proof?: string | null;
+  public dispatched_at?: Date | null;
+  public delivered_at?: Date | null;
   public readonly created_at!: Date;
   public readonly updated_at!: Date;
 }
@@ -126,6 +144,12 @@ Order.init(
     customer_account_id: { type: DataTypes.BIGINT, allowNull: true },
     client_request_id: { type: DataTypes.STRING(100), allowNull: true },
     reference_code: { type: DataTypes.STRING(50), allowNull: true },
+    delivery_slot: { type: DataTypes.STRING(60), allowNull: true },
+    preferred_delivery_date: { type: DataTypes.STRING(30), allowNull: true },
+    delivery_otp: { type: DataTypes.STRING(10), allowNull: true },
+    delivery_proof: { type: DataTypes.STRING(50), allowNull: true },
+    dispatched_at: { type: DataTypes.DATE, allowNull: true },
+    delivered_at: { type: DataTypes.DATE, allowNull: true },
   },
   {
     sequelize,

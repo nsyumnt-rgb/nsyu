@@ -77,4 +77,8 @@ router.post("/campaigns/:id/cancel", send, m.cancelCampaign);
 router.get("/history", view, m.getHistory);
 router.post("/deliveries/:id/retry", send, m.retryDelivery);
 
+/* ---------- Abandoned Cart Recovery (Feature 243) ---------- */
+router.get("/abandoned-carts", view, m.getAbandonedCarts);
+router.post("/abandoned-carts/:cartId/remind", send, m.sendAbandonedCartReminder);
+
 export default router;

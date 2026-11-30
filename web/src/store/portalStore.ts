@@ -30,6 +30,9 @@ export interface CartItem {
   imageUrl?: string | null;
   quantity: number;
   unitPrice: number;
+  mrp?: number;
+  variantId?: number | null;
+  variantTitle?: string | null;
   discountPercent: number;
   discountAmount: number;
   gstPercent: number;

@@ -79,3 +79,30 @@ export function downloadInvoicePdf(saleId: number) {
 export function sendSaleEmail(saleId: number, email?: string) {
   return api.post<ApiEnvelope<any>>(`/sales/${saleId}/send-email`, { email });
 }
+
+export interface CashRegisterSummary {
+  sessionDate: string;
+  shopId: number;
+  status: "open" | "closed";
+  openingCash: number;
+  cashSales: number;
+  upiSales: number;
+  cardSales: number;
+  khataSales: number;
+  returnsAmount: number;
+  totalSales: number;
+  expectedCash: number;
+  actualCash: number;
+  difference: number;
+  billsCount: number;
+  closedAt: string | null;
+  notes: string | null;
+}
+
+export function getCashRegisterSummary(date?: string, shopId?: number) {
+  return api.get<ApiEnvelope<CashRegisterSummary>>("/sales/register/summary", { params: { date, shopId } });
+}
+
+export function closeCashRegisterApi(body: { shopId: number; date?: string; openingCash?: number; actualCash: number; notes?: string }) {
+  return api.post<ApiEnvelope<any>>("/sales/register/close", body);
+}

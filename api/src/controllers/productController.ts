@@ -16,6 +16,7 @@ import {
   Category,
   Subcategory,
   Shop,
+  ProductVariant,
 } from "../models";
 import { getAllowedFields, stripFields } from "../middleware/permission";
 import { removeImage, saveImage } from "../utils/mediaStorage";
@@ -56,6 +57,7 @@ export async function createProduct(req: Request, res: Response) {
     tax_percent,
     min_stock,
     supplier_id,
+    video_url,
     opening_stock, // optional: { shopId, quantity }
   } = req.body;
 
@@ -98,6 +100,7 @@ export async function createProduct(req: Request, res: Response) {
         tax_percent: tax_percent || 0,
         min_stock: min_stock || 0,
         supplier_id: supplier_id || null,
+        video_url: video_url || null,
       },
       { transaction: t }
     );
@@ -132,7 +135,7 @@ export async function updateProduct(req: Request, res: Response) {
   const fields = [
     "name", "barcode", "category_id", "subcategory_id", "brand", "description",
     "purchase_price", "selling_price", "live_price", "mrp", "discount", "tax_percent", "min_stock",
-    "supplier_id", "status",
+    "supplier_id", "status", "video_url",
   ] as const;
 
   if (req.body.visibility !== undefined) {
@@ -260,6 +263,7 @@ export async function getProductOwnerView(req: Request, res: Response) {
       { model: Category, as: "category" },
       { model: Subcategory, as: "subcategory" },
       { model: ProductImage, as: "images" },
+      { model: ProductVariant, as: "variants" },
       { model: ProductStock, as: "stocks", include: [{ model: Shop, as: "shop", attributes: ["id", "name", "code"] }] },
     ],
   });
@@ -618,5 +622,287 @@ export async function importProducts(req: Request, res: Response) {
       success: false,
       message: `Failed to import products: ${err.message || String(err)}`,
     });
+  }
+}
+
+/* ───────────────────────── Product Variants ───────────────────────── */
+
+export async function listProductVariants(req: Request, res: Response) {
+  try {
+    const productId = Number(req.params.productId);
+    const product = await Product.findOne({ where: { id: productId, owner_id: req.auth!.ownerId } });
+    if (!product) return res.status(404).json({ success: false, message: "Product not found" });
+
+    const variants = await ProductVariant.findAll({
+      where: { product_id: productId },
+      order: [["id", "ASC"]],
+    });
+    return res.json({ success: true, data: variants });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, message: err.message || "Failed to load variants" });
+  }
+}
+
+export async function createProductVariant(req: Request, res: Response) {
+  try {
+    const productId = Number(req.params.productId);
+    const product = await Product.findOne({ where: { id: productId, owner_id: req.auth!.ownerId } });
+    if (!product) return res.status(404).json({ success: false, message: "Product not found" });
+
+    const {
+      sku,
+      barcode,
+      title,
+      option1_name,
+      option1_value,
+      option2_name,
+      option2_value,
+      option3_name,
+      option3_value,
+      selling_price,
+      mrp,
+      current_stock,
+      image_url,
+      status,
+    } = req.body;
+
+    if (!title || !String(title).trim()) {
+      return res.status(400).json({ success: false, message: "Variant title is required" });
+    }
+
+    const cleanTitle = String(title).trim();
+    const cleanSku = sku ? String(sku).trim() : `${product.sku}-${Date.now().toString(36).toUpperCase()}`;
+
+    const existingSku = await ProductVariant.findOne({ where: { sku: cleanSku } });
+    if (existingSku) {
+      return res.status(400).json({ success: false, message: "Variant SKU already exists" });
+    }
+
+    const variant = await ProductVariant.create({
+      product_id: productId,
+      sku: cleanSku,
+      barcode: barcode ? String(barcode).trim() : null,
+      title: cleanTitle,
+      option1_name: option1_name ? String(option1_name).trim() : null,
+      option1_value: option1_value ? String(option1_value).trim() : null,
+      option2_name: option2_name ? String(option2_name).trim() : null,
+      option2_value: option2_value ? String(option2_value).trim() : null,
+      option3_name: option3_name ? String(option3_name).trim() : null,
+      option3_value: option3_value ? String(option3_value).trim() : null,
+      selling_price: Number(selling_price !== undefined && selling_price !== null ? selling_price : product.selling_price || 0),
+      mrp: Number(mrp !== undefined && mrp !== null ? mrp : product.mrp || 0),
+      current_stock: Number(current_stock || 0),
+      image_url: image_url ? String(image_url).trim() : null,
+      status: status === "inactive" ? "inactive" : "active",
+    });
+
+    await logAudit({
+      req,
+      module: "products",
+      action: "create",
+      entityType: "ProductVariant",
+      entityId: variant.id,
+      details: { productId, sku: cleanSku, title: cleanTitle },
+    });
+
+    return res.status(201).json({ success: true, data: variant, message: "Variant created successfully" });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, message: err.message || "Failed to create variant" });
+  }
+}
+
+export async function updateProductVariant(req: Request, res: Response) {
+  try {
+    const productId = Number(req.params.productId);
+    const variantId = Number(req.params.variantId);
+    const product = await Product.findOne({ where: { id: productId, owner_id: req.auth!.ownerId } });
+    if (!product) return res.status(404).json({ success: false, message: "Product not found" });
+
+    const variant = await ProductVariant.findOne({ where: { id: variantId, product_id: productId } });
+    if (!variant) return res.status(404).json({ success: false, message: "Variant not found" });
+
+    const {
+      sku,
+      barcode,
+      title,
+      option1_name,
+      option1_value,
+      option2_name,
+      option2_value,
+      option3_name,
+      option3_value,
+      selling_price,
+      mrp,
+      current_stock,
+      image_url,
+      status,
+    } = req.body;
+
+    if (sku && String(sku).trim() !== variant.sku) {
+      const clash = await ProductVariant.findOne({ where: { sku: String(sku).trim() } });
+      if (clash && clash.id !== variant.id) {
+        return res.status(400).json({ success: false, message: "Variant SKU already in use" });
+      }
+      variant.sku = String(sku).trim();
+    }
+
+    if (title !== undefined) variant.title = String(title).trim();
+    if (barcode !== undefined) variant.barcode = barcode ? String(barcode).trim() : null;
+    if (option1_name !== undefined) variant.option1_name = option1_name ? String(option1_name).trim() : null;
+    if (option1_value !== undefined) variant.option1_value = option1_value ? String(option1_value).trim() : null;
+    if (option2_name !== undefined) variant.option2_name = option2_name ? String(option2_name).trim() : null;
+    if (option2_value !== undefined) variant.option2_value = option2_value ? String(option2_value).trim() : null;
+    if (option3_name !== undefined) variant.option3_name = option3_name ? String(option3_name).trim() : null;
+    if (option3_value !== undefined) variant.option3_value = option3_value ? String(option3_value).trim() : null;
+    if (selling_price !== undefined) variant.selling_price = Number(selling_price);
+    if (mrp !== undefined) variant.mrp = Number(mrp);
+    if (current_stock !== undefined) variant.current_stock = Number(current_stock);
+    if (image_url !== undefined) variant.image_url = image_url ? String(image_url).trim() : null;
+    if (status !== undefined) variant.status = status === "inactive" ? "inactive" : "active";
+
+    await variant.save();
+
+    await logAudit({
+      req,
+      module: "products",
+      action: "update",
+      entityType: "ProductVariant",
+      entityId: variant.id,
+      details: { productId, variantId },
+    });
+
+    return res.json({ success: true, data: variant, message: "Variant updated successfully" });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, message: err.message || "Failed to update variant" });
+  }
+}
+
+export async function deleteProductVariant(req: Request, res: Response) {
+  try {
+    const productId = Number(req.params.productId);
+    const variantId = Number(req.params.variantId);
+    const product = await Product.findOne({ where: { id: productId, owner_id: req.auth!.ownerId } });
+    if (!product) return res.status(404).json({ success: false, message: "Product not found" });
+
+    const variant = await ProductVariant.findOne({ where: { id: variantId, product_id: productId } });
+    if (!variant) return res.status(404).json({ success: false, message: "Variant not found" });
+
+    await variant.destroy();
+
+    await logAudit({
+      req,
+      module: "products",
+      action: "delete",
+      entityType: "ProductVariant",
+      entityId: variantId,
+      details: { productId, sku: variant.sku },
+    });
+
+    return res.json({ success: true, message: "Variant deleted successfully" });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, message: err.message || "Failed to delete variant" });
+  }
+}
+
+/**
+ * Bulk update product prices, counter stocks, discounts, and statuses across multiple products.
+ * (Features 147, 148: Bulk price & stock update)
+ */
+export async function bulkUpdateProducts(req: Request, res: Response) {
+  const t = await sequelize.transaction();
+  try {
+    const { updates } = req.body;
+    const shopId = req.auth!.shopId;
+    const ownerId = req.auth!.ownerId;
+
+    if (!Array.isArray(updates) || updates.length === 0) {
+      await t.rollback();
+      return res.status(400).json({ success: false, message: "No updates provided" });
+    }
+
+    let updatedCount = 0;
+    for (const item of updates) {
+      if (!item.productId) continue;
+
+      const product = await Product.findOne({
+        where: { id: Number(item.productId), owner_id: ownerId },
+        transaction: t,
+      });
+      if (!product) continue;
+
+      const prodPatch: any = {};
+      if (item.sellingPrice !== undefined) prodPatch.selling_price = Number(item.sellingPrice);
+      if (item.livePrice !== undefined) prodPatch.live_price = item.livePrice !== null ? Number(item.livePrice) : null;
+      if (item.mrp !== undefined) prodPatch.mrp = Number(item.mrp);
+      if (item.discount !== undefined) prodPatch.discount = Number(item.discount);
+      if (item.minStock !== undefined) prodPatch.min_stock = Number(item.minStock);
+      if (item.status !== undefined) prodPatch.status = item.status;
+      if (item.visibility !== undefined) prodPatch.visibility = item.visibility;
+
+      if (Object.keys(prodPatch).length > 0) {
+        await product.update(prodPatch, { transaction: t });
+      }
+
+      if (item.currentStock !== undefined && shopId) {
+        const stock = await ProductStock.findOne({
+          where: { product_id: product.id, shop_id: shopId },
+          transaction: t,
+        });
+        if (stock) {
+          const oldStock = Number(stock.current_stock || 0);
+          const newStock = Number(item.currentStock);
+          if (oldStock !== newStock) {
+            await stock.update({ current_stock: newStock }, { transaction: t });
+            await InventoryTransaction.create(
+              {
+                owner_id: ownerId,
+                product_id: product.id,
+                shop_id: shopId,
+                type: "adjustment",
+                signed_quantity: newStock - oldStock,
+                balance_after: newStock,
+                reference_code: "BULK_UPDATE",
+                notes: `Bulk stock adjustment from ${oldStock} to ${newStock}`,
+                actor_type: "owner",
+                actor_id: ownerId,
+              },
+              { transaction: t }
+            );
+          }
+        } else {
+          await ProductStock.create(
+            {
+              owner_id: ownerId,
+              product_id: product.id,
+              shop_id: shopId,
+              current_stock: Number(item.currentStock),
+              min_stock: product.min_stock || 5,
+            },
+            { transaction: t }
+          );
+        }
+      }
+      updatedCount++;
+    }
+
+    await t.commit();
+
+    await logAudit({
+      req,
+      module: "products",
+      action: "update",
+      entityType: "Product",
+      entityId: 0,
+      details: { count: updatedCount },
+    });
+
+    return res.json({
+      success: true,
+      message: `Successfully updated ${updatedCount} product(s)!`,
+      updatedCount,
+    });
+  } catch (err: any) {
+    await t.rollback();
+    return res.status(500).json({ success: false, message: err.message || "Bulk update failed" });
   }
 }

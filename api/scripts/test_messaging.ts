@@ -16,8 +16,8 @@ process.env.MESSAGING_WORKER = "off";
 delete process.env.SMTP_HOST;
 delete process.env.SMTP_USER;
 delete process.env.SMTP_PASS;
-delete process.env.EMAIL_RELAY_URL;
-delete process.env.EMAIL_RELAY_SECRET;
+process.env.EMAIL_RELAY_URL = ""; // empty, not deleted: dotenv refills deleted keys from the local .env
+process.env.EMAIL_RELAY_SECRET = ""; // empty, not deleted: dotenv refills deleted keys from the local .env
 import http from "http";
 import net from "net";
 import crypto from "crypto";
@@ -150,8 +150,8 @@ async function main() {
   // eslint-disable-next-line @typescript-eslint/no-var-requires
   const models = require("../src/models");
   const app = require("../src/app").default;
-  delete process.env.EMAIL_RELAY_URL;
-  delete process.env.EMAIL_RELAY_SECRET;
+  process.env.EMAIL_RELAY_URL = ""; // empty, not deleted: dotenv refills deleted keys from the local .env
+  process.env.EMAIL_RELAY_SECRET = ""; // empty, not deleted: dotenv refills deleted keys from the local .env
   delete process.env.SMTP_HOST;
   delete process.env.SMTP_USER;
   delete process.env.SMTP_PASS;
@@ -489,8 +489,8 @@ async function main() {
   process.env.EMAIL_RELAY_SECRET = "relay-secret";
   r = await call("POST", "/messaging/settings/email/test", { to: "owner@test.local" }, tokA);
   check("an unreachable relay fails cleanly", r.status === 400 && /could not reach/i.test(r.json.message), r.json);
-  delete process.env.EMAIL_RELAY_URL;
-  delete process.env.EMAIL_RELAY_SECRET;
+  process.env.EMAIL_RELAY_URL = ""; // empty, not deleted: dotenv refills deleted keys from the local .env
+  process.env.EMAIL_RELAY_SECRET = ""; // empty, not deleted: dotenv refills deleted keys from the local .env
   relay.close();
 
   resetSmtp();
