@@ -165,49 +165,8 @@ export default function SellOnNsyu() {
 
   return (
     <div className="bg-slate-50/60">
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8 sm:py-12 grid lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] gap-8 lg:gap-12 items-start">
-        {/* Intro */}
-        <aside className="lg:sticky lg:top-24">
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 text-[12px] font-semibold">
-            Sell on NSYU
-          </span>
-          <h1 className="mt-3 text-3xl sm:text-4xl font-extrabold tracking-tight text-navy-900 leading-tight">
-            Open your shop on NSYU
-          </h1>
-          <p className="mt-3 text-[15px] text-slate-600 leading-relaxed">
-            Reach customers near you, take online orders and run billing, stock and khata from one place.
-          </p>
-
-          <ol className="mt-7 space-y-4">
-            {[
-              ["Fill in your details", "Owner, business and shop address."],
-              ["We review your application", "Our team checks the details, usually within 1–2 working days."],
-              ["Start selling", "Once approved, your shop goes live and the dashboard unlocks."],
-            ].map(([t, d], i) => (
-              <li key={t} className="flex gap-3">
-                <span className="w-8 h-8 shrink-0 rounded-full bg-[#047857] text-white text-sm font-bold flex items-center justify-center">
-                  {i + 1}
-                </span>
-                <div>
-                  <p className="text-[14px] font-semibold text-slate-900">{t}</p>
-                  <p className="text-[13px] text-slate-500">{d}</p>
-                </div>
-              </li>
-            ))}
-          </ol>
-
-          <p className="mt-7 text-[13px] text-slate-500">
-            Already registered?{" "}
-            <button
-              type="button"
-              onClick={() => window.dispatchEvent(new CustomEvent("open-login-modal", { detail: { tab: "staff" } }))}
-              className="font-semibold text-emerald-700 hover:underline cursor-pointer"
-            >
-              Sign in as owner
-            </button>
-          </p>
-        </aside>
-
+      <div className="max-w-3xl mx-auto px-4 sm:px-6 py-8 sm:py-10">
+        <h1 className="mb-5 text-2xl sm:text-3xl font-extrabold tracking-tight text-navy-900">Seller registration</h1>
         {/* Form */}
         <form onSubmit={submit} noValidate className="bg-white rounded-2xl border border-slate-200 shadow-sm">
           {error && (
