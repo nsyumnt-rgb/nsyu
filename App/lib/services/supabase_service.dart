@@ -237,6 +237,26 @@ class SupabaseService {
     return (body['currentBalance'] as num?)?.toDouble() ?? 0;
   }
 
+  /// Changes a Received / Give entry (amount, notes, date). Returns the new balance.
+  Future<double> editLedgerEntry(int entryId, {required double amount, String notes = '', required DateTime date}) async {
+    final res = await _patchWithRetry(Uri.parse('${SupabaseConfig.apiUrl}/ledger/entry/$entryId'), {
+      'amount': amount.toStringAsFixed(2),
+      'notes': notes,
+      'date': date.toUtc().toIso8601String(),
+    });
+    final body = res.body.isNotEmpty ? jsonDecode(res.body) : {};
+    if (res.statusCode >= 300) throw Exception(body['message'] ?? 'Could not update the entry');
+    return (body['currentBalance'] as num?)?.toDouble() ?? 0;
+  }
+
+  /// Deletes a Received / Give entry. Owner only; needs the owner password.
+  Future<double> deleteLedgerEntry(int entryId, String password) async {
+    final res = await _postWithRetry(Uri.parse('${SupabaseConfig.apiUrl}/ledger/entry/$entryId/delete'), {'password': password});
+    final body = res.body.isNotEmpty ? jsonDecode(res.body) : {};
+    if (res.statusCode >= 300) throw Exception(body['message'] ?? 'Could not delete the entry');
+    return (body['currentBalance'] as num?)?.toDouble() ?? 0;
+  }
+
   /// Removes the photo from a ledger entry.
   Future<void> removeLedgerPhoto(int entryId) async {
     final res = await _deleteWithRetry(Uri.parse('${SupabaseConfig.apiUrl}/ledger/entry/$entryId/photo'));

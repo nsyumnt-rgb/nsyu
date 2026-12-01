@@ -40,6 +40,13 @@ class CustomerLedgerEntry {
   /// Money or goods given to the customer from the khata ("Give").
   bool get isGive => referenceType == 'ManualGive';
 
+  /// Rows the server posts to undo a deleted or edited Received / Give entry.
+  static const undoTypes = ['GiveDeleted', 'PaymentCancellation'];
+
+  /// Received / Give entries can be edited or deleted from the ledger.
+  bool get isEditable =>
+      status != 'reversed' && (isGive || (entryType == 'credit' && (referenceType == 'Payment' || referenceType == 'SalePayment')));
+
   bool get isDebit => entryType.toLowerCase() == 'debit';
   bool get isCredit => entryType.toLowerCase() == 'credit';
 

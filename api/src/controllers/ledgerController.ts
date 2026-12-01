@@ -1,5 +1,7 @@
 import { Request, Response } from "express";
-import { Customer, CustomerLedger, Shop, Notification } from "../models";
+import bcrypt from "bcryptjs";
+import { Customer, CustomerLedger, Shop, Notification, Owner } from "../models";
+import { deleteKhataEntry, editKhataEntry } from "../utils/ledgerEdit";
 import { ledgerEffect, recordCustomerPaymentTransaction, recordLedgerEntry } from "../utils/ledger";
 import { saveImage, removeImage, InvalidImageError, StorageNotConfiguredError } from "../utils/mediaStorage";
 import { logAudit } from "../utils/audit";
@@ -358,4 +360,68 @@ export async function removeLedgerEntryPhoto(req: Request, res: Response) {
   await removeImage(oldUrl).catch(() => undefined);
   await logAudit({ req, module: "ledger", action: "remove_photo", entityType: "CustomerLedger", entityId: entry.id });
   return res.json({ success: true, message: "Photo removed" });
+}
+
+/** Edit a Received / Give entry: amount, notes and/or date. */
+export async function editLedgerEntry(req: Request, res: Response) {
+  const body = req.body || {};
+  let date: Date | undefined;
+  if (body.date) {
+    date = new Date(String(body.date));
+    if (isNaN(date.getTime())) return res.status(400).json({ success: false, message: "Date is not valid" });
+  }
+  try {
+    const entry = await editKhataEntry({
+      entryId: Number(req.params.entryId),
+      ownerId: req.auth!.ownerId,
+      amount: body.amount !== undefined && body.amount !== "" ? Number(body.amount) : undefined,
+      notes: body.notes !== undefined ? String(body.notes).trim().slice(0, 1000) || null : undefined,
+      date,
+      actorType: req.auth!.isOwner ? "owner" : "employee",
+      actorId: req.auth!.isOwner ? req.auth!.ownerId : (req.auth!.employeeId || 1),
+    });
+    await logAudit({
+      req, module: "ledger", action: "edit_entry", entityType: "CustomerLedger", entityId: Number(req.params.entryId),
+      details: { newEntryId: entry.id, amount: body.amount ?? null, date: body.date ?? null },
+    });
+    const customer = await Customer.findByPk(entry.customer_id);
+    return res.json({ success: true, data: entry, currentBalance: Number(customer?.current_balance ?? 0), message: "Entry updated" });
+  } catch (err: any) {
+    return res.status(err.status || 500).json({ success: false, message: err.message });
+  }
+}
+
+/** Failed password tries per owner, to slow down guessing (in memory, 15 min window). */
+const deleteTries = new Map<number, { count: number; since: number }>();
+
+/** Owner-only delete of a Received / Give entry; the owner password is required. */
+export async function deleteLedgerEntry(req: Request, res: Response) {
+  const ownerId = req.auth!.ownerId;
+  const password = String(req.body?.password || "");
+  if (!password) return res.status(400).json({ success: false, message: "Enter your password to delete" });
+
+  const now = Date.now();
+  const tries = deleteTries.get(ownerId);
+  if (tries && now - tries.since < 15 * 60 * 1000 && tries.count >= 5) {
+    return res.status(429).json({ success: false, message: "Too many wrong passwords. Try again in 15 minutes." });
+  }
+  const owner = await Owner.findByPk(ownerId);
+  if (!owner || !(await bcrypt.compare(password, owner.password))) {
+    const fresh = !tries || now - tries.since >= 15 * 60 * 1000;
+    deleteTries.set(ownerId, { count: fresh ? 1 : tries!.count + 1, since: fresh ? now : tries!.since });
+    return res.status(403).json({ success: false, message: "Wrong password" });
+  }
+  deleteTries.delete(ownerId);
+
+  try {
+    const entry = await deleteKhataEntry({ entryId: Number(req.params.entryId), ownerId, actorType: "owner", actorId: ownerId });
+    await logAudit({
+      req, module: "ledger", action: "delete_entry", entityType: "CustomerLedger", entityId: Number(entry.id),
+      details: { amount: Number(entry.amount), type: entry.reference_type, customerId: entry.customer_id },
+    });
+    const customer = await Customer.findByPk(entry.customer_id);
+    return res.json({ success: true, currentBalance: Number(customer?.current_balance ?? 0), message: "Entry deleted" });
+  } catch (err: any) {
+    return res.status(err.status || 500).json({ success: false, message: err.message });
+  }
 }

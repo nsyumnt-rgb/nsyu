@@ -69,7 +69,11 @@ class _CustomerLedgerDetailScreenState extends State<CustomerLedgerDetailScreen>
         _currentBalance = (res['currentBalance'] as num?)?.toDouble() ?? 0.0;
         _totalDebit = (res['totalDebit'] as num?)?.toDouble() ?? 0.0;
         _totalCredit = (res['totalCredit'] as num?)?.toDouble() ?? 0.0;
-        final rawEntries = (res['entries'] as List<CustomerLedgerEntry>?) ?? [];
+        // Deleted / edited entries and the rows that undo them are kept on the
+        // server for the record, but are not shown.
+        final rawEntries = ((res['entries'] as List<CustomerLedgerEntry>?) ?? [])
+            .where((e) => e.status != 'reversed' && !CustomerLedgerEntry.undoTypes.contains(e.referenceType))
+            .toList();
         rawEntries.sort((a, b) => b.entryDate.compareTo(a.entryDate));
         _backendEntries = rawEntries;
       });
@@ -101,9 +105,23 @@ class _CustomerLedgerDetailScreenState extends State<CustomerLedgerDetailScreen>
   Future<void> _openQuickEntry({required bool isGive}) async {
     final cust = _customer ?? widget.customer;
     if (cust == null) return;
-    final saved = await showLedgerEntrySheet(context, customer: cust, isGive: isGive);
-    if (!saved || !mounted) return;
+    final result = await showLedgerEntrySheet(context, customer: cust, isGive: isGive);
+    if (result == null || !mounted) return;
     showAppSnackBar(context, isGive ? 'Give entry saved' : 'Received entry saved');
+    await _afterEntryChange();
+  }
+
+  /// Tap on a Received / Give entry: edit it, or delete it with the owner password.
+  Future<void> _openEntry(CustomerLedgerEntry e) async {
+    final cust = _customer ?? widget.customer;
+    if (cust == null) return;
+    final result = await showLedgerEntrySheet(context, customer: cust, isGive: e.isGive, entry: e);
+    if (result == null || !mounted) return;
+    showAppSnackBar(context, result == 'deleted' ? 'Entry deleted' : 'Entry updated');
+    await _afterEntryChange();
+  }
+
+  Future<void> _afterEntryChange() async {
     await _fetchLiveLedger();
     if (mounted) {
       context.read<CustomerProvider>().syncFromSupabase();
@@ -525,6 +543,7 @@ class _CustomerLedgerDetailScreenState extends State<CustomerLedgerDetailScreen>
               notes: e.notes,
               photoUrl: e.attachmentUrl,
               onRemovePhoto: () => _removeEntryPhoto(e.id),
+              onTap: () => _openEntry(e),
             ),
           ));
         } else if (e.isDebit) {
@@ -551,6 +570,7 @@ class _CustomerLedgerDetailScreenState extends State<CustomerLedgerDetailScreen>
               notes: e.notes != null && e.notes != 'Payment received' ? e.notes : null,
               photoUrl: e.attachmentUrl,
               onRemovePhoto: () => _removeEntryPhoto(e.id),
+              onTap: e.isEditable ? () => _openEntry(e) : null,
             ),
           ));
         }

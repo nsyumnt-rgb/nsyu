@@ -219,6 +219,9 @@ class LedgerPaymentCard extends StatelessWidget {
   /// Called after the user confirms removing the photo (a wrong photo was added).
   final Future<void> Function()? onRemovePhoto;
 
+  /// Opens the entry to edit or delete it.
+  final VoidCallback? onTap;
+
   const LedgerPaymentCard({
     super.key,
     required this.title,
@@ -230,6 +233,7 @@ class LedgerPaymentCard extends StatelessWidget {
     this.notes,
     this.photoUrl,
     this.onRemovePhoto,
+    this.onTap,
   });
 
   void _openPhoto(BuildContext context) {
@@ -293,6 +297,7 @@ class LedgerPaymentCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return AppCard(
       padding: const EdgeInsets.all(12),
+      onTap: onTap,
       child: Row(
         children: [
           Container(

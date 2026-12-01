@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { authenticate, requireOwner, requireShop } from "../middleware/auth";
 import { requirePermission } from "../middleware/permission";
-import { getCustomerLedger, listOutstandingBalances, recordLedgerPayment, recordQuickLedgerEntry, removeLedgerEntryPhoto, repairLedger } from "../controllers/ledgerController";
+import { getCustomerLedger, listOutstandingBalances, recordLedgerPayment, recordQuickLedgerEntry, removeLedgerEntryPhoto, repairLedger, editLedgerEntry, deleteLedgerEntry } from "../controllers/ledgerController";
 import { productImageUpload } from "../middleware/upload";
 
 const router = Router();
@@ -15,6 +15,9 @@ router.get("/:customerId", requirePermission("ledger", "view"), getCustomerLedge
 router.post("/payment", requirePermission("ledger", "create"), recordLedgerPayment);
 router.post("/:customerId/payment", requirePermission("ledger", "create"), recordLedgerPayment);
 router.delete("/entry/:entryId/photo", requirePermission("ledger", "edit"), removeLedgerEntryPhoto);
+router.patch("/entry/:entryId", requirePermission("ledger", "edit"), editLedgerEntry);
+// Owner only, and the owner must confirm with their password.
+router.post("/entry/:entryId/delete", requireOwner, deleteLedgerEntry);
 // Received / Give with amount, notes, date and an optional photo ("photo").
 router.post(
   "/:customerId/entry",

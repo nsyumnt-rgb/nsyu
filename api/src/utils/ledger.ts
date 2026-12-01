@@ -225,6 +225,8 @@ export interface ProcessPaymentParams {
   isOwner?: boolean;
   allowAdvance?: boolean;
   referenceType?: string;
+  /** Run inside the caller's transaction (e.g. editing a payment). */
+  externalTransaction?: Transaction;
 }
 
 /**
@@ -269,7 +271,7 @@ export async function recordCustomerPaymentTransaction(params: ProcessPaymentPar
   };
 
   try {
-    return await sequelize.transaction(async (t) => {
+    const work = async (t: Transaction) => {
       // 1. Check idempotency / duplicate transaction reference first inside transaction
       const duplicate = await findDuplicateEntry(t);
       if (duplicate) {
@@ -436,7 +438,8 @@ export async function recordCustomerPaymentTransaction(params: ProcessPaymentPar
         updatedSales,
         receiptCode,
       };
-    });
+    };
+    return await (params.externalTransaction ? work(params.externalTransaction) : sequelize.transaction(work));
   } catch (err: any) {
     // Handle concurrent unique constraint violation on idempotency_key or reference_code safely
     const pgCode = err?.original?.code || err?.parent?.code || err?.code;
