@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../providers/auth_provider.dart';
 import '../../../providers/customer_portal_provider.dart';
@@ -22,7 +23,9 @@ class _LoginScreenState extends State<LoginScreen> {
   final _identifierCtrl = TextEditingController();
   final _passwordCtrl = TextEditingController();
 
-  bool _isCustomerMode = false;
+  /// Customer sign-in shows first; "Login as owner" switches to shop sign-in.
+  bool _isCustomerMode = true;
+  static const _modeKey = 'nsyu_login_owner_mode';
   bool _obscurePassword = true;
   bool _rememberMe = true;
   bool _loading = false;
@@ -35,6 +38,25 @@ class _LoginScreenState extends State<LoginScreen> {
   void initState() {
     super.initState();
     _checkBackendHealth();
+    _loadLastMode();
+  }
+
+  /// Opens on the sign-in the user picked last time (customer by default).
+  Future<void> _loadLastMode() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if ((prefs.getBool(_modeKey) ?? false) && mounted) {
+        setState(() => _isCustomerMode = false);
+      }
+    } catch (_) {}
+  }
+
+  void _switchMode(bool customer) {
+    setState(() {
+      _isCustomerMode = customer;
+      _error = null;
+    });
+    SharedPreferences.getInstance().then((p) => p.setBool(_modeKey, !customer)).catchError((_) => false);
   }
 
   @override
@@ -483,41 +505,33 @@ class _LoginScreenState extends State<LoginScreen> {
                     ),
                   const SizedBox(height: 24),
 
-                  // Staff / Owner vs Customer
-                  Container(
-                    decoration: BoxDecoration(
-                      color: AppColors.slate100,
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    padding: const EdgeInsets.all(4),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: _buildSegmentedTab(
-                            label: 'Staff / Owner',
-                            icon: Icons.storefront_outlined,
-                            isActive: !_isCustomerMode,
-                            onTap: () => setState(() {
-                              _isCustomerMode = false;
-                              _error = null;
-                            }),
+                  // Which sign-in this is (switch with the link under the button).
+                  Center(
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                      decoration: BoxDecoration(
+                        color: _isCustomerMode ? const Color(0xFFECFDF5) : const Color(0xFFEFF6FF),
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      child: Row(mainAxisSize: MainAxisSize.min, children: [
+                        Icon(
+                          _isCustomerMode ? Icons.person_outline_rounded : Icons.storefront_outlined,
+                          size: 16,
+                          color: _isCustomerMode ? AppColors.forest : const Color(0xFF1D4ED8),
+                        ),
+                        const SizedBox(width: 6),
+                        Text(
+                          _isCustomerMode ? 'Customer login' : 'Shop owner / staff login',
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                            color: _isCustomerMode ? AppColors.forest : const Color(0xFF1D4ED8),
                           ),
                         ),
-                        Expanded(
-                          child: _buildSegmentedTab(
-                            label: 'Customer',
-                            icon: Icons.person_outline_rounded,
-                            isActive: _isCustomerMode,
-                            onTap: () => setState(() {
-                              _isCustomerMode = true;
-                              _error = null;
-                            }),
-                          ),
-                        ),
-                      ],
+                      ]),
                     ),
                   ),
-                  const SizedBox(height: 20),
+                  const SizedBox(height: 18),
 
                   TextField(
                     controller: _identifierCtrl,
@@ -666,7 +680,46 @@ class _LoginScreenState extends State<LoginScreen> {
                     ),
                   ],
 
-                  const SizedBox(height: 22),
+                  const SizedBox(height: 18),
+                  // Switch between customer and owner sign-in.
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: AppColors.slate100,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(
+                          _isCustomerMode ? Icons.storefront_outlined : Icons.person_outline_rounded,
+                          size: 17,
+                          color: AppColors.textSecondary,
+                        ),
+                        const SizedBox(width: 6),
+                        Flexible(
+                          child: Text(
+                            _isCustomerMode ? 'Shop owner or staff?' : 'Shopping as a customer?',
+                            style: const TextStyle(fontSize: 13, color: AppColors.textSecondary),
+                          ),
+                        ),
+                        TextButton(
+                          onPressed: _loading ? null : () => _switchMode(!_isCustomerMode),
+                          style: TextButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(horizontal: 6),
+                            minimumSize: const Size(48, 40),
+                          ),
+                          child: Row(mainAxisSize: MainAxisSize.min, children: [
+                            Text(_isCustomerMode ? 'Login as owner' : 'Login as customer', style: linkStyle),
+                            const SizedBox(width: 2),
+                            const Icon(Icons.arrow_forward_rounded, size: 16, color: AppColors.brand600),
+                          ]),
+                        ),
+                      ],
+                    ),
+                  ),
+
+                  const SizedBox(height: 10),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
@@ -684,52 +737,6 @@ class _LoginScreenState extends State<LoginScreen> {
                 ],
               ),
             ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildSegmentedTab({
-    required String label,
-    required IconData icon,
-    required bool isActive,
-    required VoidCallback onTap,
-  }) {
-    return Semantics(
-      selected: isActive,
-      button: true,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(9),
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 160),
-          padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
-          decoration: BoxDecoration(
-            color: isActive ? AppColors.surface : Colors.transparent,
-            borderRadius: BorderRadius.circular(9),
-            boxShadow: isActive
-                ? [BoxShadow(color: Colors.black.withValues(alpha: 0.06), blurRadius: 4, offset: const Offset(0, 1))]
-                : null,
-          ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(icon, size: 16, color: isActive ? AppColors.forest : AppColors.textSecondary),
-              const SizedBox(width: 6),
-              Flexible(
-                child: Text(
-                  label,
-                  style: TextStyle(
-                    fontWeight: isActive ? FontWeight.w700 : FontWeight.w600,
-                    fontSize: 13,
-                    color: isActive ? AppColors.forest : AppColors.textSecondary,
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-            ],
           ),
         ),
       ),

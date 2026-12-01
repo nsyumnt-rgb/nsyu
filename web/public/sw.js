@@ -1,5 +1,5 @@
 // NSYU PWA Service Worker
-const CACHE_NAME = 'nsyu-pwa-v2';
+const CACHE_NAME = 'nsyu-pwa-v3';
 const STATIC_ASSETS = [
   './',
   './index.html',
@@ -59,9 +59,11 @@ self.addEventListener('fetch', (event) => {
   }
 
   // 3. For HTML navigations, try network, fallback to cache, then offline page
+  //    Always ask the server (skip the 10-minute HTTP cache) so a new deploy
+  //    is picked up and old page files are never requested.
   if (event.request.mode === 'navigate') {
     event.respondWith(
-      fetch(event.request)
+      fetch(event.request, { cache: 'no-cache' })
         .catch(() => {
           return caches.match('./index.html').then((matched) => {
             return matched || caches.match('./offline.html');

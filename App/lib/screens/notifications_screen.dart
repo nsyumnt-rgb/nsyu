@@ -203,14 +203,19 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
           icon: const Icon(Icons.arrow_back_rounded, size: 22, color: AppColors.navy900),
           onPressed: () => Navigator.pop(context),
         ),
+        titleSpacing: 0,
         title: Row(
           children: [
-            const Text(
-              'Notifications',
-              style: TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.w800,
-                color: AppColors.navy900,
+            const Flexible(
+              child: Text(
+                'Notifications',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w800,
+                  color: AppColors.navy900,
+                ),
               ),
             ),
             if (unreadCount > 0) ...[
@@ -223,7 +228,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                   border: Border.all(color: AppColors.blue100),
                 ),
                 child: Text(
-                  '$unreadCount new',
+                  unreadCount > 99 ? '99+ new' : '$unreadCount new',
                   style: const TextStyle(
                     fontSize: 11,
                     fontWeight: FontWeight.w700,
@@ -236,16 +241,10 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
         ),
         actions: [
           if (unreadCount > 0)
-            TextButton(
+            IconButton(
+              icon: const Icon(Icons.done_all_rounded, size: 21, color: AppColors.blue600),
               onPressed: () => notifsProvider.markAllAsRead(),
-              child: const Text(
-                'Mark All Read',
-                style: TextStyle(
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w600,
-                  color: AppColors.blue600,
-                ),
-              ),
+              tooltip: 'Mark all read',
             ),
           IconButton(
             icon: const Icon(Icons.refresh_rounded, size: 20, color: AppColors.textSecondary),

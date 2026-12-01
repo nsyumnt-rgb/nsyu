@@ -1,4 +1,5 @@
 import { Component, type ErrorInfo, type ReactNode } from "react";
+import { isChunkLoadError, reloadForNewVersion } from "../utils/staleBuild";
 
 interface Props {
   children: ReactNode;
@@ -24,6 +25,8 @@ export default class ErrorBoundary extends Component<Props, State> {
   }
 
   public componentDidCatch(error: Error, errorInfo: ErrorInfo) {
+    // A new version was deployed while this tab was open: reload once to get it.
+    if (isChunkLoadError(error) && reloadForNewVersion()) return;
     console.error("ErrorBoundary caught an unhandled error:", error, errorInfo);
   }
 
@@ -40,6 +43,22 @@ export default class ErrorBoundary extends Component<Props, State> {
 
   public render() {
     if (this.state.hasError) {
+      if (isChunkLoadError(this.state.error)) {
+        return (
+          <div className="p-6 flex flex-col items-center justify-center text-center gap-3 min-h-[200px]">
+            <div className="w-8 h-8 border-2 border-emerald-600 border-t-transparent rounded-full animate-spin" />
+            <p className="text-sm font-bold text-slate-800">Updating to the latest version…</p>
+            <p className="text-xs text-slate-500">NSYU was just updated. If this page doesn't refresh by itself, tap Reload.</p>
+            <button
+              type="button"
+              onClick={this.handleReload}
+              className="px-4 py-2 text-xs font-bold rounded-lg bg-emerald-700 text-white hover:bg-emerald-800"
+            >
+              Reload
+            </button>
+          </div>
+        );
+      }
       if (this.props.fallback) {
         return this.props.fallback;
       }
