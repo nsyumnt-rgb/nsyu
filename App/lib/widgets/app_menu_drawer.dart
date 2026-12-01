@@ -104,7 +104,7 @@ class AppMenuDrawer extends StatelessWidget {
 
     final settingsItems = <_Item>[
       if (auth.canView('settings')) ...[
-        _Item('Billing & tax', Icons.percent_rounded, () => open(const ShopSettingsScreen())),
+        _Item('Billing, tax & UPI', Icons.percent_rounded, () => open(const ShopSettingsScreen())),
         _Item('Communication setup', Icons.forward_to_inbox_outlined, () => open(const SenderSettingsScreen())),
       ],
       if (auth.canView('customers'))

@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../config/supabase_config.dart';
 import '../providers/auth_provider.dart';
 import '../providers/settings_provider.dart';
+import '../services/business_service.dart';
 import '../theme/app_theme.dart';
 import 'shop_management_screen.dart';
 
@@ -22,6 +24,10 @@ class _BusinessInfoScreenState extends State<BusinessInfoScreen> {
   late TextEditingController _emailController;
   late TextEditingController _addressController;
   late TextEditingController _logoController;
+  final _upiController = TextEditingController();
+  String _savedUpi = '';
+
+  static final _upiRe = RegExp(r'^[a-zA-Z0-9._-]{2,}@[a-zA-Z0-9]{2,}$');
 
   bool _isSaving = false;
 
@@ -35,6 +41,16 @@ class _BusinessInfoScreenState extends State<BusinessInfoScreen> {
     _emailController = TextEditingController(text: auth.shopEmail);
     _addressController = TextEditingController(text: auth.shopAddress);
     _logoController = TextEditingController(text: auth.shopLogo);
+    _loadUpi();
+  }
+
+  /// UPI ID lives in the shop settings (same value as Billing, tax & UPI).
+  Future<void> _loadUpi() async {
+    try {
+      final s = await BusinessService().shopSettings(SupabaseConfig.shopId);
+      _savedUpi = '${s['upiId'] ?? ''}'.trim();
+      if (mounted && _upiController.text.isEmpty) setState(() => _upiController.text = _savedUpi);
+    } catch (_) {}
   }
 
   @override
@@ -45,6 +61,7 @@ class _BusinessInfoScreenState extends State<BusinessInfoScreen> {
     _emailController.dispose();
     _addressController.dispose();
     _logoController.dispose();
+    _upiController.dispose();
     super.dispose();
   }
 
@@ -68,9 +85,24 @@ class _BusinessInfoScreenState extends State<BusinessInfoScreen> {
       logo: _logoController.text.trim(),
     );
 
+    String? upiError;
+    final upi = _upiController.text.trim();
+    if (error == null && upi != _savedUpi) {
+      try {
+        await BusinessService().saveShopSettings(SupabaseConfig.shopId, {'upiId': upi});
+        _savedUpi = upi;
+      } catch (e) {
+        upiError = 'Business saved, but the UPI ID could not be saved: $e';
+      }
+    }
+
     if (!mounted) return;
     setState(() => _isSaving = false);
 
+    if (upiError != null) {
+      showAppSnackBar(context, upiError, isError: true);
+      return;
+    }
     if (error == null) {
       // Also sync settings provider so bills & invoices reflect the updated business name
       context.read<SettingsProvider>().syncFromSupabase();
@@ -235,6 +267,23 @@ class _BusinessInfoScreenState extends State<BusinessInfoScreen> {
                           border: OutlineInputBorder(),
                           hintText: 'assets/nsyu_logo.png or http://...',
                         ),
+                      ),
+                      const SizedBox(height: 16),
+                      TextFormField(
+                        controller: _upiController,
+                        enabled: isOwner,
+                        keyboardType: TextInputType.emailAddress,
+                        decoration: const InputDecoration(
+                          labelText: 'UPI ID',
+                          prefixIcon: Icon(Icons.qr_code_2_rounded),
+                          border: OutlineInputBorder(),
+                          hintText: 'yourshop@upi',
+                          helperText: 'Shown on WhatsApp payment reminders and receipts',
+                        ),
+                        validator: (v) {
+                          final t = (v ?? '').trim();
+                          return t.isEmpty || _upiRe.hasMatch(t) ? null : 'Enter a valid UPI ID, like name@bank';
+                        },
                       ),
                     ],
                   ),

@@ -55,16 +55,21 @@ Future<_Shop> _loadShop(BuildContext context) async {
   } catch (_) {}
   final name = auth.shopName.isNotEmpty ? auth.shopName : s.company;
   ui.Image? logo;
-  final url = s.logo.trim();
-  if (url.startsWith('http')) {
-    try {
+  // Logo from the shop record, else the one set in Business profile.
+  final url = s.logo.trim().isNotEmpty ? s.logo.trim() : auth.shopLogo.trim();
+  try {
+    Uint8List? bytes;
+    if (url.startsWith('http')) {
       final res = await http.get(Uri.parse(url)).timeout(const Duration(seconds: 8));
-      if (res.statusCode == 200) {
-        final codec = await ui.instantiateImageCodec(res.bodyBytes, targetWidth: 240);
-        logo = (await codec.getNextFrame()).image;
-      }
-    } catch (_) {}
-  }
+      if (res.statusCode == 200) bytes = res.bodyBytes;
+    } else if (url.startsWith('assets/')) {
+      bytes = (await rootBundle.load(url)).buffer.asUint8List();
+    }
+    if (bytes != null) {
+      final codec = await ui.instantiateImageCodec(bytes, targetWidth: 240);
+      logo = (await codec.getNextFrame()).image;
+    }
+  } catch (_) {}
   return _Shop(name, s.upiId.trim(), logo);
 }
 
