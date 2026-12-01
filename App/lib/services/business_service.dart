@@ -36,8 +36,27 @@ class BusinessService {
 
   /* ── Categories ── */
   Future<List<Map<String, dynamic>>> categories() async => _list(await _api.authedGet(_u('/categories')));
-  Future<void> createCategory(String name) async => _body(await _api.authedPost(_u('/categories'), {'name': name, 'status': 'active'}));
+  /// Creates a category (alias and icon optional; the server fills the alias). Returns the new id.
+  Future<int?> createCategory(String name, {String? alias, String? icon}) async {
+    final b = _body(await _api.authedPost(_u('/categories'), {
+      'name': name,
+      'status': 'active',
+      if (alias != null && alias.trim().isNotEmpty) 'alias': alias.trim(),
+      if (icon != null && icon.trim().isNotEmpty) 'icon': icon.trim(),
+    }));
+    final id = (b['data'] is Map) ? (b['data'] as Map)['id'] : null;
+    return id is num ? id.toInt() : int.tryParse('$id');
+  }
+
   Future<void> renameCategory(int id, String name) async => _body(await _api.authedPut(_u('/categories/$id'), {'name': name}));
+
+  /// Saves name, alias and icon (an empty alias lets the server work it out).
+  Future<void> updateCategory(int id, {required String name, required String alias, required String icon}) async =>
+      _body(await _api.authedPut(_u('/categories/$id'), {'name': name, 'alias': alias.trim(), 'icon': icon.trim()}));
+
+  /// Uploads the category picture (PNG/JPG), same endpoint as the website.
+  Future<void> uploadCategoryImage(int id, String filePath) async =>
+      _body(await _api.authedMultipart(_u('/categories/$id/image'), fileField: 'image', filePath: filePath));
   Future<void> setCategoryStatus(int id, bool active) async =>
       _body(await _api.authedPatch(_u('/categories/$id/status'), {'status': active ? 'active' : 'inactive'}));
   Future<void> deleteCategory(int id) async => _body(await _api.authedDelete(_u('/categories/$id')));

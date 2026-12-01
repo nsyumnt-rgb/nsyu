@@ -34,6 +34,9 @@ class ProductGridCard extends StatelessWidget {
   final bool? isFav;
   final VoidCallback? onToggleFav;
 
+  /// Optional small widget over the photo's top-left corner (e.g. "Show in").
+  final Widget? topLeft;
+
   const ProductGridCard({
     super.key,
     required this.name,
@@ -51,6 +54,7 @@ class ProductGridCard extends StatelessWidget {
     this.onSecondary,
     this.isFav,
     this.onToggleFav,
+    this.topLeft,
   });
 
   /// Card for a [Product] at its selling price.
@@ -142,6 +146,7 @@ class ProductGridCard extends StatelessWidget {
                       bottom: 0,
                       child: Container(height: 1, color: AppColors.border),
                     ),
+                    if (topLeft != null) Positioned(top: 6, left: 6, child: topLeft!),
                     if (isFav != null)
                       Positioned(
                         top: 2,

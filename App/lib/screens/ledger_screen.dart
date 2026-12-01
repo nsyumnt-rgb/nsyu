@@ -249,13 +249,13 @@ class _LedgerScreenState extends State<LedgerScreen> {
           ),
         ],
       ),
-      floatingActionButton: FloatingActionButton.extended(
+      floatingActionButton: FloatingActionButton(
         heroTag: 'add-customer',
         onPressed: _addCustomer,
+        tooltip: 'Add customer',
         backgroundColor: AppColors.brand600,
         foregroundColor: Colors.white,
-        icon: const Icon(Icons.person_add_alt_1_rounded),
-        label: const Text('Add customer', style: TextStyle(fontWeight: FontWeight.w800)),
+        child: const Icon(Icons.person_add_alt_1_rounded),
       ),
       bottomNavigationBar: AppBottomNav(
         currentIndex: -1,

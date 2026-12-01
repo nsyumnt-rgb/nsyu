@@ -99,7 +99,9 @@ class _CatalogScreenState extends State<CatalogScreen> {
     // Filter by search & category
     final query = _searchQuery;
     final cleanQuery = query.replaceAll(RegExp(r'[\s\-_]'), '');
+    // Products set to "Marketplace only" or "Hidden" are not offered for billing.
     final filtered = allProducts.where((p) {
+      if (!p.isPosVisible) return false;
       if (query.isNotEmpty) {
         final codeClean = p.code.toLowerCase().replaceAll(RegExp(r'[\s\-_]'), '');
         final descClean = p.desc.toLowerCase().replaceAll(RegExp(r'[\s\-_]'), '');

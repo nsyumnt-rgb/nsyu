@@ -1346,6 +1346,29 @@ class SupabaseService {
     return jsonDecode(res.body) as Map<String, dynamic>;
   }
 
+  /// Sets where a product is offered ("Show in": both / marketplace / pos /
+  /// hidden). Picking a visible option on a deactivated product re-activates
+  /// it, as the website does. Returns the saved {visibility, status}.
+  Future<Map<String, String>> setProductVisibility(int productId, String visibility, {bool reactivate = false}) async {
+    await ensureAuth();
+    final body = <String, dynamic>{'visibility': visibility};
+    if (reactivate) body['status'] = 'active';
+    final res = await _putWithRetry(Uri.parse('${SupabaseConfig.apiUrl}/products/$productId'), body);
+    if (res.statusCode >= 300) {
+      String msg = 'Could not change where this product shows';
+      try {
+        final m = jsonDecode(res.body)['message'];
+        if (m != null && '$m'.isNotEmpty) msg = '$m';
+      } catch (_) {}
+      throw Exception(msg);
+    }
+    final data = (jsonDecode(res.body)['data'] as Map?) ?? const {};
+    return {
+      'visibility': data['visibility']?.toString() ?? visibility,
+      'status': data['status']?.toString() ?? (reactivate ? 'active' : ''),
+    };
+  }
+
   /// Updates a product's full attributes (code, desc, category, prices, stock, status)
   Future<void> updateProductDetails({
     required String productCode,

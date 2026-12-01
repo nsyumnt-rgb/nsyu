@@ -209,6 +209,7 @@ class _BillScreenState extends State<BillScreen> {
   Widget _buildSearchSuggestions(BuildContext context, CatalogProvider provider) {
     final query = _searchCtrl.text.trim().toLowerCase();
     final matches = provider.products.where((p) {
+      if (!p.isPosVisible) return false;
       return p.desc.toLowerCase().contains(query) ||
           p.code.toLowerCase().contains(query) ||
           p.category.toLowerCase().contains(query);

@@ -22,6 +22,13 @@ class Product {
   /// Cover photo (primary first, as the website orders them), if any.
   final String? imageUrl;
 
+  /// Where the product is offered: both / marketplace / pos / hidden
+  /// (products.visibility, the website's "Show in").
+  final String visibility;
+
+  /// active / inactive. A deactivated product counts as hidden.
+  final String status;
+
   Product({
     required this.sno,
     this.id,
@@ -38,7 +45,20 @@ class Product {
     required this.sellingPrice,
     required this.stock,
     this.imageUrl,
+    this.visibility = 'both',
+    this.status = 'active',
   });
+
+  static const visibilities = ['both', 'marketplace', 'pos', 'hidden'];
+
+  /// What "Show in" displays (inactive products count as hidden).
+  String get showIn {
+    if (status == 'inactive') return 'hidden';
+    return visibilities.contains(visibility) ? visibility : 'both';
+  }
+
+  /// Offered in POS billing.
+  bool get isPosVisible => showIn == 'both' || showIn == 'pos';
 
   /// Kept for backward compatibility with code that expects "the price to
   /// sell at" — this is the Selling Price column
@@ -209,6 +229,8 @@ class Product {
       sellingPrice: selling,
       stock: currentStock,
       imageUrl: _coverImage(json),
+      visibility: json['visibility']?.toString() ?? 'both',
+      status: json['status']?.toString() ?? 'active',
     );
   }
 
@@ -240,6 +262,8 @@ class Product {
     double? sellingPrice,
     int? stock,
     String? referenceCode,
+    String? visibility,
+    String? status,
   }) =>
       Product(
         sno: sno,
@@ -257,6 +281,8 @@ class Product {
         sellingPrice: sellingPrice ?? this.sellingPrice,
         stock: stock ?? this.stock,
         imageUrl: imageUrl,
+        visibility: visibility ?? this.visibility,
+        status: status ?? this.status,
       );
 
   bool matchesQuery(String q) {

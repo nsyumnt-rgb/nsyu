@@ -184,6 +184,31 @@ class CatalogProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Changes where [product] is offered ("Show in"). Returns null on
+  /// success, or an error message.
+  Future<String?> setProductVisibility(Product product, String visibility) async {
+    final id = product.id;
+    if (id == null) return 'This product is not saved on the server yet';
+    try {
+      final saved = await _supabaseService.setProductVisibility(
+        id,
+        visibility,
+        reactivate: visibility != 'hidden' && product.status == 'inactive',
+      );
+      final idx = _allProducts.indexWhere((p) => p.id == id);
+      if (idx != -1) {
+        _allProducts[idx] = _allProducts[idx].copyWith(
+          visibility: saved['visibility'],
+          status: (saved['status'] ?? '').isEmpty ? null : saved['status'],
+        );
+        notifyListeners();
+      }
+      return null;
+    } catch (e) {
+      return e.toString().replaceFirst('Exception: ', '');
+    }
+  }
+
   /// Updates one product's Margin Price — writes it (and the recomputed
   /// Selling Price) back to the Supabase database, then updates the
   /// in-memory list so the change shows immediately without a full reload.
@@ -267,6 +292,14 @@ class CatalogProvider extends ChangeNotifier {
       notifyListeners();
       return productSaveError;
     }
+  }
+
+  /// Shows a new stock number for one product right away (after it was saved).
+  void setLocalStock(String code, int stock) {
+    final idx = _allProducts.indexWhere((p) => p.code == code);
+    if (idx == -1) return;
+    _allProducts[idx] = _allProducts[idx].copyWith(stock: stock);
+    notifyListeners();
   }
 
   void setSearch(String q) {

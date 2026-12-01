@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../../../core/utils/debouncer.dart';
 import '../../../models/catalog_item.dart';
+import '../../../models/product.dart';
 import '../../../navigation/app_navigation.dart';
 import '../../../providers/catalog_provider.dart';
 import '../../../widgets/animated_feedback_dialog.dart';
@@ -11,6 +12,7 @@ import '../../../screens/edit_product_screen.dart';
 import '../../../theme/app_theme.dart';
 import '../widgets/charger_illustration.dart';
 import '../widgets/inventory_spreadsheet_table.dart';
+import '../widgets/show_in_picker.dart';
 import '../../../widgets/product_grid_card.dart';
 
 class InventoryScreen extends StatefulWidget {
@@ -36,6 +38,9 @@ class _InventoryScreenState extends State<InventoryScreen> {
   String _searchQuery = '';
 
   List<CatalogItem> _catalog = [];
+
+  /// Product codes whose "Show in" is being saved.
+  final Set<String> _savingShowIn = {};
 
   @override
   void initState() {
@@ -121,6 +126,22 @@ class _InventoryScreenState extends State<InventoryScreen> {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(content: Text('Added $qty × ${item.name} to the bill')));
+  }
+
+  /// Opens the "Show in" picker and saves the choice.
+  Future<void> _changeShowIn(Product product) async {
+    final picked = await pickShowIn(context, productName: product.desc, current: product.showIn);
+    if (!mounted || picked == null || picked == product.showIn) return;
+    setState(() => _savingShowIn.add(product.code));
+    final error = await context.read<CatalogProvider>().setProductVisibility(product, picked);
+    if (!mounted) return;
+    setState(() => _savingShowIn.remove(product.code));
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(
+        content: Text(error ?? '${product.desc} — ${showInOptionFor(picked).label}'),
+        backgroundColor: error == null ? null : AppColors.danger,
+      ));
   }
 
   Future<void> _onEditProduct(CatalogItem item) async {
@@ -327,6 +348,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
     }
 
     final filtered = _filteredCatalog;
+    final productByCode = {for (final p in liveProducts) p.code: p};
     final totalItems = filtered.length;
     final totalCount = liveProducts.length;
     final lowStockCount = liveProducts.where((p) => p.stock > 0 && p.stock <= 5).length;
@@ -673,7 +695,15 @@ class _InventoryScreenState extends State<InventoryScreen> {
                             itemCount: totalItems,
                             itemBuilder: (ctx, idx) {
                               final item = filtered[idx];
+                              final product = productByCode[item.code];
                               return ProductGridCard(
+                                topLeft: product == null || product.id == null
+                                    ? null
+                                    : ShowInBadge(
+                                        value: product.showIn,
+                                        saving: _savingShowIn.contains(product.code),
+                                        onTap: () => _changeShowIn(product),
+                                      ),
                                 name: item.name,
                                 spec: ProductGridCard.specLine([item.specs, item.code, item.category]),
                                 imageUrl: item.imageUrl,
