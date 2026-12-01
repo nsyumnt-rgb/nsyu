@@ -4,6 +4,26 @@ import { sequelize, Customer, CustomerLedger, Sale } from "../models";
 import { LedgerEntryType } from "../models/CustomerLedger";
 import { computeBillPaymentStatus, computeSaleStatus } from "../models/Sale";
 
+/**
+ * How one customer-ledger row moves the balance: +1 the customer owes more,
+ * -1 owes less. Mirrors recordLedgerEntry, which adds every row to
+ * Customer.current_balance as it is written.
+ *
+ * A "reversed" status is only an annotation: every undo (cancelled bill,
+ * cancelled payment, bill marked unpaid, reverseLedgerEntry) also posts an
+ * offsetting row, and that pair is what nets to zero. Skipping the
+ * reversed original while counting its offset would count the undo twice.
+ */
+export function ledgerEffect(e: { entry_type: string; reference_type: string }): 1 | -1 | 0 {
+  if (e.entry_type === "debit") return 1;
+  if (e.entry_type === "credit") return -1;
+  if (e.entry_type === "reversal") {
+    if (e.reference_type === "PaymentReversal") return 1;
+    if (e.reference_type === "SaleCancellation" || e.reference_type === "Return" || e.reference_type === "SaleReturn") return -1;
+  }
+  return 0;
+}
+
 export function generateUniqueReceiptCode(prefix = "RCP"): string {
   return `${prefix}-${Date.now()}-${randomUUID().slice(0, 8).toUpperCase()}`;
 }

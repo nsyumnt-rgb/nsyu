@@ -1,6 +1,6 @@
 import { Request, Response } from "express";
 import { Customer, CustomerLedger, Shop, Notification } from "../models";
-import { recordCustomerPaymentTransaction } from "../utils/ledger";
+import { ledgerEffect, recordCustomerPaymentTransaction } from "../utils/ledger";
 import { logAudit } from "../utils/audit";
 import { applyLedgerRepair, planLedgerRepair } from "../utils/ledgerRepair";
 
@@ -38,18 +38,9 @@ export async function getCustomerLedger(req: Request, res: Response) {
     ],
   });
 
-  // Each active entry moves the balance up (+1, customer owes more) or down (-1).
-  // Reversed entries stay visible for audit but no longer affect the balance.
-  const effect = (e: CustomerLedger): 1 | -1 | 0 => {
-    if (e.status !== "active") return 0;
-    if (e.entry_type === "debit") return 1;
-    if (e.entry_type === "credit") return -1;
-    if (e.entry_type === "reversal") {
-      if (e.reference_type === "PaymentReversal") return 1;
-      if (e.reference_type === "SaleCancellation" || e.reference_type === "Return" || e.reference_type === "SaleReturn") return -1;
-    }
-    return 0;
-  };
+  // Every row moves the balance (+1 owes more, -1 owes less). A reversed row
+  // stays counted because its offsetting row is what cancels it; see ledgerEffect.
+  const effect = (e: CustomerLedger) => ledgerEffect(e);
   const isOpeningEntry = (e: CustomerLedger) =>
     e.reference_type === "Opening_Balance" || Boolean(e.description?.toLowerCase().includes("opening"));
 

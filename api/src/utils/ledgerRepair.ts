@@ -1,6 +1,6 @@
 import { Op } from "sequelize";
 import { sequelize, Customer, CustomerLedger, Sale } from "../models";
-import { recordLedgerEntry } from "./ledger";
+import { ledgerEffect, recordLedgerEntry } from "./ledger";
 
 /**
  * Rebuilds customer-ledger entries for bills that have none at all (for
@@ -46,17 +46,7 @@ export interface CustomerRepairSummary {
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
-/** Same rule as ledgerController.getCustomerLedger: +1 owes more, -1 owes less. */
-function effect(e: CustomerLedger): 1 | -1 | 0 {
-  if (e.status !== "active") return 0;
-  if (e.entry_type === "debit") return 1;
-  if (e.entry_type === "credit") return -1;
-  if (e.entry_type === "reversal") {
-    if (e.reference_type === "PaymentReversal") return 1;
-    if (["SaleCancellation", "Return", "SaleReturn"].includes(e.reference_type)) return -1;
-  }
-  return 0;
-}
+const effect = (e: CustomerLedger) => ledgerEffect(e);
 
 export async function planLedgerRepair(ownerId: number): Promise<CustomerRepairSummary[]> {
   const [customers, sales, entries] = await Promise.all([
