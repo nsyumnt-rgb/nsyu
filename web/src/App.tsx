@@ -1,5 +1,6 @@
 import { lazy, Suspense } from "react";
-import { HashRouter, Navigate, Route, Routes } from "react-router-dom";
+import { MemoryRouter, Navigate, Route, Routes } from "react-router-dom";
+import AddressBarBridge, { getStartPath } from "./components/AddressBarBridge";
 import RequireAuth from "./components/RequireAuth";
 import RequireCustomerAuth from "./components/RequireCustomerAuth";
 import RequireSuperAdmin from "./components/RequireSuperAdmin";
@@ -88,7 +89,8 @@ function PageLoader() {
 
 export default function App() {
   return (
-    <HashRouter>
+    <MemoryRouter initialEntries={[getStartPath()]}>
+      <AddressBarBridge />
       <ErrorBoundary>
         <NetworkStatusBanner />
         <Suspense fallback={<PageLoader />}>
@@ -220,6 +222,6 @@ export default function App() {
         </Routes>
       </Suspense>
       </ErrorBoundary>
-    </HashRouter>
+    </MemoryRouter>
   );
 }
