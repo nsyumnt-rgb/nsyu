@@ -80,11 +80,7 @@ class _PortalCatalogScreenState extends State<PortalCatalogScreen> {
         pricing?['sellingPriceInclTax'] ??
         pricing?['unitPrice']);
     final gst = parseDouble(prod['gstPercent'] ?? pricing?['gstPercent']);
-    final inv = prod['inventory'] as Map<String, dynamic>?;
-    final stock = parseInt(prod['stock'] ??
-        prod['stockQuantity'] ??
-        prod['availableStock'] ??
-        inv?['availableStock'], 1);
+    final stock = _purchasableStock(prod);
 
     String? imageUrl = prod['imageUrl']?.toString();
     if (imageUrl == null || imageUrl.isEmpty) {
@@ -153,7 +149,7 @@ class _PortalCatalogScreenState extends State<PortalCatalogScreen> {
                 children: [
                   Text('SKU: $sku', style: const TextStyle(fontSize: 12, color: AppColors.textSecondary)),
                   const SizedBox(width: 12),
-                  _buildStockBadge(stock),
+                  _buildStockBadge(prod),
                 ],
               ),
               const SizedBox(height: 12),
@@ -211,9 +207,7 @@ class _PortalCatalogScreenState extends State<PortalCatalogScreen> {
                         children: [
                           IconButton(
                             icon: const Icon(Icons.remove, size: 18, color: AppColors.navy900),
-                            onPressed: selectedQty > 1
-                                ? () => setSheetState(() => selectedQty--)
-                                : null,
+                            onPressed: selectedQty > 1 ? () => setSheetState(() => selectedQty--) : null,
                           ),
                           Text(
                             '$selectedQty',
@@ -221,9 +215,7 @@ class _PortalCatalogScreenState extends State<PortalCatalogScreen> {
                           ),
                           IconButton(
                             icon: const Icon(Icons.add, size: 18, color: AppColors.navy900),
-                            onPressed: selectedQty < stock
-                                ? () => setSheetState(() => selectedQty++)
-                                : null,
+                            onPressed: selectedQty < stock ? () => setSheetState(() => selectedQty++) : null,
                           ),
                         ],
                       ),
@@ -438,7 +430,9 @@ class _PortalCatalogScreenState extends State<PortalCatalogScreen> {
                             final prodId = parseInt(prod['id']);
                             final name = prod['name']?.toString() ?? prod['desc']?.toString() ?? 'Product';
                             final sku = prod['sku']?.toString() ?? prod['code']?.toString() ?? '';
-                            final brand = prod['brand']?.toString() ?? (prod['category'] is Map ? prod['category']['name']?.toString() : null) ?? prod['categoryName']?.toString();
+                            final brand = prod['brand']?.toString() ??
+                                (prod['category'] is Map ? prod['category']['name']?.toString() : null) ??
+                                prod['categoryName']?.toString();
                             final pricing = prod['pricing'] as Map<String, dynamic>?;
                             final price = parseDouble(prod['sellingPrice'] ??
                                 prod['selling_price'] ??
@@ -446,11 +440,7 @@ class _PortalCatalogScreenState extends State<PortalCatalogScreen> {
                                 pricing?['sellingPriceInclTax'] ??
                                 pricing?['unitPrice']);
                             final gst = parseDouble(prod['gstPercent'] ?? pricing?['gstPercent']);
-                            final inv = prod['inventory'] as Map<String, dynamic>?;
-                            final stock = parseInt(prod['stock'] ??
-                                prod['stockQuantity'] ??
-                                prod['availableStock'] ??
-                                inv?['availableStock'], 1);
+                            final stock = _purchasableStock(prod);
 
                             String? imageUrl = prod['imageUrl']?.toString();
                             if (imageUrl == null || imageUrl.isEmpty) {
@@ -503,25 +493,29 @@ class _PortalCatalogScreenState extends State<PortalCatalogScreen> {
                                                 ),
                                                 child: Text(
                                                   brand.toUpperCase(),
-                                                  style: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: AppColors.blue600),
+                                                  style: const TextStyle(
+                                                      fontSize: 10,
+                                                      fontWeight: FontWeight.bold,
+                                                      color: AppColors.blue600),
                                                 ),
                                               )
                                             else
                                               const SizedBox.shrink(),
-                                            _buildStockBadge(stock),
+                                            _buildStockBadge(prod),
                                           ],
                                         ),
                                         const SizedBox(height: 4),
                                         Text(
                                           name,
-                                          style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5, color: AppColors.navy900),
+                                          style: const TextStyle(
+                                              fontWeight: FontWeight.w700, fontSize: 13.5, color: AppColors.navy900),
                                           maxLines: 2,
                                           overflow: TextOverflow.ellipsis,
                                         ),
                                         const SizedBox(height: 2),
-                                        Text('SKU: $sku', style: const TextStyle(fontSize: 10.5, color: AppColors.textSecondary)),
+                                        Text('SKU: $sku',
+                                            style: const TextStyle(fontSize: 10.5, color: AppColors.textSecondary)),
                                         const SizedBox(height: 6),
-
                                         Row(
                                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                           children: [
@@ -537,7 +531,8 @@ class _PortalCatalogScreenState extends State<PortalCatalogScreen> {
                                                 if (gst > 0)
                                                   Text(
                                                     'Incl. ${gst.toStringAsFixed(0)}% GST',
-                                                    style: const TextStyle(fontSize: 9.5, color: AppColors.textSecondary),
+                                                    style:
+                                                        const TextStyle(fontSize: 9.5, color: AppColors.textSecondary),
                                                   ),
                                               ],
                                             ),
@@ -554,7 +549,8 @@ class _PortalCatalogScreenState extends State<PortalCatalogScreen> {
                                                   mainAxisSize: MainAxisSize.min,
                                                   children: [
                                                     IconButton(
-                                                      icon: const Icon(Icons.remove, size: 16, color: AppColors.navy900),
+                                                      icon:
+                                                          const Icon(Icons.remove, size: 16, color: AppColors.navy900),
                                                       padding: EdgeInsets.zero,
                                                       constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
                                                       onPressed: () {
@@ -563,7 +559,10 @@ class _PortalCatalogScreenState extends State<PortalCatalogScreen> {
                                                     ),
                                                     Text(
                                                       '$qtyInCart',
-                                                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5, color: AppColors.navy900),
+                                                      style: const TextStyle(
+                                                          fontWeight: FontWeight.bold,
+                                                          fontSize: 12.5,
+                                                          color: AppColors.navy900),
                                                     ),
                                                     IconButton(
                                                       icon: const Icon(Icons.add, size: 16, color: AppColors.navy900),
@@ -588,7 +587,8 @@ class _PortalCatalogScreenState extends State<PortalCatalogScreen> {
                                                   visualDensity: VisualDensity.compact,
                                                   elevation: 0,
                                                 ),
-                                                child: const Text('Add', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                                                child: const Text('Add',
+                                                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
                                                 onPressed: () {
                                                   portal.setCartItem(prodId, 1);
                                                 },
@@ -627,7 +627,8 @@ class _PortalCatalogScreenState extends State<PortalCatalogScreen> {
                           }
                         : null,
                   ),
-                  Text('Page $_page of $_totalPages', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                  Text('Page $_page of $_totalPages',
+                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
                   IconButton(
                     icon: const Icon(Icons.chevron_right),
                     onPressed: _page < _totalPages
@@ -645,7 +646,36 @@ class _PortalCatalogScreenState extends State<PortalCatalogScreen> {
     );
   }
 
-  static Widget _buildStockBadge(int stock) {
+  /// The shop may hide exact stock from customers (stock: null, with only an
+  /// `availability` flag). Then there is no real cap, so allow up to 99
+  /// unless the item is marked out of stock.
+  static int _purchasableStock(Map<String, dynamic> prod) {
+    final inv = prod['inventory'] as Map<String, dynamic>?;
+    final raw = prod['stock'] ?? prod['stockQuantity'] ?? prod['availableStock'] ?? inv?['availableStock'];
+    if (raw != null) return parseInt(raw, 0);
+    return _availability(prod) == 'out_of_stock' ? 0 : 99;
+  }
+
+  static String _availability(Map<String, dynamic> prod) {
+    final inv = prod['inventory'] as Map<String, dynamic>?;
+    return (prod['availability'] ?? inv?['availability'] ?? 'in_stock').toString();
+  }
+
+  static Widget _buildStockBadge(Map<String, dynamic> prod) {
+    final inv = prod['inventory'] as Map<String, dynamic>?;
+    final raw = prod['stock'] ?? prod['stockQuantity'] ?? prod['availableStock'] ?? inv?['availableStock'];
+    final availability = _availability(prod);
+    if (raw == null) {
+      // Exact count hidden by the shop: show availability only.
+      if (availability == 'out_of_stock') {
+        return const StatusChip(label: 'Out of Stock', variant: StatusChipVariant.danger);
+      }
+      if (availability == 'low_stock') {
+        return const StatusChip(label: 'Few left', variant: StatusChipVariant.warning);
+      }
+      return const StatusChip(label: 'In stock', variant: StatusChipVariant.success);
+    }
+    final stock = parseInt(raw, 0);
     if (stock <= 0) {
       return const StatusChip(
         label: 'Out of Stock',

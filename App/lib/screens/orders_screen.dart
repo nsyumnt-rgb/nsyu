@@ -113,7 +113,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
         children: [
           TabTopBar(
             title: 'Orders',
-            subtitle: '${all.length} orders in total',
+            subtitle: '${all.length} ${all.length == 1 ? 'order' : 'orders'} in total',
             actions: [
               TopBarIconButton(icon: Icons.ios_share_rounded, tooltip: 'Share summary', onTap: () => _share(shown)),
               const NotificationBellButton(),
@@ -141,7 +141,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
                               label: 'Order value',
                               value: _money.format(value),
                               icon: Icons.inventory_2_outlined,
-                              hint: '${inPeriod.length} orders',
+                              hint: '${inPeriod.length} ${inPeriod.length == 1 ? 'order' : 'orders'}',
                             ),
                           ),
                           const SizedBox(width: 10),

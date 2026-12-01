@@ -342,32 +342,36 @@ class FilterChipsRow<T> extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      padding: padding,
-      child: Row(
-        children: [
-          for (final v in values)
-            Padding(
-              padding: const EdgeInsets.only(right: 8),
-              child: ChoiceChip(
-                label: Text(label(v)),
-                selected: v == selected,
-                showCheckmark: false,
-                onSelected: (_) => onSelected(v),
-                selectedColor: AppColors.forest,
-                backgroundColor: AppColors.surface,
-                labelStyle: TextStyle(
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w700,
-                  color: v == selected ? Colors.white : AppColors.ink700,
+    // Left-aligned even when the chips are narrower than the screen.
+    return Align(
+      alignment: AlignmentDirectional.centerStart,
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        padding: padding,
+        child: Row(
+          children: [
+            for (final v in values)
+              Padding(
+                padding: const EdgeInsets.only(right: 8),
+                child: ChoiceChip(
+                  label: Text(label(v)),
+                  selected: v == selected,
+                  showCheckmark: false,
+                  onSelected: (_) => onSelected(v),
+                  selectedColor: AppColors.forest,
+                  backgroundColor: AppColors.surface,
+                  labelStyle: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: v == selected ? Colors.white : AppColors.ink700,
+                  ),
+                  side: BorderSide(color: v == selected ? AppColors.forest : AppColors.border),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
+                  materialTapTargetSize: MaterialTapTargetSize.padded,
                 ),
-                side: BorderSide(color: v == selected ? AppColors.forest : AppColors.border),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
-                materialTapTargetSize: MaterialTapTargetSize.padded,
               ),
-            ),
-        ],
+          ],
+        ),
       ),
     );
   }

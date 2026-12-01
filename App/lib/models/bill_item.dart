@@ -22,7 +22,7 @@ class BillItem {
   });
 
   factory BillItem.fromProduct(Product p) => BillItem(
-        productId: p.sno,
+        productId: p.id,
         code: p.code,
         desc: p.desc,
         spec: p.spec,

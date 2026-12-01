@@ -120,7 +120,9 @@ class _HomeScreenState extends State<HomeScreen> {
               onPressed: () async {
                 final name = nameCtrl.text.trim();
                 final price = double.tryParse(priceCtrl.text.trim()) ?? 0.0;
-                final sku = skuCtrl.text.trim().isNotEmpty ? skuCtrl.text.trim() : 'PRD-${DateTime.now().millisecondsSinceEpoch % 10000}';
+                final sku = skuCtrl.text.trim().isNotEmpty
+                    ? skuCtrl.text.trim()
+                    : 'PRD-${DateTime.now().millisecondsSinceEpoch % 10000}';
                 final stock = int.tryParse(stockCtrl.text.trim()) ?? 0;
 
                 if (name.isEmpty || price <= 0) {
@@ -213,55 +215,65 @@ class _HomeScreenState extends State<HomeScreen> {
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        // Left: Hamburger Menu & Business Title
-                        Row(
-                          children: [
-                            IconButton(
-                              tooltip: 'Menu',
-                              icon: const Icon(Icons.menu_rounded, size: 24, color: AppColors.forest),
-                              onPressed: () => AppMenuDrawer.show(context),
-                            ),
-                            const SizedBox(width: 8),
-                            Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                const Text(
-                                  'Dashboard',
-                                  style: TextStyle(
-                                    fontSize: 17,
-                                    fontWeight: FontWeight.w800,
-                                    color: AppColors.forest,
-                                    letterSpacing: -0.3,
-                                  ),
-                                ),
-                                InkWell(
-                                  onTap: () {
-                                    Navigator.push(
-                                      context,
-                                      MaterialPageRoute(builder: (_) => const ShopManagementScreen()),
-                                    );
-                                  },
-                                  borderRadius: BorderRadius.circular(6),
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Text(
-                                        shopName,
-                                        style: const TextStyle(
-                                          fontSize: 12,
-                                          color: AppColors.textSecondary,
-                                          fontWeight: FontWeight.w600,
-                                        ),
+                        // Left: Hamburger Menu & Business Title (shrinks on narrow phones)
+                        Expanded(
+                          child: Row(
+                            children: [
+                              IconButton(
+                                tooltip: 'Menu',
+                                icon: const Icon(Icons.menu_rounded, size: 24, color: AppColors.forest),
+                                onPressed: () => AppMenuDrawer.show(context),
+                              ),
+                              const SizedBox(width: 4),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    const Text(
+                                      'Dashboard',
+                                      style: TextStyle(
+                                        fontSize: 17,
+                                        fontWeight: FontWeight.w800,
+                                        color: AppColors.forest,
+                                        letterSpacing: -0.3,
                                       ),
-                                      const SizedBox(width: 3),
-                                      const Icon(Icons.keyboard_arrow_down_rounded, size: 14, color: AppColors.textSecondary),
-                                    ],
-                                  ),
+                                    ),
+                                    InkWell(
+                                      onTap: () {
+                                        Navigator.push(
+                                          context,
+                                          MaterialPageRoute(builder: (_) => const ShopManagementScreen()),
+                                        );
+                                      },
+                                      borderRadius: BorderRadius.circular(6),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Flexible(
+                                            child: Text(
+                                              shopName,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: const TextStyle(
+                                                fontSize: 12,
+                                                color: AppColors.textSecondary,
+                                                fontWeight: FontWeight.w600,
+                                              ),
+                                            ),
+                                          ),
+                                          const SizedBox(width: 3),
+                                          const Icon(Icons.keyboard_arrow_down_rounded,
+                                              size: 14, color: AppColors.textSecondary),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
                                 ),
-                              ],
-                            ),
-                          ],
+                              ),
+                            ],
+                          ),
                         ),
+                        const SizedBox(width: 6),
 
                         // Right: Period Selector, Notification Bell & Profile Avatar
                         Row(
@@ -295,7 +307,8 @@ class _HomeScreenState extends State<HomeScreen> {
                                         color: AppColors.forest,
                                       ),
                                     ),
-                                    const Icon(Icons.keyboard_arrow_down_rounded, size: 14, color: AppColors.textSecondary),
+                                    const Icon(Icons.keyboard_arrow_down_rounded,
+                                        size: 14, color: AppColors.textSecondary),
                                   ],
                                 ),
                               ),
@@ -357,7 +370,8 @@ class _HomeScreenState extends State<HomeScreen> {
                                 alignment: Alignment.center,
                                 child: Text(
                                   auth.userName.isNotEmpty ? auth.userName[0].toUpperCase() : 'N',
-                                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: Colors.white),
+                                  style:
+                                      const TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: Colors.white),
                                 ),
                               ),
                             ),
@@ -411,7 +425,8 @@ class _HomeScreenState extends State<HomeScreen> {
                                   )
                                 : const Text(
                                     '••••••',
-                                    style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800, color: AppColors.navy900),
+                                    style:
+                                        TextStyle(fontSize: 26, fontWeight: FontWeight.w800, color: AppColors.navy900),
                                   ),
                             const SizedBox(height: 14),
                             const Divider(height: 1, color: AppColors.border),
@@ -429,7 +444,10 @@ class _HomeScreenState extends State<HomeScreen> {
                                           SizedBox(width: 4),
                                           Text(
                                             'You will get',
-                                            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: AppColors.textSecondary),
+                                            style: TextStyle(
+                                                fontSize: 12,
+                                                fontWeight: FontWeight.w500,
+                                                color: AppColors.textSecondary),
                                           ),
                                         ],
                                       ),
@@ -458,7 +476,10 @@ class _HomeScreenState extends State<HomeScreen> {
                                           SizedBox(width: 4),
                                           Text(
                                             'You will give',
-                                            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: AppColors.textSecondary),
+                                            style: TextStyle(
+                                                fontSize: 12,
+                                                fontWeight: FontWeight.w500,
+                                                color: AppColors.textSecondary),
                                           ),
                                         ],
                                       ),
@@ -500,7 +521,8 @@ class _HomeScreenState extends State<HomeScreen> {
                                 children: [
                                   Text(
                                     '${dueTodayBills.length} payment(s) due today',
-                                    style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: Color(0xFF92400E)),
+                                    style: const TextStyle(
+                                        fontSize: 12.5, fontWeight: FontWeight.w700, color: Color(0xFF92400E)),
                                   ),
                                   Text(
                                     'Total due: ₹${NumberFormat('#,##0').format(dueTodayTotal)}',
@@ -515,7 +537,8 @@ class _HomeScreenState extends State<HomeScreen> {
                                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                                 visualDensity: VisualDensity.compact,
                               ),
-                              child: const Text('View', style: TextStyle(fontWeight: FontWeight.w700, color: Color(0xFF92400E))),
+                              child: const Text('View',
+                                  style: TextStyle(fontWeight: FontWeight.w700, color: Color(0xFF92400E))),
                             ),
                           ],
                         ),
@@ -536,13 +559,15 @@ class _HomeScreenState extends State<HomeScreen> {
                         _buildQuickActionBtn(
                           icon: Icons.payment_rounded,
                           label: 'Add Payment',
-                          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const CollectPaymentScreen())),
+                          onTap: () =>
+                              Navigator.push(context, MaterialPageRoute(builder: (_) => const CollectPaymentScreen())),
                         ),
                         const SizedBox(width: 10),
                         _buildQuickActionBtn(
                           icon: Icons.person_add_alt_1_rounded,
                           label: 'Add Customer',
-                          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const CustomerPickerScreen())),
+                          onTap: () =>
+                              Navigator.push(context, MaterialPageRoute(builder: (_) => const CustomerPickerScreen())),
                         ),
                         const SizedBox(width: 10),
                         _buildQuickActionBtn(

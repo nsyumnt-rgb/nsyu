@@ -112,7 +112,7 @@ class _BillsListScreenState extends State<BillsListScreen> {
         children: [
           TabTopBar(
             title: 'Sales invoices',
-            subtitle: '${all.length} bills in total',
+            subtitle: '${all.length} ${all.length == 1 ? 'bill' : 'bills'} in total',
             actions: [
               TopBarIconButton(icon: Icons.ios_share_rounded, tooltip: 'Share summary', onTap: () => _share(shown)),
               const NotificationBellButton(),
@@ -140,7 +140,7 @@ class _BillsListScreenState extends State<BillsListScreen> {
                               label: 'Billed',
                               value: _money.format(billed),
                               icon: Icons.receipt_long_rounded,
-                              hint: '${inPeriod.length} bills',
+                              hint: '${inPeriod.length} ${inPeriod.length == 1 ? 'bill' : 'bills'}',
                             ),
                           ),
                           const SizedBox(width: 10),

@@ -135,7 +135,7 @@ class _LedgerScreenState extends State<LedgerScreen> {
         children: [
           TabTopBar(
             title: 'Customers & Khata',
-            subtitle: '${parties.length} accounts',
+            subtitle: '${parties.length} ${parties.length == 1 ? 'account' : 'accounts'}',
             actions: [
               TopBarIconButton(
                 icon: _hideBalance ? Icons.visibility_off_outlined : Icons.visibility_outlined,

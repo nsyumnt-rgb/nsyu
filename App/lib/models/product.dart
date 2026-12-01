@@ -1,7 +1,11 @@
 import '../config/supabase_config.dart';
 
 class Product {
+  /// Row number for display (S.No.). Not the database id — use [id].
   final int sno;
+
+  /// The product's database id from the API; null for Excel-only rows.
+  final int? id;
   final String code;
   final String? referenceCode;
   final String desc;
@@ -20,6 +24,7 @@ class Product {
 
   Product({
     required this.sno,
+    this.id,
     required this.code,
     this.referenceCode,
     required this.desc,
@@ -41,8 +46,7 @@ class Product {
   double get slPrice => sellingPrice;
 
   /// Margin amount in ₹ (Selling Price - Purchase Price)
-  double get marginAmount =>
-      marginPrice > 0 ? marginPrice : (sellingPrice - purchase);
+  double get marginAmount => marginPrice > 0 ? marginPrice : (sellingPrice - purchase);
 
   /// Margin percentage relative to selling price:
   /// ((Selling Price - Purchase Price) / Selling Price) * 100.
@@ -55,8 +59,7 @@ class Product {
 
   /// Reads a cell from [row] given a header->index map [col], trying each
   /// name in [names] in order (case-insensitive, whitespace-normalized).
-  static String readCell(
-      List<dynamic> row, Map<String, int> col, List<String> names) {
+  static String readCell(List<dynamic> row, Map<String, int> col, List<String> names) {
     for (final n in names) {
       final idx = col[n];
       if (idx != null && idx < row.length && row[idx] != null) {
@@ -144,9 +147,7 @@ class Product {
         'specifications',
       ]),
       pkg: int.tryParse(pkgStr) ?? 0,
-      category: categoryFromSheet.isNotEmpty
-          ? categoryFromSheet
-          : (fallbackCategory ?? 'Other'),
+      category: categoryFromSheet.isNotEmpty ? categoryFromSheet : (fallbackCategory ?? 'Other'),
       purchase: purchase,
       marginPrice: margin,
       sellingPrice: selling,
@@ -156,12 +157,9 @@ class Product {
 
   /// Builds a Product from Supabase PostgreSQL record
   factory Product.fromSupabase(Map<String, dynamic> json, {int? index}) {
-    final purchase = (json['purchase_price'] != null)
-        ? (double.tryParse(json['purchase_price'].toString()) ?? 0.0)
-        : 0.0;
-    final selling = (json['selling_price'] != null)
-        ? (double.tryParse(json['selling_price'].toString()) ?? 0.0)
-        : 0.0;
+    final purchase =
+        (json['purchase_price'] != null) ? (double.tryParse(json['purchase_price'].toString()) ?? 0.0) : 0.0;
+    final selling = (json['selling_price'] != null) ? (double.tryParse(json['selling_price'].toString()) ?? 0.0) : 0.0;
     final margin = (selling - purchase) > 0 ? (selling - purchase) : 0.0;
 
     int currentStock = 0;
@@ -197,6 +195,7 @@ class Product {
 
     return Product(
       sno: snoVal,
+      id: idVal is int ? idVal : int.tryParse(idVal?.toString() ?? ''),
       code: json['sku']?.toString() ?? json['code']?.toString() ?? '',
       referenceCode: refCode,
       desc: json['name']?.toString() ?? json['desc']?.toString() ?? '',
@@ -241,8 +240,10 @@ class Product {
     double? sellingPrice,
     int? stock,
     String? referenceCode,
-  }) => Product(
+  }) =>
+      Product(
         sno: sno,
+        id: id,
         code: code,
         referenceCode: referenceCode ?? this.referenceCode,
         desc: desc,

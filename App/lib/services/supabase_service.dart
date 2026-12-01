@@ -487,12 +487,15 @@ class SupabaseService {
     String paymentMethod = 'cash',
     double billDiscount = 0.0,
   }) async {
-    int? resolvedCustomerId = customerId != null ? int.tryParse(customerId.toString().replaceAll(RegExp(r'[^0-9]'), '')) : null;
+    int? resolvedCustomerId =
+        customerId != null ? int.tryParse(customerId.toString().replaceAll(RegExp(r'[^0-9]'), '')) : null;
 
     if (resolvedCustomerId == null || resolvedCustomerId == 0) {
       // Find customer by name or mobile
       final cleanName = bill.customerName.trim();
-      if (cleanName.isNotEmpty && !cleanName.toLowerCase().contains('walk-in') && !cleanName.toLowerCase().contains('walk_in')) {
+      if (cleanName.isNotEmpty &&
+          !cleanName.toLowerCase().contains('walk-in') &&
+          !cleanName.toLowerCase().contains('walk_in')) {
         final customerRes = await _getWithRetry(
           Uri.parse('${SupabaseConfig.apiUrl}/customers?search=${Uri.encodeComponent(cleanName)}'),
         );
@@ -512,12 +515,9 @@ class SupabaseService {
       prods = await fetchProducts();
     } catch (_) {}
 
-    final taxableBase = (bill.subtotal - bill.discount) > 0
-        ? (bill.subtotal - bill.discount)
-        : bill.subtotal;
-    final billLevelTaxPercent = (bill.tax > 0 && taxableBase > 0)
-        ? double.parse(((bill.tax / taxableBase) * 100).toStringAsFixed(2))
-        : 0.0;
+    final taxableBase = (bill.subtotal - bill.discount) > 0 ? (bill.subtotal - bill.discount) : bill.subtotal;
+    final billLevelTaxPercent =
+        (bill.tax > 0 && taxableBase > 0) ? double.parse(((bill.tax / taxableBase) * 100).toStringAsFixed(2)) : 0.0;
 
     final itemsPayload = bill.items.map((i) {
       int? pId = i.productId;
@@ -527,11 +527,11 @@ class SupabaseService {
             if (p.code.trim().toLowerCase() == i.sku?.trim().toLowerCase() ||
                 p.desc.trim().toLowerCase() == i.desc.trim().toLowerCase() ||
                 p.code.trim().toLowerCase() == i.desc.trim().toLowerCase()) {
-              pId = p.sno;
+              pId = p.id;
               break;
             }
           }
-          pId ??= prods.first.sno;
+          pId ??= prods.first.id;
         }
       }
       pId ??= 1;
@@ -600,7 +600,9 @@ class SupabaseService {
       final decoded = jsonDecode(res.body);
       final currentBalance = decoded['data']?['currentBalance'];
       if (currentBalance != null) {
-        return (currentBalance is num) ? currentBalance.toDouble() : (double.tryParse(currentBalance.toString()) ?? 0.0);
+        return (currentBalance is num)
+            ? currentBalance.toDouble()
+            : (double.tryParse(currentBalance.toString()) ?? 0.0);
       }
     }
     return 0.0;
@@ -617,10 +619,7 @@ class SupabaseService {
     final decoded = jsonDecode(res.body);
     final data = decoded['data'] ?? {};
     final entriesRaw = (data['entries'] as List? ?? []);
-    final entries = entriesRaw
-        .whereType<Map<String, dynamic>>()
-        .map((e) => CustomerLedgerEntry.fromJson(e))
-        .toList();
+    final entries = entriesRaw.whereType<Map<String, dynamic>>().map((e) => CustomerLedgerEntry.fromJson(e)).toList();
 
     return {
       'currentBalance': (data['currentBalance'] is num) ? (data['currentBalance'] as num).toDouble() : 0.0,
@@ -832,10 +831,7 @@ class SupabaseService {
 
     final decoded = jsonDecode(res.body);
     final List list = decoded['data'] ?? [];
-    return list
-        .whereType<Map<String, dynamic>>()
-        .map((item) => SavedOrder.fromJson(item))
-        .toList();
+    return list.whereType<Map<String, dynamic>>().map((item) => SavedOrder.fromJson(item)).toList();
   }
 
   /// Creates a new order in Supabase PostgreSQL
@@ -856,15 +852,17 @@ class SupabaseService {
       'taxPercent': 0,
       'remarks': order.remarks,
       'status': order.status.name,
-      'items': order.items.map((i) => {
-            'productId': i.productId,
-            'productName': i.desc,
-            'sku': i.sku,
-            'availableStock': i.availableStock,
-            'quantity': i.qty,
-            'rate': i.price,
-            'discountPercent': i.discountPercent,
-          }).toList(),
+      'items': order.items
+          .map((i) => {
+                'productId': i.productId,
+                'productName': i.desc,
+                'sku': i.sku,
+                'availableStock': i.availableStock,
+                'quantity': i.qty,
+                'rate': i.price,
+                'discountPercent': i.discountPercent,
+              })
+          .toList(),
     };
 
     final res = await http.post(url, headers: _headers, body: jsonEncode(payload));
@@ -921,22 +919,15 @@ class SupabaseService {
     } catch (_) {}
 
     if (res.statusCode >= 300) {
-      final msg = decoded['message']?.toString() ??
-          'Failed to convert order to bill (HTTP ${res.statusCode})';
+      final msg = decoded['message']?.toString() ?? 'Failed to convert order to bill (HTTP ${res.statusCode})';
       throw Exception(msg);
     }
 
-    final data = decoded['data'] is Map<String, dynamic>
-        ? decoded['data'] as Map<String, dynamic>
-        : decoded;
-    final orderJson = data['order'] is Map<String, dynamic>
-        ? data['order'] as Map<String, dynamic>
-        : null;
+    final data = decoded['data'] is Map<String, dynamic> ? decoded['data'] as Map<String, dynamic> : decoded;
+    final orderJson = data['order'] is Map<String, dynamic> ? data['order'] as Map<String, dynamic> : null;
     final billJson = data['bill'] is Map<String, dynamic>
         ? data['bill'] as Map<String, dynamic>
-        : (data['sale'] is Map<String, dynamic>
-            ? data['sale'] as Map<String, dynamic>
-            : null);
+        : (data['sale'] is Map<String, dynamic> ? data['sale'] as Map<String, dynamic> : null);
 
     return {
       'order': orderJson != null ? SavedOrder.fromJson(orderJson) : null,
@@ -1310,6 +1301,19 @@ class SupabaseService {
       throw Exception('Failed to load report (HTTP ${res.statusCode}): ${res.body}');
     }
     return jsonDecode(res.body);
+  }
+
+  /// GET any API path (e.g. '/reports/sales') with query params.
+  Future<Map<String, dynamic>> fetchApi(String path, {Map<String, String>? params}) async {
+    await ensureAuth();
+    final uri =
+        Uri.parse('${SupabaseConfig.apiUrl}$path').replace(queryParameters: (params?.isEmpty ?? true) ? null : params);
+    final res = await _getWithRetry(uri);
+    if (res.statusCode != 200) {
+      throw Exception('Failed to load report (HTTP ${res.statusCode}): ${res.body}');
+    }
+    final decoded = jsonDecode(res.body);
+    return decoded is Map<String, dynamic> ? decoded : {'data': decoded};
   }
 
   /* ---------------- Notifications ---------------- */

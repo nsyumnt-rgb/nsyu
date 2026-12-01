@@ -1359,6 +1359,8 @@ class _BillScreenState extends State<BillScreen> {
       final remaining = provider.remainingOutstanding;
 
       provider.startNewBill();
+      // Refresh stock counts in the background so Products shows the sale.
+      provider.loadProducts();
 
       if (mounted) {
         Navigator.of(context).pop(); // close saving progress dialog

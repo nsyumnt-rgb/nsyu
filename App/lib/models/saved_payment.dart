@@ -74,7 +74,7 @@ class SavedPayment {
 
   factory SavedPayment.fromJson(Map<String, dynamic> j) => SavedPayment(
         receiptNumber: j['receiptNumber'] ?? '',
-        date: DateTime.tryParse(j['date'] ?? '') ?? DateTime.now(),
+        date: DateTime.tryParse(j['date'] ?? '')?.toLocal() ?? DateTime.now(),
         customerName: j['customerName'] ?? '',
         customerId: j['customerId'] ?? '',
         billNumber: j['billNumber'] ?? '',
@@ -113,7 +113,7 @@ class SavedPayment {
 
     return SavedPayment(
       receiptNumber: rcptNum,
-      date: DateTime.tryParse(j['payment_date']?.toString() ?? j['entry_date']?.toString() ?? j['date']?.toString() ?? j['created_at']?.toString() ?? '') ?? DateTime.now(),
+      date: DateTime.tryParse(j['payment_date']?.toString() ?? j['entry_date']?.toString() ?? j['date']?.toString() ?? j['created_at']?.toString() ?? '')?.toLocal() ?? DateTime.now(),
       customerName: custName,
       customerId: custId,
       billNumber: invoiceNum,

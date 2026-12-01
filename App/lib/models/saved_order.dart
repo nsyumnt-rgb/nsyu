@@ -212,8 +212,8 @@ class SavedOrder {
   factory SavedOrder.fromJson(Map<String, dynamic> j) => SavedOrder(
         id: j['id'] is int ? j['id'] as int : int.tryParse(j['id']?.toString() ?? ''),
         orderNumber: j['orderNumber'] ?? j['order_number'] ?? '',
-        date: DateTime.tryParse(j['date'] ?? j['order_date'] ?? '') ?? DateTime.now(),
-        expectedDeliveryDate: DateTime.tryParse(j['expectedDeliveryDate'] ?? j['expected_delivery_date'] ?? ''),
+        date: DateTime.tryParse(j['date'] ?? j['order_date'] ?? '')?.toLocal() ?? DateTime.now(),
+        expectedDeliveryDate: DateTime.tryParse(j['expectedDeliveryDate'] ?? j['expected_delivery_date'] ?? '')?.toLocal(),
         customerId: j['customerId']?.toString() ?? j['customer_id']?.toString() ?? '',
         customerName: (j['customer'] is Map ? j['customer']['name']?.toString() : null) ?? j['customerName'] ?? '',
         customerPhone: (j['customer'] is Map ? j['customer']['phone']?.toString() : null) ?? j['customerPhone'] ?? '',
@@ -228,7 +228,7 @@ class SavedOrder {
         remarks: j['remarks'] ?? '',
         convertedSaleId: int.tryParse((j['convertedSaleId'] ?? j['converted_sale_id'])?.toString() ?? ''),
         billedBillId: int.tryParse((j['billedBillId'] ?? j['billed_bill_id'])?.toString() ?? ''),
-        billedAt: DateTime.tryParse((j['billedAt'] ?? j['billed_at'])?.toString() ?? ''),
+        billedAt: DateTime.tryParse((j['billedAt'] ?? j['billed_at'])?.toString() ?? '')?.toLocal(),
         status: OrderStatusLabel.fromLabel(j['status'] ?? 'pending'),
       );
 }
