@@ -851,20 +851,23 @@ export async function cancelSale(req: Request, res: Response) {
         });
       }
 
-      // 3. Reverse the bill's debit in customer ledger (offsetting credit)
-      await recordLedgerEntry({
-        ownerId,
-        shopId: targetShopId,
-        customerId: sale.customer_id,
-        entryType: "credit",
-        amount: Number(sale.total_amount),
-        referenceType: "SaleCancellation",
-        referenceId: sale.id,
-        description: `Cancellation of bill ${sale.invoice_number}`,
-        actorType,
-        actorId,
-        externalTransaction: t,
-      });
+      // 3. Reverse the bill's debit in customer ledger (offsetting credit).
+      // A ₹0 bill posted no debit, so there is nothing to reverse.
+      if (Number(sale.total_amount) > 0) {
+        await recordLedgerEntry({
+          ownerId,
+          shopId: targetShopId,
+          customerId: sale.customer_id,
+          entryType: "credit",
+          amount: Number(sale.total_amount),
+          referenceType: "SaleCancellation",
+          referenceId: sale.id,
+          description: `Cancellation of bill ${sale.invoice_number}`,
+          actorType,
+          actorId,
+          externalTransaction: t,
+        });
+      }
 
       sale.due_amount = 0;
       sale.status = "cancelled";
