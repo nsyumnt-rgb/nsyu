@@ -27,7 +27,6 @@ const MarketOrderTrack = lazy(() => import("./pages/market/MarketOrderTrack"));
 
 // Auth Pages (3 Roles: Super Admin, Owner, Customer)
 const Login = lazy(() => import("./pages/Login"));
-const Register = lazy(() => import("./pages/Register"));
 const SelectShop = lazy(() => import("./pages/SelectShop"));
 
 // 6 Core Modules for Shop Owner: Bill, Ledger, Inventory, Customer, Product, Order
@@ -116,7 +115,8 @@ export default function App() {
           {/* Single Unified Login & Registration */}
           <Route path="/login" element={<Login />} />
           <Route path="/portal/login" element={<Navigate to="/login?tab=customer" replace />} />
-          <Route path="/register" element={<Register />} />
+          {/* Owner self sign-up was removed; old links go to the home page. */}
+          <Route path="/register" element={<Navigate to="/" replace />} />
           <Route path="/preferences/:token" element={<MessagePreferences />} />
 
           {/* Customer Authenticated Portal */}

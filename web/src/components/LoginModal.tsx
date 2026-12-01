@@ -410,12 +410,6 @@ export default function LoginModal({
                   {loading ? <><Spinner /> Signing in…</> : "Sign in to dashboard"}
                 </button>
 
-                <p className="text-center text-[13px] text-slate-500">
-                  New shop on NSYU?{" "}
-                  <a href="#/register" onClick={onClose} className={linkCls}>
-                    Register your shop
-                  </a>
-                </p>
               </form>
             )}
 

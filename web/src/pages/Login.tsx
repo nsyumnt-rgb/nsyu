@@ -777,12 +777,6 @@ export default function Login() {
             </div>
           ) : (
             <>
-              <div className="mt-6 text-center text-[13.5px] text-slate-500">
-                New business?{" "}
-                <Link to="/register" id="create-account-btn" className="font-bold text-brand-700 hover:text-brand-800">
-                  Register your shop
-                </Link>
-              </div>
               <div className="mt-6 pt-5 border-t border-slate-100 text-center">
                 <button
                   type="button"
