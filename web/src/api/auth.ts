@@ -15,7 +15,24 @@ export function login(email: string, password: string) {
   return api.post<ApiEnvelope<LoginResult>>("/auth/login", { email, password });
 }
 
-export function registerOwner(payload: { name: string; email: string; password: string; phone?: string }) {
+export interface SellerApplication {
+  name: string;
+  email: string;
+  password: string;
+  phone?: string;
+  shopName?: string;
+  businessType?: string;
+  businessCategory?: string;
+  gstin?: string;
+  pan?: string;
+  address?: string;
+  city?: string;
+  state?: string;
+  pincode?: string;
+  description?: string;
+}
+
+export function registerOwner(payload: SellerApplication) {
   return api.post<ApiEnvelope<LoginResult>>("/auth/register", payload);
 }
 

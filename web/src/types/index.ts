@@ -358,6 +358,14 @@ export interface MeResponse {
   assignedShopIds?: number[];
   permissions: PermissionGrid;
   fieldPermissions: FieldGrid;
+  /** Owner whose shop is still waiting for super admin approval. */
+  sellerApproval?: SellerApproval | null;
+}
+
+export interface SellerApproval {
+  status: "pending";
+  shop: { id: number; name: string; code: string };
+  submittedAt: string | null;
 }
 
 export interface ApiEnvelope<T> {

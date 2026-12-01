@@ -3,6 +3,7 @@ import { Navigate, Outlet, useLocation } from "react-router-dom";
 import { useAuthStore } from "../store/authStore";
 import { fetchMe } from "../api/auth";
 import { signInPathOrHome } from "../utils/afterLogout";
+import SellerPending from "./SellerPending";
 
 /**
  * Guards every /app/* route. Ensures we have a token, then resolves
@@ -15,6 +16,7 @@ export default function RequireAuth() {
   const accountType = useAuthStore((s) => s.accountType);
   const setMe = useAuthStore((s) => s.setMe);
   const logout = useAuthStore((s) => s.logout);
+  const sellerApproval = useAuthStore((s) => s.sellerApproval);
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
 
   useEffect(() => {
@@ -53,6 +55,11 @@ export default function RequireAuth() {
 
   if (status === "error") {
     return <Navigate to="/login?tab=staff" replace />;
+  }
+
+  // New seller waiting for super admin approval: show the review screen.
+  if (accountType === "owner" && sellerApproval) {
+    return <SellerPending />;
   }
 
   // Employees must pick a shop before touching any module route.

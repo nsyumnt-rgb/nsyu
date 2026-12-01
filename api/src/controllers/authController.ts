@@ -16,6 +16,7 @@ import { MODULES, SENSITIVE_FIELDS, toCanonicalModule } from "../config/permissi
  */
 export async function registerOwner(req: Request, res: Response) {
   const { name, email, password, phone, shopName, shopCode, address } = req.body;
+  const clean = (v: any, max: number) => (v === undefined || v === null ? "" : String(v).trim().slice(0, max));
   if (!name || !email || !password) {
     return res.status(400).json({ success: false, message: "name, email and password are required" });
   }
@@ -57,14 +58,34 @@ export async function registerOwner(req: Request, res: Response) {
     cleanShopCode = `${prefix}-${Math.floor(1000 + Math.random() * 9000)}`;
   }
 
+  // Seller application details from the "Sell on NSYU" form, kept with the
+  // shop so the super admin can review them before approving.
+  const application = {
+    business_type: clean(req.body.businessType, 60),
+    business_category: clean(req.body.businessCategory, 100),
+    gstin: clean(req.body.gstin, 15).toUpperCase(),
+    pan: clean(req.body.pan, 10).toUpperCase(),
+    address: clean(address, 255),
+    city: clean(req.body.city, 80),
+    state: clean(req.body.state, 80),
+    pincode: clean(req.body.pincode, 6),
+    description: clean(req.body.description, 500),
+    submitted_at: new Date().toISOString(),
+  };
+  const fullAddress = [application.address, application.city, application.state, application.pincode]
+    .filter(Boolean)
+    .join(", ")
+    .slice(0, 255);
+
   const shop = await Shop.create({
     owner_id: owner.id,
     name: cleanShopName,
     code: cleanShopCode,
     phone: phone ? String(phone).trim() : null,
     email: normalizedEmail,
-    address: address ? String(address).trim() : null,
+    address: fullAddress || null,
     status: platform.auto_approve_shops ? "active" : "pending_approval",
+    settings: { seller_application: application },
   });
 
   // Initialize Customer Portal settings for this shop
@@ -151,6 +172,13 @@ export async function login(req: Request, res: Response) {
       }
 
       const shop = await Shop.findOne({ where: { owner_id: owner.id }, order: [["id", "ASC"]] });
+      const approval = (shop?.settings as any)?.approval;
+      if (shop && shop.status === "suspended" && approval?.status === "rejected") {
+        return res.status(403).json({
+          success: false,
+          message: `Your seller registration was not approved.${approval.reason ? ` Reason: ${approval.reason}.` : ""} Please contact NSYU support.`,
+        });
+      }
       if (shop && shop.status === "suspended") {
         return res.status(403).json({
           success: false,
@@ -347,12 +375,32 @@ export async function getMe(req: Request, res: Response) {
       });
     }
 
+    // Seller approval: no active shop yet but one waiting → "pending".
+    const ownerShops = await Shop.findAll({
+      where: { owner_id: auth.ownerId },
+      attributes: ["id", "name", "code", "status", "settings"],
+      order: [["id", "ASC"]],
+    });
+    let sellerApproval: any = null;
+    if (!ownerShops.some((s) => s.status === "active")) {
+      const pending = ownerShops.find((s) => s.status === "pending_approval");
+      if (pending) {
+        const app = (pending.settings as any)?.seller_application || {};
+        sellerApproval = {
+          status: "pending",
+          shop: { id: pending.id, name: pending.name, code: pending.code },
+          submittedAt: app.submitted_at || null,
+        };
+      }
+    }
+
     return res.json({
       success: true,
       data: {
         accountType: "owner",
         isSuperAdmin: false,
         owner,
+        sellerApproval,
         shopId: auth.shopId ?? null,
         roleId: null,
         roleName: "Owner",

@@ -38,6 +38,8 @@ export interface AdminShopItem {
   email?: string | null;
   status: "active" | "inactive" | "suspended" | "pending_approval";
   created_at?: string;
+  /** Holds seller_application (Sell on NSYU form) and approval decision. */
+  settings?: Record<string, any> | null;
   owner?: {
     id: number;
     name: string;

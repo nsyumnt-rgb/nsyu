@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import type { AccountType, Employee, FieldGrid, ModuleName, Owner, PermissionGrid, Shop } from "../types";
+import type { AccountType, Employee, FieldGrid, ModuleName, Owner, PermissionGrid, SellerApproval, Shop } from "../types";
 
 const STORAGE_KEY = "nsyu.session";
 
@@ -37,6 +37,8 @@ interface AuthState {
   lockedModules: string[];
   /** Platform-wide message from the super admin ("" = none). */
   platformAnnouncement: string;
+  /** Set while the owner's shop is waiting for super admin approval. */
+  sellerApproval: SellerApproval | null;
   activeShop: Shop | null;
 
   hydrated: boolean;
@@ -55,6 +57,7 @@ interface AuthState {
     fieldPermissions: FieldGrid;
     lockedModules?: string[];
     platformAnnouncement?: string;
+    sellerApproval?: SellerApproval | null;
   }) => void;
   setActiveShop: (shop: Shop | null) => void;
   logout: () => void;
@@ -84,6 +87,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   fieldPermissions: {},
   lockedModules: [],
   platformAnnouncement: "",
+  sellerApproval: null,
   activeShop: null,
   hydrated: false,
 
@@ -112,6 +116,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       fieldPermissions: me.fieldPermissions,
       lockedModules: me.lockedModules ?? [],
       platformAnnouncement: me.platformAnnouncement ?? "",
+      sellerApproval: me.sellerApproval ?? null,
     }),
 
   setActiveShop: (shop) => set({ activeShop: shop, shopId: shop?.id ?? null }),
@@ -132,6 +137,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       fieldPermissions: {},
       lockedModules: [],
       platformAnnouncement: "",
+      sellerApproval: null,
       activeShop: null,
     });
   },

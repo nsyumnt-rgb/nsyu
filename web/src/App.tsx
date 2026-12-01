@@ -24,6 +24,7 @@ const MarketCart = lazy(() => import("./pages/market/MarketCart"));
 const MarketCheckout = lazy(() => import("./pages/market/MarketCheckout"));
 const MarketWishlist = lazy(() => import("./pages/market/MarketWishlist"));
 const MarketOrderTrack = lazy(() => import("./pages/market/MarketOrderTrack"));
+const SellOnNsyu = lazy(() => import("./pages/market/SellOnNsyu"));
 
 // Auth Pages (3 Roles: Super Admin, Owner, Customer)
 const Login = lazy(() => import("./pages/Login"));
@@ -110,13 +111,14 @@ export default function App() {
             <Route path="/market/checkout" element={<MarketCheckout />} />
             <Route path="/market/wishlist" element={<MarketWishlist />} />
             <Route path="/market/orders/:orderId" element={<MarketOrderTrack />} />
+            <Route path="/sell" element={<SellOnNsyu />} />
           </Route>
 
           {/* Single Unified Login & Registration */}
           <Route path="/login" element={<Login />} />
           <Route path="/portal/login" element={<Navigate to="/login?tab=customer" replace />} />
-          {/* Owner self sign-up was removed; old links go to the home page. */}
-          <Route path="/register" element={<Navigate to="/" replace />} />
+          {/* Seller registration lives at /sell ("Sell on NSYU"). */}
+          <Route path="/register" element={<Navigate to="/sell" replace />} />
           <Route path="/preferences/:token" element={<MessagePreferences />} />
 
           {/* Customer Authenticated Portal */}

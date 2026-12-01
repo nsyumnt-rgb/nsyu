@@ -17,6 +17,7 @@ process.env.JWT_REFRESH_SECRET = process.env.JWT_REFRESH_SECRET || "local-test-r
 
 export const TEST_OWNER = { name: "Test Owner", email: "owner@nsyu.test", password: "Owner@12345", shopName: "Test Mobile Shop", phone: "9000000001" };
 export const TEST_CUSTOMER = { name: "Test Customer", phone: "9000000002", email: "customer@nsyu.test", password: "Customer@12345" };
+export const TEST_SUPER_ADMIN = { name: "Test Super Admin", email: "admin@nsyu.test", password: "Admin@12345" };
 
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const models = require("../src/models");
@@ -65,6 +66,19 @@ async function main() {
     const cust = await call("POST", "/customer-portal/auth/register", { ...TEST_CUSTOMER, shopCode: shop.code });
     if (cust.status >= 300) console.log("customer sign-up:", cust.status, JSON.stringify(cust.json));
     console.log(`Seeded test shop ${shop.name} (code ${shop.code}).`);
+  }
+  // Local test super admin (for approving test seller applications).
+  if (!(await Owner.findOne({ where: { email: TEST_SUPER_ADMIN.email } }))) {
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const bcrypt = require("bcryptjs");
+    await Owner.create({
+      name: TEST_SUPER_ADMIN.name,
+      email: TEST_SUPER_ADMIN.email,
+      password: await bcrypt.hash(TEST_SUPER_ADMIN.password, 10),
+      is_super_admin: true,
+      role: "super_admin",
+    });
+    console.log("Seeded local test super admin.");
   }
   console.log(`LOCAL_API_READY http://localhost:${PORT}/api  db=${dbFile}`);
 }

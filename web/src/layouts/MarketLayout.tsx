@@ -97,6 +97,7 @@ export default function MarketLayout() {
     { to: "/", label: "Home", icon: NAV_ICONS.home, exact: true },
     { to: "/market/search", label: "Marketplace", icon: NAV_ICONS.bag },
     { to: "/market/shops", label: "Shops", icon: NAV_ICONS.store },
+    { to: "/sell", label: "Sell on NSYU", icon: NAV_ICONS.briefcase },
   ];
 
   return (

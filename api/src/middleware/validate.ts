@@ -37,6 +37,29 @@ export const registerOwnerRules = [
   body("shopName").optional({ nullable: true }).isString().isLength({ max: 150 }),
   body("shopCode").optional({ nullable: true }).isString().isLength({ max: 30 }),
   body("address").optional({ nullable: true }).isString().isLength({ max: 255 }),
+  // Seller application details ("Sell on NSYU" form). All optional for older apps.
+  body("businessType").optional({ nullable: true }).isString().isLength({ max: 60 }),
+  body("businessCategory").optional({ nullable: true }).isString().isLength({ max: 100 }),
+  body("gstin")
+    .optional({ nullable: true, checkFalsy: true })
+    .trim()
+    .toUpperCase()
+    .matches(/^[0-9]{2}[A-Z0-9]{13}$/)
+    .withMessage("GSTIN must be 15 characters, e.g. 09ABCDE1234F1Z5"),
+  body("pan")
+    .optional({ nullable: true, checkFalsy: true })
+    .trim()
+    .toUpperCase()
+    .matches(/^[A-Z]{5}[0-9]{4}[A-Z]$/)
+    .withMessage("PAN must look like ABCDE1234F"),
+  body("city").optional({ nullable: true }).isString().isLength({ max: 80 }),
+  body("state").optional({ nullable: true }).isString().isLength({ max: 80 }),
+  body("pincode")
+    .optional({ nullable: true, checkFalsy: true })
+    .trim()
+    .matches(/^[1-9][0-9]{5}$/)
+    .withMessage("PIN code must be 6 digits"),
+  body("description").optional({ nullable: true }).isString().isLength({ max: 500 }),
 ];
 
 export const loginRules = [

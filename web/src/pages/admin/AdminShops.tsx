@@ -1,3 +1,4 @@
+import SellerApplicationDetails from "../../components/admin/SellerApplicationDetails";
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import {
@@ -695,6 +696,8 @@ export default function AdminShops() {
               )}
             </div>
 
+            <SellerApplicationDetails settings={selectedShop.settings} />
+
             {formError && (
               <div className="p-3 bg-rose-50 border border-rose-200 text-rose-800 text-xs rounded-xl font-medium">
                 {formError}
@@ -756,6 +759,8 @@ export default function AdminShops() {
             <p className="text-xs text-slate-600 leading-relaxed">
               Rejecting <strong className="text-navy-900">{selectedShop.name}</strong> ({selectedShop.code}) will set its status to suspended and send an official alert notification with your rejection reason.
             </p>
+
+            <SellerApplicationDetails settings={selectedShop.settings} />
 
             {formError && (
               <div className="p-3 bg-rose-50 border border-rose-200 text-rose-800 text-xs rounded-xl font-medium">

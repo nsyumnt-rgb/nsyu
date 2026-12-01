@@ -266,6 +266,18 @@ export async function toggleAdminShopStatus(req: Request, res: Response) {
 
     const oldStatus = shop.status;
     shop.status = status;
+    // Remember the decision on a seller application (shown to the seller).
+    if (oldStatus === "pending_approval" && (status === "active" || status === "suspended")) {
+      shop.settings = {
+        ...((shop.settings as any) || {}),
+        approval: {
+          status: status === "active" ? "approved" : "rejected",
+          reason: String(req.body.decisionReason ?? reason ?? "").trim().slice(0, 300) || null,
+          decided_at: new Date().toISOString(),
+        },
+      };
+      shop.changed("settings", true);
+    }
     await shop.save({ transaction });
 
     // Record in status_history
@@ -384,6 +396,7 @@ export async function rejectAdminShop(req: Request, res: Response) {
     return res.status(400).json({ success: false, message: "A reason is required to reject a shop registration." });
   }
   req.body.status = "suspended";
+  req.body.decisionReason = String(reason).trim();
   req.body.reason = `Registration Rejected: ${String(reason).trim()}`;
   return toggleAdminShopStatus(req, res);
 }
