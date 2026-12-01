@@ -36,6 +36,16 @@ DateTime _nextDue(Customer c, int everyDays) {
   return d.add(Duration(days: everyDays));
 }
 
+/// True when this customer owes money and the next reminder date has come.
+bool isReminderDue(Customer c, int everyDays) {
+  if (!_owes(c)) return false;
+  final now = DateTime.now();
+  return !_nextDue(c, everyDays).isAfter(DateTime(now.year, now.month, now.day));
+}
+
+/// Next reminder date, or null when never reminded.
+DateTime? nextReminderDate(Customer c, int everyDays) => c.lastRemindedAt == null ? null : _nextDue(c, everyDays);
+
 /// Customers whose reminder is due today, largest balance first.
 List<Customer> remindersDueToday(List<Customer> customers, int everyDays) {
   final now = DateTime.now();
@@ -229,7 +239,7 @@ class _PaymentRemindersScreenState extends State<PaymentRemindersScreen> {
             FilledButton.icon(
               onPressed: _sending != null ? null : () => _send(c),
               style: FilledButton.styleFrom(
-                backgroundColor: const Color(0xFF25D366),
+                backgroundColor: const Color(0xFFDC2626),
                 padding: const EdgeInsets.symmetric(horizontal: 12),
                 minimumSize: const Size(0, 38),
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),

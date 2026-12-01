@@ -349,14 +349,17 @@ class _ShareCard extends StatelessWidget {
 class WhatsAppShareButton extends StatelessWidget {
   final VoidCallback onTap;
   final String tooltip;
-  const WhatsAppShareButton({super.key, required this.onTap, this.tooltip = 'Send on WhatsApp'});
+
+  /// Red when a payment reminder is due; WhatsApp green otherwise.
+  final bool reminderDue;
+  const WhatsAppShareButton({super.key, required this.onTap, this.tooltip = 'Send on WhatsApp', this.reminderDue = false});
 
   @override
   Widget build(BuildContext context) {
     return Tooltip(
       message: tooltip,
       child: Material(
-        color: const Color(0xFF25D366),
+        color: reminderDue ? const Color(0xFFDC2626) : const Color(0xFF25D366),
         shape: const CircleBorder(),
         child: InkWell(
           customBorder: const CircleBorder(),
