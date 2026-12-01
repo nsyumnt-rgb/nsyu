@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../features/ledger/screens/payment_reminders_screen.dart';
 import '../navigation/app_navigation.dart';
 import '../navigation/app_tabs.dart';
 import '../providers/auth_provider.dart';
@@ -87,6 +88,8 @@ class AppMenuDrawer extends StatelessWidget {
         _Item('Products', Icons.sell_outlined, () => tab(AppTab.products), active: current == AppTab.products),
       if (tabOn(AppTab.ledger))
         _Item('Customers & Khata', Icons.people_alt_outlined, () => tab(AppTab.ledger), active: current == AppTab.ledger),
+      if (tabOn(AppTab.ledger))
+        _Item('Payment reminders', Icons.schedule_send_outlined, () => open(const PaymentRemindersScreen())),
       if (auth.canView('customers')) _Item('Messages', Icons.forum_outlined, () => open(const MessagingScreen())),
       if (tabOn(AppTab.orders))
         _Item('Orders', Icons.inventory_2_outlined, () => tab(AppTab.orders), active: current == AppTab.orders),

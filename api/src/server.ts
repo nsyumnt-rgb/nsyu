@@ -18,6 +18,7 @@ async function ensureSingleLedgerSchema() {
       ALTER TABLE public.customer_ledger ADD COLUMN IF NOT EXISTS payment_method VARCHAR(50) DEFAULT 'cash';
       ALTER TABLE public.customer_ledger ADD COLUMN IF NOT EXISTS notes TEXT;
       ALTER TABLE public.customer_ledger ADD COLUMN IF NOT EXISTS attachment_url VARCHAR(500);
+      ALTER TABLE public.customers ADD COLUMN IF NOT EXISTS last_reminded_at TIMESTAMPTZ;
       ALTER TABLE public.customer_ledger ADD COLUMN IF NOT EXISTS sale_id BIGINT REFERENCES public.sales(id) ON DELETE SET NULL;
       ALTER TABLE public.customer_ledger ADD COLUMN IF NOT EXISTS idempotency_key VARCHAR(120);
       ALTER TABLE public.sales ADD COLUMN IF NOT EXISTS order_id BIGINT REFERENCES public.orders(id) ON DELETE SET NULL;

@@ -11,6 +11,9 @@ class Customer {
   double openingBalance;
   bool isSupplier;
 
+  /// When a WhatsApp payment reminder was last sent (null = never).
+  DateTime? lastRemindedAt;
+
   Customer({
     required this.id,
     this.referenceCode,
@@ -22,6 +25,7 @@ class Customer {
     this.currentBalance = 0.0,
     this.openingBalance = 0.0,
     this.isSupplier = false,
+    this.lastRemindedAt,
   });
 
   factory Customer.fromJson(Map<String, dynamic> json) => Customer(
@@ -35,6 +39,7 @@ class Customer {
         currentBalance: double.tryParse(json['current_balance']?.toString() ?? json['currentBalance']?.toString() ?? '0') ?? 0.0,
         openingBalance: double.tryParse(json['opening_balance']?.toString() ?? json['openingBalance']?.toString() ?? '0') ?? 0.0,
         isSupplier: json['is_supplier'] == true || json['isSupplier'] == true,
+        lastRemindedAt: DateTime.tryParse(json['last_reminded_at']?.toString() ?? json['lastRemindedAt']?.toString() ?? '')?.toLocal(),
       );
 
   factory Customer.fromSupabase(Map<String, dynamic> json) => Customer(
@@ -48,6 +53,7 @@ class Customer {
         currentBalance: double.tryParse(json['current_balance']?.toString() ?? json['currentBalance']?.toString() ?? '0') ?? 0.0,
         openingBalance: double.tryParse(json['opening_balance']?.toString() ?? json['openingBalance']?.toString() ?? '0') ?? 0.0,
         isSupplier: json['is_supplier'] == true || json['isSupplier'] == true,
+        lastRemindedAt: DateTime.tryParse(json['last_reminded_at']?.toString() ?? json['lastRemindedAt']?.toString() ?? '')?.toLocal(),
       );
 
   Map<String, dynamic> toJson() => {
@@ -61,6 +67,7 @@ class Customer {
         'current_balance': currentBalance,
         'opening_balance': openingBalance,
         'is_supplier': isSupplier,
+        'last_reminded_at': lastRemindedAt?.toUtc().toIso8601String(),
       };
 }
 

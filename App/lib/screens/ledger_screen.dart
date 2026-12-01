@@ -13,6 +13,7 @@ import '../theme/app_theme.dart';
 import '../widgets/app_bottom_nav.dart';
 import '../widgets/page_chrome.dart';
 import '../features/ledger/whatsapp_share.dart';
+import '../features/ledger/screens/payment_reminders_screen.dart';
 import 'customer_ledger_detail_screen.dart';
 import 'customer_picker_screen.dart';
 import 'messaging/messaging_screen.dart';
@@ -39,6 +40,7 @@ class _LedgerScreenState extends State<LedgerScreen> {
   String _filter = 'All';
   bool _hideBalance = false;
   String _query = '';
+  int _remindEvery = defaultReminderDays;
 
   @override
   void initState() {
@@ -50,6 +52,8 @@ class _LedgerScreenState extends State<LedgerScreen> {
       if (!bills.syncing) bills.syncFromSupabase();
       if (!customers.loaded) customers.load();
       if (mounted) context.read<NotificationsProvider>().fetchUnreadCount();
+      final days = await loadReminderDays();
+      if (mounted) setState(() => _remindEvery = days);
     });
   }
 
@@ -114,6 +118,7 @@ class _LedgerScreenState extends State<LedgerScreen> {
     final toCollect = owing.fold(0.0, (s, p) => s + p.totalDue);
     final advance = parties.where((p) => p.totalDue < 0).fold(0.0, (s, p) => s - p.totalDue);
     final bigDues = owing.where((p) => p.totalDue > _reminderThreshold).length;
+    final remindToday = remindersDueToday(customers.customers, _remindEvery).length;
 
     final q = _query.toLowerCase();
     final shown = parties.where((p) {
@@ -193,6 +198,8 @@ class _LedgerScreenState extends State<LedgerScreen> {
                       ),
                     ),
                   ),
+                  if (remindToday > 0)
+                    SliverToBoxAdapter(child: _dailyRemindersBanner(remindToday)),
                   if (bigDues > 0)
                     SliverToBoxAdapter(child: _reminderBanner(bigDues)),
                   SliverToBoxAdapter(
@@ -256,6 +263,48 @@ class _LedgerScreenState extends State<LedgerScreen> {
         onTap: widget.onNavigate,
       ),
     );
+  }
+
+  /// Today's WhatsApp payment reminders (customers not reminded in the last N days).
+  Widget _dailyRemindersBanner(int count) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+      child: Material(
+        color: const Color(0xFFECFDF3),
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(AppRadius.md),
+          onTap: _openReminders,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(AppRadius.md),
+              border: Border.all(color: const Color(0xFFA7F3D0)),
+            ),
+            child: Row(
+              children: [
+                const Icon(Icons.schedule_send_outlined, size: 20, color: Color(0xFF047857)),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    '$count payment ${count == 1 ? 'reminder' : 'reminders'} due today',
+                    style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Color(0xFF065F46)),
+                  ),
+                ),
+                const Text('Send', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: Color(0xFF047857))),
+                const Icon(Icons.chevron_right_rounded, size: 18, color: Color(0xFF047857)),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _openReminders() async {
+    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const PaymentRemindersScreen()));
+    final days = await loadReminderDays();
+    if (mounted) setState(() => _remindEvery = days);
   }
 
   Widget _reminderBanner(int count) {
@@ -405,7 +454,7 @@ class _LedgerScreenState extends State<LedgerScreen> {
       valueColor: due > 0 ? AppColors.danger : (due < 0 ? AppColors.success : AppColors.forest),
       valueAction: WhatsAppShareButton(
         tooltip: due > 0 ? 'Send payment reminder on WhatsApp' : 'Send balance on WhatsApp',
-        onTap: () => shareBalanceOnWhatsApp(context, customerName: party.name, phone: match?.mobile, balance: due),
+        onTap: () => shareBalanceOnWhatsApp(context, customerName: party.name, phone: match?.mobile, balance: due, customerId: match?.id),
       ),
     );
   }

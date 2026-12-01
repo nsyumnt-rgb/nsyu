@@ -124,6 +124,19 @@ class CustomerProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Saves that a WhatsApp payment reminder was sent to [customerId] just now.
+  Future<void> markReminded(String customerId) async {
+    final now = DateTime.now();
+    for (final c in _customers) {
+      if (c.id == customerId) c.lastRemindedAt = now;
+    }
+    notifyListeners();
+    await _store.saveCustomers(_customers);
+    try {
+      await _supabaseService.markCustomerReminded(customerId);
+    } catch (_) {}
+  }
+
   /// Backward-compatible alias for UI components calling syncFromDrive()
   Future<void> syncFromDrive() => syncFromSupabase();
 }

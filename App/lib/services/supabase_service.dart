@@ -575,6 +575,13 @@ class SupabaseService {
     }
   }
 
+  /// Records that a payment reminder was sent to this customer just now.
+  Future<void> markCustomerReminded(String id) async {
+    final numericId = int.tryParse(id.replaceAll(RegExp(r'[^0-9]'), '')) ?? id;
+    final res = await _postWithRetry(Uri.parse('${SupabaseConfig.apiUrl}/customers/$numericId/reminded'), {});
+    if (res.statusCode >= 300) throw Exception('Could not save the reminder');
+  }
+
   /// Deletes a customer in Supabase PostgreSQL
   Future<void> deleteCustomer(String id) async {
     await ensureAuth();

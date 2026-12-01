@@ -711,3 +711,16 @@ export async function sendCustomerPaymentReminder(req: Request, res: Response) {
     return res.status(500).json({ success: false, message: err.message || "Failed to send payment reminder" });
   }
 }
+
+/** Records that a payment reminder was just sent (from the app, by WhatsApp). */
+export async function markCustomerReminded(req: Request, res: Response) {
+  try {
+    const customer = await Customer.findOne({ where: { id: Number(req.params.customerId), owner_id: req.auth!.ownerId } });
+    if (!customer) return res.status(404).json({ success: false, message: "Customer not found" });
+    customer.last_reminded_at = new Date();
+    await customer.save();
+    return res.json({ success: true, data: { id: customer.id, last_reminded_at: customer.last_reminded_at } });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, message: err.message || "Could not save the reminder" });
+  }
+}

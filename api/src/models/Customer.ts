@@ -24,6 +24,8 @@ interface CustomerAttributes {
   current_balance: number;
   status: "active" | "inactive";
   notes?: string | null;
+  /** When a payment reminder was last sent from the app. */
+  last_reminded_at?: Date | null;
   reference_code?: string | null;
   supabase_uid?: string | null;
 }
@@ -31,7 +33,7 @@ interface CustomerAttributes {
 interface CustomerCreationAttributes
   extends Optional<
     CustomerAttributes,
-    "id" | "shop_name" | "phone" | "email" | "address" | "gstin" | "opening_balance" | "current_balance" | "status" | "notes" | "reference_code" | "supabase_uid"
+    "id" | "shop_name" | "phone" | "email" | "address" | "gstin" | "opening_balance" | "current_balance" | "status" | "notes" | "reference_code" | "supabase_uid" | "last_reminded_at"
   > {}
 
 export class Customer
@@ -50,6 +52,7 @@ export class Customer
   public current_balance!: number;
   public status!: "active" | "inactive";
   public notes?: string | null;
+  public last_reminded_at?: Date | null;
   public reference_code?: string | null;
   public supabase_uid?: string | null;
   public readonly created_at!: Date;
@@ -72,6 +75,7 @@ Customer.init(
     notes: { type: DataTypes.STRING(255), allowNull: true },
     reference_code: { type: DataTypes.STRING(50), allowNull: true },
     supabase_uid: { type: DataTypes.UUID, allowNull: true },
+    last_reminded_at: { type: DataTypes.DATE, allowNull: true },
   },
   {
     sequelize,

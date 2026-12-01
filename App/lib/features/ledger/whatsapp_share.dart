@@ -13,6 +13,7 @@ import 'package:share_plus/share_plus.dart';
 
 import '../../models/app_settings.dart';
 import '../../providers/auth_provider.dart';
+import '../../providers/customer_provider.dart';
 import '../../providers/settings_provider.dart';
 import '../../services/supabase_service.dart';
 
@@ -82,9 +83,13 @@ String _waPhone(String? raw) {
 }
 
 /// Payment reminder for a customer balance. Amount is red while money is due.
-Future<void> shareBalanceOnWhatsApp(BuildContext context,
-    {required String customerName, String? phone, required double balance}) async {
-  await _run(context, (shop) {
+/// When [customerId] is given and money is due, the reminder is recorded so the
+/// daily reminder list knows when this customer was last reminded.
+/// Returns true when WhatsApp (or the share sheet) was opened.
+Future<bool> shareBalanceOnWhatsApp(BuildContext context,
+    {required String customerName, String? phone, required double balance, String? customerId}) async {
+  final customers = context.read<CustomerProvider>();
+  final opened = await _run(context, (shop) {
     final due = balance > 0.005;
     final text = due
         ? 'Dear $customerName, your pending balance at ${shop.name} is ${_short(balance)}. '
@@ -106,6 +111,10 @@ Future<void> shareBalanceOnWhatsApp(BuildContext context,
     );
     return (card, text, _waPhone(phone));
   });
+  if (opened && balance > 0.005 && customerId != null && customerId.isNotEmpty) {
+    await customers.markReminded(customerId);
+  }
+  return opened;
 }
 
 /// Receipt for a payment received from the customer.
@@ -143,14 +152,14 @@ Future<void> shareReceiptOnWhatsApp(BuildContext context,
 
 bool _busy = false;
 
-Future<void> _run(BuildContext context, (Widget, String, String) Function(_Shop shop) build) async {
-  if (_busy) return;
+Future<bool> _run(BuildContext context, (Widget, String, String) Function(_Shop shop) build) async {
+  if (_busy) return false;
   _busy = true;
   final messenger = ScaffoldMessenger.maybeOf(context);
   messenger?.showSnackBar(const SnackBar(content: Text('Preparing WhatsApp message…'), duration: Duration(seconds: 2)));
   try {
     final shop = await _loadShop(context);
-    if (!context.mounted) return;
+    if (!context.mounted) return false;
     final (card, text, phone) = build(shop);
     final png = await _capture(context, card);
     final dir = Directory('${(await getTemporaryDirectory()).path}/share_cards');
@@ -164,10 +173,13 @@ Future<void> _run(BuildContext context, (Widget, String, String) Function(_Shop 
       } catch (_) {}
     }
     if (!sent) {
-      await Share.shareXFiles([XFile(file.path, mimeType: 'image/png')], text: text);
+      final r = await Share.shareXFiles([XFile(file.path, mimeType: 'image/png')], text: text);
+      sent = r.status == ShareResultStatus.success;
     }
+    return sent;
   } catch (e) {
     messenger?.showSnackBar(SnackBar(content: Text('Could not open WhatsApp: $e')));
+    return false;
   } finally {
     _busy = false;
   }

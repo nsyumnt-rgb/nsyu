@@ -3,6 +3,7 @@ import { authenticate, requireShop } from "../middleware/auth";
 import { requirePermission } from "../middleware/permission";
 import {
   createCustomer,
+  markCustomerReminded,
   listCustomers,
   getCustomer,
   updateCustomer,
@@ -34,5 +35,6 @@ router.post("/:customerId/portal/disable", requirePermission("customers", "edit"
 router.post("/:customerId/portal/enable", requirePermission("customers", "edit"), enableCustomerPortal);
 router.post("/:customerId/password", requirePermission("customers", "edit"), setCustomerPassword);
 router.post("/:customerId/send-reminder", requirePermission("customers", "edit"), sendCustomerPaymentReminder);
+router.post("/:customerId/reminded", requirePermission("customers", "view"), markCustomerReminded);
 
 export default router;
