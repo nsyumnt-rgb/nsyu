@@ -19,6 +19,7 @@ import '../widgets/customer_bills_tab_view.dart';
 import '../widgets/customer_orders_tab_view.dart';
 import '../widgets/customer_profile_sheet.dart';
 import '../widgets/customer_ledger_bottom_bar.dart';
+import '../widgets/ledger_entry_sheet.dart';
 
 class CustomerLedgerDetailScreen extends StatefulWidget {
   final String partyName;
@@ -93,6 +94,21 @@ class _CustomerLedgerDetailScreenState extends State<CustomerLedgerDetailScreen>
         context.read<BillsProvider>().syncFromSupabase();
         context.read<PaymentsProvider>().syncFromSupabase();
       }
+    }
+  }
+
+  /// Received / Give from the ledger bottom bar.
+  Future<void> _openQuickEntry({required bool isGive}) async {
+    final cust = _customer ?? widget.customer;
+    if (cust == null) return;
+    final saved = await showLedgerEntrySheet(context, customer: cust, isGive: isGive);
+    if (!saved || !mounted) return;
+    showAppSnackBar(context, isGive ? 'Give entry saved' : 'Received entry saved');
+    await _fetchLiveLedger();
+    if (mounted) {
+      context.read<CustomerProvider>().syncFromSupabase();
+      context.read<BillsProvider>().syncFromSupabase();
+      context.read<PaymentsProvider>().syncFromSupabase();
     }
   }
 
@@ -329,8 +345,8 @@ class _CustomerLedgerDetailScreenState extends State<CustomerLedgerDetailScreen>
       ),
       bottomSheet: _activeTab == 'Ledger'
           ? CustomerLedgerBottomBar(
-              customer: cust,
-              onCollectPayment: _openCollectPayment,
+              onReceived: () => _openQuickEntry(isGive: false),
+              onGive: () => _openQuickEntry(isGive: true),
             )
           : null,
     );
@@ -423,7 +439,7 @@ class _CustomerLedgerDetailScreenState extends State<CustomerLedgerDetailScreen>
                     Text(
                       timeline.first.isCredit
                           ? '₹${_money.format(timeline.first.amount)} Received'
-                          : '₹${_money.format(timeline.first.amount)} Billed',
+                          : '₹${_money.format(timeline.first.amount)} ${timeline.first.isGive ? 'Given' : 'Billed'}',
                       style: TextStyle(
                         fontSize: 11.5,
                         fontWeight: FontWeight.w700,
@@ -485,7 +501,21 @@ class _CustomerLedgerDetailScreenState extends State<CustomerLedgerDetailScreen>
         final ref = e.description.replaceAll(RegExp(r'^(Bill|Payment|Sale|Order)\s*#?'), '').trim();
         final timeStr = _timeFormat.format(e.entryDate);
 
-        if (e.isDebit) {
+        if (e.isGive) {
+          widgets.add(Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: LedgerPaymentCard(
+              title: 'Given',
+              subtitle: timeStr,
+              amount: e.amount,
+              runningBalance: e.runningBalance,
+              moneyFormatter: _money,
+              isGive: true,
+              notes: e.notes,
+              photoUrl: e.attachmentUrl,
+            ),
+          ));
+        } else if (e.isDebit) {
           widgets.add(Padding(
             padding: const EdgeInsets.only(bottom: 10),
             child: LedgerBillCard(
@@ -506,6 +536,8 @@ class _CustomerLedgerDetailScreenState extends State<CustomerLedgerDetailScreen>
               amount: e.amount,
               runningBalance: e.runningBalance,
               moneyFormatter: _money,
+              notes: e.notes != null && e.notes != 'Payment received' ? e.notes : null,
+              photoUrl: e.attachmentUrl,
             ),
           ));
         }

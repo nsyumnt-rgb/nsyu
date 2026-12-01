@@ -1,6 +1,7 @@
 import { Request, Response } from "express";
 import { Customer, CustomerLedger, Shop, Notification } from "../models";
-import { ledgerEffect, recordCustomerPaymentTransaction } from "../utils/ledger";
+import { ledgerEffect, recordCustomerPaymentTransaction, recordLedgerEntry } from "../utils/ledger";
+import { saveImage, removeImage, InvalidImageError, StorageNotConfiguredError } from "../utils/mediaStorage";
 import { logAudit } from "../utils/audit";
 import { applyLedgerRepair, planLedgerRepair } from "../utils/ledgerRepair";
 
@@ -231,6 +232,114 @@ export async function recordLedgerPayment(req: Request, res: Response) {
         : `Payment of ₹${numAmount} successfully recorded in customer ledger`,
     });
   } catch (err: any) {
+    return res.status(err.status || 500).json({ success: false, message: err.message });
+  }
+}
+
+/**
+ * Quick khata entry from the customer ledger: "received" (customer paid you,
+ * same as a ledger payment) or "give" (you gave the customer money/goods on
+ * credit, raises what they owe). Amount, notes, date and an optional photo.
+ * Body is multipart (photo field "photo") or JSON.
+ */
+export async function recordQuickLedgerEntry(req: Request, res: Response) {
+  const type = String(req.body.type || "").toLowerCase();
+  if (type !== "received" && type !== "give") {
+    return res.status(400).json({ success: false, message: "Choose Received or Give" });
+  }
+  const amount = Math.round(Number(req.body.amount) * 100) / 100;
+  if (!amount || amount <= 0) {
+    return res.status(400).json({ success: false, message: "Enter an amount above 0" });
+  }
+  const customerId = Number(req.params.customerId);
+  const ownerId = req.auth!.ownerId;
+  const shopId = req.body.shopId ? Number(req.body.shopId) : (req.auth!.shopId || 1);
+  const actorType = req.auth!.isOwner ? "owner" : "employee";
+  const actorId = req.auth!.isOwner ? req.auth!.ownerId : (req.auth!.employeeId || 1);
+  const notes = String(req.body.notes || "").trim().slice(0, 1000) || null;
+  const date = req.body.date ? new Date(String(req.body.date)) : new Date();
+  if (isNaN(date.getTime())) {
+    return res.status(400).json({ success: false, message: "Date is not valid" });
+  }
+
+  const customer = await Customer.findOne({ where: { id: customerId, owner_id: ownerId } });
+  if (!customer) return res.status(404).json({ success: false, message: "Customer not found" });
+
+  // Store the photo first; if saving the entry fails it is removed again.
+  let photoUrl: string | null = null;
+  const file = (req as any).file as Express.Multer.File | undefined;
+  if (file) {
+    try {
+      photoUrl = await saveImage(file, `owners/${ownerId}/ledger/${customerId}`);
+    } catch (err: any) {
+      const status = err instanceof InvalidImageError ? 400 : err instanceof StorageNotConfiguredError ? 503 : 500;
+      return res.status(status).json({ success: false, message: err.message || "Photo could not be saved" });
+    }
+  }
+
+  try {
+    let entry: CustomerLedger;
+    if (type === "received") {
+      const result = await recordCustomerPaymentTransaction({
+        ownerId,
+        shopId,
+        customerId,
+        amount,
+        paymentMethod: String(req.body.method || "cash").toLowerCase(),
+        idempotencyKey: String(req.headers["x-idempotency-key"] || req.body.idempotencyKey || "").trim() || null,
+        notes: notes || "Payment received",
+        paymentDate: date,
+        actorType,
+        actorId,
+        isOwner: req.auth!.isOwner,
+        allowAdvance: true,
+      });
+      entry = result.entry;
+      if (photoUrl && !result.idempotent) {
+        entry.attachment_url = photoUrl;
+        await entry.save();
+      } else if (photoUrl) {
+        await removeImage(photoUrl);
+      }
+    } else {
+      const result = await recordLedgerEntry({
+        ownerId,
+        shopId,
+        customerId,
+        entryType: "debit",
+        amount,
+        referenceType: "ManualGive",
+        description: notes ? `Given: ${notes}`.slice(0, 255) : "Given",
+        notes: notes ?? undefined,
+        entryDate: date,
+        actorType,
+        actorId,
+      });
+      entry = result.entry;
+      if (photoUrl) {
+        entry.attachment_url = photoUrl;
+        await entry.save();
+      }
+    }
+
+    await logAudit({
+      req,
+      module: "ledger",
+      action: type === "received" ? "payment" : "give",
+      entityType: "CustomerLedger",
+      entityId: entry.id,
+      details: { amount, customerId, photo: Boolean(photoUrl) },
+    });
+
+    const fresh = await Customer.findByPk(customerId);
+    return res.status(201).json({
+      success: true,
+      data: entry,
+      currentBalance: Number(fresh?.current_balance ?? 0),
+      message: type === "received" ? `Received ₹${amount}` : `Gave ₹${amount}`,
+    });
+  } catch (err: any) {
+    if (photoUrl) await removeImage(photoUrl).catch(() => undefined);
     return res.status(err.status || 500).json({ success: false, message: err.message });
   }
 }

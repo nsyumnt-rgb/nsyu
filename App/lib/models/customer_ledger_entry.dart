@@ -14,6 +14,10 @@ class CustomerLedgerEntry {
   final String status; // 'active' | 'reversed'
   final String? shopName;
   final String? shopCode;
+  final String? notes;
+
+  /// Photo attached to a Received / Give entry, if any.
+  final String? attachmentUrl;
 
   CustomerLedgerEntry({
     required this.id,
@@ -29,7 +33,12 @@ class CustomerLedgerEntry {
     this.status = 'active',
     this.shopName,
     this.shopCode,
+    this.notes,
+    this.attachmentUrl,
   });
+
+  /// Money or goods given to the customer from the khata ("Give").
+  bool get isGive => referenceType == 'ManualGive';
 
   bool get isDebit => entryType.toLowerCase() == 'debit';
   bool get isCredit => entryType.toLowerCase() == 'credit';
@@ -49,6 +58,8 @@ class CustomerLedgerEntry {
       return 'Sales Return';
     } else if (ref.contains('opening')) {
       return 'Opening Balance';
+    } else if (ref == 'manualgive') {
+      return 'Given';
     } else if (ref.contains('credit_note')) {
       return 'Credit Note';
     }
@@ -87,6 +98,8 @@ class CustomerLedgerEntry {
       status: json['status']?.toString() ?? 'active',
       shopName: sName,
       shopCode: sCode,
+      notes: (json['notes']?.toString().trim().isNotEmpty ?? false) ? json['notes'].toString().trim() : null,
+      attachmentUrl: (json['attachment_url'] ?? json['attachmentUrl'])?.toString(),
     );
   }
 

@@ -10,6 +10,7 @@ import '../models/saved_order.dart';
 import '../models/saved_payment.dart';
 import '../models/customer_ledger_entry.dart';
 import '../models/visibility_settings.dart';
+import 'package:http_parser/http_parser.dart';
 
 /// Central Data Access Service replacing all Google Sheets & Excel operations
 /// with the Supabase PostgreSQL database.
@@ -172,6 +173,87 @@ class SupabaseService {
   Future<http.Response> authedPut(Uri url, Map<String, dynamic> body) => _putWithRetry(url, body);
   Future<http.Response> authedPatch(Uri url, Map<String, dynamic> body) => _patchWithRetry(url, body);
   Future<http.Response> authedDelete(Uri url) => _deleteWithRetry(url);
+
+  /// Signed-in multipart POST (form fields + one optional file), retried once on 401.
+  Future<http.Response> authedMultipart(
+    Uri url, {
+    Map<String, String> fields = const {},
+    String? fileField,
+    String? filePath,
+  }) async {
+    Future<http.Response> send() async {
+      final req = http.MultipartRequest('POST', url)..fields.addAll(fields);
+      final h = Map<String, String>.from(_headers)..remove('Content-Type');
+      req.headers.addAll(h);
+      if (fileField != null && filePath != null) {
+        req.files.add(await http.MultipartFile.fromPath(fileField, filePath, contentType: _imageType(filePath)));
+      }
+      return http.Response.fromStream(await req.send().timeout(const Duration(seconds: 60)));
+    }
+
+    await ensureAuth();
+    var res = await send();
+    if (res.statusCode == 401) {
+      await ensureAuth(force: true);
+      res = await send();
+    }
+    return res;
+  }
+
+  static MediaType _imageType(String path) {
+    final p = path.toLowerCase();
+    if (p.endsWith('.png')) return MediaType('image', 'png');
+    if (p.endsWith('.webp')) return MediaType('image', 'webp');
+    if (p.endsWith('.gif')) return MediaType('image', 'gif');
+    return MediaType('image', 'jpeg');
+  }
+
+  /// Khata entry: [type] is 'received' (customer paid) or 'give' (you gave).
+  /// Optional photo from the camera or gallery. Returns the new balance.
+  Future<double> addLedgerQuickEntry({
+    required dynamic customerId,
+    required String type,
+    required double amount,
+    String notes = '',
+    required DateTime date,
+    String? photoPath,
+  }) async {
+    final cleanId = int.tryParse(customerId.toString().replaceAll(RegExp(r'[^0-9]'), '')) ?? customerId;
+    final res = await authedMultipart(
+      Uri.parse('${SupabaseConfig.apiUrl}/ledger/$cleanId/entry'),
+      fields: {
+        'type': type,
+        'amount': amount.toStringAsFixed(2),
+        'notes': notes,
+        'date': date.toIso8601String(),
+      },
+      fileField: photoPath != null ? 'photo' : null,
+      filePath: photoPath,
+    );
+    final body = res.body.isNotEmpty ? jsonDecode(res.body) : {};
+    if (res.statusCode >= 300) {
+      throw Exception(body['message'] ?? 'Could not save the entry');
+    }
+    return (body['currentBalance'] as num?)?.toDouble() ?? 0;
+  }
+
+  /// Uploads a photo for a product and makes it the cover photo.
+  Future<void> uploadProductPhoto(int productId, String filePath) async {
+    final res = await authedMultipart(
+      Uri.parse('${SupabaseConfig.apiUrl}/products/$productId/images'),
+      fileField: 'images',
+      filePath: filePath,
+    );
+    final body = res.body.isNotEmpty ? jsonDecode(res.body) : {};
+    if (res.statusCode >= 300) {
+      throw Exception(body['message'] ?? 'Photo upload failed');
+    }
+    final list = body['data'];
+    final imageId = list is List && list.isNotEmpty ? list.first['id'] : null;
+    if (imageId != null) {
+      await _putWithRetry(Uri.parse('${SupabaseConfig.apiUrl}/products/images/$imageId/primary'), {});
+    }
+  }
 
   Future<http.Response> _getWithRetry(Uri url) async {
     await ensureAuth();

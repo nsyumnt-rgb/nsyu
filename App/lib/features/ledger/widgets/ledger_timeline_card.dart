@@ -211,6 +211,11 @@ class LedgerPaymentCard extends StatelessWidget {
   final double? runningBalance;
   final NumberFormat moneyFormatter;
 
+  /// "Give" entry: shown in red with an up arrow.
+  final bool isGive;
+  final String? notes;
+  final String? photoUrl;
+
   const LedgerPaymentCard({
     super.key,
     required this.title,
@@ -218,7 +223,33 @@ class LedgerPaymentCard extends StatelessWidget {
     required this.amount,
     this.runningBalance,
     required this.moneyFormatter,
+    this.isGive = false,
+    this.notes,
+    this.photoUrl,
   });
+
+  void _openPhoto(BuildContext context) {
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => Dialog(
+        insetPadding: const EdgeInsets.all(12),
+        child: Stack(
+          children: [
+            InteractiveViewer(child: Image.network(photoUrl!, fit: BoxFit.contain)),
+            Positioned(
+              top: 4,
+              right: 4,
+              child: IconButton.filledTonal(
+                tooltip: 'Close',
+                onPressed: () => Navigator.pop(ctx),
+                icon: const Icon(Icons.close_rounded),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -230,10 +261,14 @@ class LedgerPaymentCard extends StatelessWidget {
             width: 38,
             height: 38,
             decoration: BoxDecoration(
-              color: const Color(0xFFDCFCE7),
+              color: isGive ? const Color(0xFFFEE2E2) : const Color(0xFFDCFCE7),
               borderRadius: BorderRadius.circular(10),
             ),
-            child: const Icon(Icons.arrow_downward_rounded, color: AppColors.success, size: 20),
+            child: Icon(
+              isGive ? Icons.arrow_upward_rounded : Icons.arrow_downward_rounded,
+              color: isGive ? AppColors.danger : AppColors.success,
+              size: 20,
+            ),
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -255,9 +290,38 @@ class LedgerPaymentCard extends StatelessWidget {
                   subtitle,
                   style: const TextStyle(fontSize: 11, color: AppColors.textSecondary),
                 ),
+                if (notes != null && notes!.isNotEmpty) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    notes!,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 11.5, color: AppColors.textPrimary),
+                  ),
+                ],
               ],
             ),
           ),
+          if (photoUrl != null && photoUrl!.isNotEmpty) ...[
+            InkWell(
+              onTap: () => _openPhoto(context),
+              borderRadius: BorderRadius.circular(8),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(8),
+                child: Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(border: Border.all(color: AppColors.border), color: Colors.white),
+                  child: Image.network(
+                    photoUrl!,
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, __, ___) => const Icon(Icons.image_outlined, size: 18, color: AppColors.textSecondary),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
+          ],
           Column(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
@@ -265,7 +329,7 @@ class LedgerPaymentCard extends StatelessWidget {
                 amount: amount,
                 fontSize: 15,
                 fontWeight: FontWeight.w700,
-                color: AppColors.success,
+                color: isGive ? AppColors.danger : AppColors.success,
               ),
               if (runningBalance != null) ...[
                 const SizedBox(height: 2),

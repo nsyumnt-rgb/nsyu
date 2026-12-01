@@ -12,6 +12,7 @@ dependencies:
   cupertino_icons: ^1.0.6
   provider: ^6.1.2       # simple state management
   http: ^1.2.1           # backend REST API communication
+  http_parser: ^4.0.2    # content type for photo uploads
   csv: ^6.0.0            # parse CSV into rows
   intl: ^0.19.0          # date formatting
   pdf: ^3.11.0           # build the bill PDF
@@ -20,6 +21,7 @@ dependencies:
   shared_preferences: ^2.2.3   # local storage for cached bills / session
   uuid: ^4.4.0                 # generate unique IDs
   file_picker: ^8.1.2          # let the owner pick a .xlsx file from the device
+  image_picker: ^1.1.2         # product / khata photos from camera or gallery
   excel: ^4.0.6                # parse .xlsx files (pure Dart, no native plugin)
   url_launcher: ^6.3.1         # Call / WhatsApp buttons on the ledger detail screen
   share_plus: ^10.1.4          # "Share Ledger" text summary

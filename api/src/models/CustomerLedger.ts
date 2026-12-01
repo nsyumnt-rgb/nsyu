@@ -45,12 +45,13 @@ interface CustomerLedgerAttributes {
   idempotency_key?: string | null;
   payment_method?: string | null;
   notes?: string | null;
+  attachment_url?: string | null;
 }
 
 interface CustomerLedgerCreationAttributes
   extends Optional<
     CustomerLedgerAttributes,
-    "id" | "sale_id" | "reference_id" | "status" | "reference_code" | "idempotency_key" | "payment_method" | "notes"
+    "id" | "sale_id" | "reference_id" | "status" | "reference_code" | "idempotency_key" | "payment_method" | "notes" | "attachment_url"
   > {}
 
 export class CustomerLedger
@@ -76,6 +77,7 @@ export class CustomerLedger
   public idempotency_key?: string | null;
   public payment_method?: string | null;
   public notes?: string | null;
+  public attachment_url?: string | null;
   public readonly created_at!: Date;
 }
 
@@ -100,6 +102,7 @@ CustomerLedger.init(
     idempotency_key: { type: DataTypes.STRING(120), allowNull: true },
     payment_method: { type: DataTypes.STRING(50), allowNull: true, defaultValue: "cash" },
     notes: { type: DataTypes.TEXT, allowNull: true },
+    attachment_url: { type: DataTypes.STRING(500), allowNull: true },
   },
   {
     sequelize,

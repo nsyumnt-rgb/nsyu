@@ -1,4 +1,7 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 
 import '../models/catalog_item.dart';
@@ -6,6 +9,7 @@ import '../providers/catalog_provider.dart';
 import '../services/supabase_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/animated_feedback_dialog.dart';
+import '../widgets/photo_picker.dart';
 
 /// Edit Product & Product Details Screen matching Reference Image 11
 /// Features 1:1 layout with:
@@ -146,6 +150,14 @@ class _EditProductScreenState extends State<EditProductScreen> {
 
   bool _isSaving = false;
 
+  /// Photo chosen from the camera or gallery; uploaded when the product is saved.
+  XFile? _pickedPhoto;
+
+  Future<void> _choosePhoto() async {
+    final photo = await pickPhoto(context, title: 'Product photo');
+    if (photo != null && mounted) setState(() => _pickedPhoto = photo);
+  }
+
   Future<void> _onSave() async {
     final code = _codeCtrl.text.trim();
     final name = _nameCtrl.text.trim();
@@ -171,8 +183,9 @@ class _EditProductScreenState extends State<EditProductScreen> {
 
     try {
       final supabaseService = SupabaseService();
+      int? newProductId;
       if (widget.isNew) {
-        await supabaseService.addProduct(
+        newProductId = await supabaseService.addProduct(
           code: code,
           desc: name,
           spec: _shortDescCtrl.text.trim(),
@@ -215,7 +228,23 @@ class _EditProductScreenState extends State<EditProductScreen> {
         isActive: _isActive,
       );
 
+      String? photoError;
+      if (_pickedPhoto != null) {
+        final catalog = context.read<CatalogProvider>();
+        final existing = catalog.products.where((p) => p.code == (widget.item?.code ?? code));
+        final productId = newProductId ?? (existing.isNotEmpty ? existing.first.id : null);
+        try {
+          if (productId == null) throw Exception('Product not found');
+          await supabaseService.uploadProductPhoto(productId, _pickedPhoto!.path);
+        } catch (e) {
+          photoError = e.toString().replaceFirst('Exception: ', '');
+        }
+      }
+
       if (!mounted) return;
+      if (photoError != null) {
+        showAppSnackBar(context, 'Product saved, but the photo did not upload: $photoError', isError: true);
+      }
       context.read<CatalogProvider>().loadProducts();
       AppToast.showSuccess(
         context,
@@ -755,17 +784,32 @@ class _EditProductScreenState extends State<EditProductScreen> {
         clipBehavior: Clip.none,
         alignment: Alignment.center,
         children: [
-          // 3D Charger Preview
-          const _ChargerIsometricIllustration(),
+          // Chosen photo, else the product's current photo, else the illustration.
+          Positioned.fill(
+            child: InkWell(
+              onTap: _choosePhoto,
+              borderRadius: BorderRadius.circular(14),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(14),
+                child: _pickedPhoto != null
+                    ? Image.file(File(_pickedPhoto!.path), fit: BoxFit.contain)
+                    : (_imageUrlCtrl.text.trim().startsWith('http')
+                        ? Image.network(
+                            _imageUrlCtrl.text.trim(),
+                            fit: BoxFit.contain,
+                            errorBuilder: (_, __, ___) => const Center(child: _ChargerIsometricIllustration()),
+                          )
+                        : const Center(child: _ChargerIsometricIllustration())),
+              ),
+            ),
+          ),
 
-          // Circular Camera Action Button
+          // Circular Camera Action Button: camera or gallery
           Positioned(
             right: 4,
             bottom: 4,
             child: InkWell(
-              onTap: () {
-                showAppSnackBar(context, 'Select camera or gallery to update product image');
-              },
+              onTap: _choosePhoto,
               borderRadius: BorderRadius.circular(15),
               child: Container(
                 width: 28,
