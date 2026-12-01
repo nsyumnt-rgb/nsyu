@@ -65,6 +65,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
               hsnSac: '8504',
               description: '${p.desc} (${p.spec}). High quality and durable components.',
               isActive: true,
+              imageUrl: p.imageUrl ?? '',
             ))
         .toList();
   }

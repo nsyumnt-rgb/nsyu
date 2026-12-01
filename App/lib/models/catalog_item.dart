@@ -32,7 +32,7 @@ class CatalogItem {
     required this.unit,
     required this.hsnSac,
     required this.description,
-    this.imageUrl = 'https://example.com/images/tc001.jpg',
+    this.imageUrl = '',
     this.isActive = true,
   });
 

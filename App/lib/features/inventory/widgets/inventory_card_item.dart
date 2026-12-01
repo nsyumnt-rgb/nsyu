@@ -3,7 +3,7 @@ import 'package:intl/intl.dart';
 
 import '../../../models/catalog_item.dart';
 import '../../../theme/app_theme.dart';
-import 'charger_illustration.dart';
+import '../../../widgets/product_item_icon.dart';
 
 class InventoryCardItem extends StatelessWidget {
   final CatalogItem item;
@@ -33,32 +33,6 @@ class InventoryCardItem extends StatelessWidget {
 
   static final NumberFormat _money = NumberFormat('#,##0.00');
 
-  Widget _buildThumbnailSquare(int idx) {
-    final isSelected = selectedThumbnail == idx;
-    return InkWell(
-      onTap: () => onSelectThumbnail(idx),
-      borderRadius: BorderRadius.circular(8),
-      child: Container(
-        width: 41,
-        height: 41,
-        decoration: BoxDecoration(
-          color: const Color(0xFFF8FAFC),
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(
-            color: isSelected ? const Color(0xFF2563EB) : const Color(0xFFE2E8F0),
-            width: isSelected ? 2 : 1,
-          ),
-        ),
-        child: Center(
-          child: Transform.scale(
-            scale: 0.42,
-            child: ChargerIllustration(thumbnailIndex: idx),
-          ),
-        ),
-      ),
-    );
-  }
-
   static Widget _buildMetaRow(String label, String value, {bool hasChevron = false}) {
     return Row(
       children: [
@@ -82,12 +56,16 @@ class InventoryCardItem extends StatelessWidget {
         Expanded(
           child: Row(
             children: [
-              Text(
-                value,
-                style: const TextStyle(
-                  fontSize: 11.5,
-                  color: Color(0xFF334155),
-                  fontWeight: FontWeight.w600,
+              Flexible(
+                child: Text(
+                  value,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 11.5,
+                    color: Color(0xFF334155),
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ),
               if (hasChevron) ...[
@@ -140,7 +118,13 @@ class InventoryCardItem extends StatelessWidget {
                       child: Stack(
                         children: [
                           Center(
-                            child: ChargerIllustration(thumbnailIndex: selectedThumbnail),
+                            child: ProductItemIcon(
+                              name: item.name,
+                              category: item.category,
+                              sku: item.code,
+                              imageUrl: item.imageUrl,
+                              size: 123,
+                            ),
                           ),
                           Positioned(
                             top: 6,
@@ -165,17 +149,6 @@ class InventoryCardItem extends StatelessWidget {
                           ),
                         ],
                       ),
-                    ),
-                    const SizedBox(height: 8),
-
-                    // Row of 3 Thumbnails
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        _buildThumbnailSquare(0),
-                        _buildThumbnailSquare(1),
-                        _buildThumbnailSquare(2),
-                      ],
                     ),
                   ],
                 ),

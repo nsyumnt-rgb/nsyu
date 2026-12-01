@@ -2,6 +2,7 @@ import { Request, Response } from "express";
 import { Customer, CustomerLedger, Shop, Notification } from "../models";
 import { recordCustomerPaymentTransaction } from "../utils/ledger";
 import { logAudit } from "../utils/audit";
+import { applyLedgerRepair, planLedgerRepair } from "../utils/ledgerRepair";
 
 function round2(n: number): number {
   return Math.round(n * 100) / 100;
@@ -101,6 +102,37 @@ export async function getCustomerLedger(req: Request, res: Response) {
       entries: entriesWithBalance,
     },
   });
+}
+
+/**
+ * Owner-only: restore ledger entries for bills that have none.
+ * POST /api/ledger/repair            -> dry run, lists what would be added
+ * POST /api/ledger/repair {apply:true} -> writes the entries
+ */
+export async function repairLedger(req: Request, res: Response) {
+  const ownerId = req.auth!.ownerId;
+  if (req.body?.apply !== true) {
+    const plan = await planLedgerRepair(ownerId);
+    return res.json({
+      success: true,
+      dryRun: true,
+      entriesToAdd: plan.reduce((n, c) => n + c.entries.length, 0),
+      customers: plan,
+    });
+  }
+
+  const { applied, skipped } = await applyLedgerRepair({ ownerId, actorType: "owner", actorId: ownerId });
+  await logAudit({
+    req,
+    module: "ledger",
+    action: "repair",
+    entityType: "CustomerLedger",
+    details: {
+      applied: applied.map((c) => ({ customerId: c.customerId, entries: c.entries.length, balanceAfter: c.balanceAfter })),
+      skipped: skipped.map((c) => ({ customerId: c.customerId, balanceAfter: c.balanceAfter, dueOnBills: c.dueOnBills })),
+    },
+  });
+  return res.json({ success: true, dryRun: false, applied, skipped });
 }
 
 /** Overview: every customer with an outstanding balance, for a collections view. */

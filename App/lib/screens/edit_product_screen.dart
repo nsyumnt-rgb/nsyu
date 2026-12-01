@@ -93,7 +93,7 @@ class _EditProductScreenState extends State<EditProductScreen> {
     super.initState();
     final it = widget.item;
 
-    _imageUrlCtrl = TextEditingController(text: it?.imageUrl.isNotEmpty == true ? it!.imageUrl : 'https://example.com/images/tc001.jpg');
+    _imageUrlCtrl = TextEditingController(text: it?.imageUrl ?? '');
     _codeCtrl = TextEditingController(text: it?.code ?? 'TC001');
     _nameCtrl = TextEditingController(text: it?.name ?? 'ERD TC-30 USB-A DOCK CHARGER BLK');
     _shortDescCtrl = TextEditingController(text: it?.specs ?? '5V DC - 500mA (2.5W)');

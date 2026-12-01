@@ -74,6 +74,16 @@ class _CartItemCardState extends State<CartItemCard> {
     }
   }
 
+  /// Product photo for the line. Items restored from a saved cart have no
+  /// photo stored, so fall back to the catalog entry with the same code.
+  static String? _imageFor(BillItem it, CatalogProvider provider) {
+    if (it.imageUrl != null && it.imageUrl!.isNotEmpty) return it.imageUrl;
+    for (final p in provider.products) {
+      if (p.code == it.code) return p.imageUrl;
+    }
+    return null;
+  }
+
   @override
   Widget build(BuildContext context) {
     final it = widget.item;
@@ -93,9 +103,10 @@ class _CartItemCardState extends State<CartItemCard> {
                 name: it.desc,
                 category: it.category,
                 sku: it.code,
-                size: 44,
+                imageUrl: _imageFor(it, provider),
+                size: 60,
               ),
-              const SizedBox(width: 10),
+              const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,

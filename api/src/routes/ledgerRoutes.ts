@@ -1,12 +1,13 @@
 import { Router } from "express";
-import { authenticate, requireShop } from "../middleware/auth";
+import { authenticate, requireOwner, requireShop } from "../middleware/auth";
 import { requirePermission } from "../middleware/permission";
-import { getCustomerLedger, listOutstandingBalances, recordLedgerPayment } from "../controllers/ledgerController";
+import { getCustomerLedger, listOutstandingBalances, recordLedgerPayment, repairLedger } from "../controllers/ledgerController";
 
 const router = Router();
 
 router.use(authenticate, requireShop);
 
+router.post("/repair", requireOwner, repairLedger);
 router.get("/outstanding", requirePermission("ledger", "view"), listOutstandingBalances);
 router.get("/customer/:customerId", requirePermission("ledger", "view"), getCustomerLedger);
 router.get("/:customerId", requirePermission("ledger", "view"), getCustomerLedger);

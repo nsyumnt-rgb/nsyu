@@ -53,18 +53,18 @@ class BillsProvider extends ChangeNotifier {
         }
         merged.add(db);
       }
-      merged.addAll(localByNumber.values);
+      // Keep only local bills that never reached the server (no id yet);
+      // stale cached copies from another server are dropped.
+      merged.addAll(localByNumber.values.where((b) => b.id == null));
 
       bills = merged;
       bills.sort((a, b) => b.date.compareTo(a.date));
       await _store.saveBills(bills);
 
       final supabasePayments = await _supabaseService.fetchPayments();
-      if (supabasePayments.isNotEmpty) {
-        paymentReceipts = supabasePayments;
-        paymentReceipts.sort((a, b) => b.date.compareTo(a.date));
-        await _paymentsStore.savePayments(paymentReceipts);
-      }
+      paymentReceipts = supabasePayments;
+      paymentReceipts.sort((a, b) => b.date.compareTo(a.date));
+      await _paymentsStore.savePayments(paymentReceipts);
       syncError = null;
     } catch (e) {
       syncError = e.toString();

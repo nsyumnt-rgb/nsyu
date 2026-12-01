@@ -31,18 +31,19 @@ class OrdersProvider extends ChangeNotifier {
     notifyListeners();
     try {
       final supabaseOrders = await _supabaseService.fetchOrders();
-      if (supabaseOrders.isNotEmpty) {
-        final localByNumber = {for (final o in orders) o.orderNumber: o};
-        final merged = <SavedOrder>[];
-        for (final so in supabaseOrders) {
-          localByNumber.remove(so.orderNumber);
-          merged.add(so);
-        }
-        merged.addAll(localByNumber.values);
-        orders = merged;
-        orders.sort((a, b) => b.date.compareTo(a.date));
-        await _store.saveOrders(orders);
+      // The server is the source of truth. Keep only local orders that never
+      // reached it (no server id yet); drop stale cached copies, e.g. orders
+      // cached while the app pointed at a different server.
+      final localByNumber = {for (final o in orders) o.orderNumber: o};
+      final merged = <SavedOrder>[];
+      for (final so in supabaseOrders) {
+        localByNumber.remove(so.orderNumber);
+        merged.add(so);
       }
+      merged.addAll(localByNumber.values.where((o) => o.id == null));
+      orders = merged;
+      orders.sort((a, b) => b.date.compareTo(a.date));
+      await _store.saveOrders(orders);
       syncError = null;
     } catch (e) {
       syncError = e.toString();

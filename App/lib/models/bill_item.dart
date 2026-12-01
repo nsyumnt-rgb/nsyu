@@ -6,6 +6,7 @@ class BillItem {
   final String desc;
   final String spec;
   final String? category;
+  final String? imageUrl;
   double price; // SL price at time of adding (editable)
   int qty;
   int availableStock;
@@ -16,6 +17,7 @@ class BillItem {
     required this.desc,
     required this.spec,
     this.category,
+    this.imageUrl,
     required this.price,
     this.qty = 1,
     this.availableStock = 0,
@@ -27,6 +29,7 @@ class BillItem {
         desc: p.desc,
         spec: p.spec,
         category: p.category,
+        imageUrl: p.imageUrl,
         price: p.slPrice,
         availableStock: p.stock,
       );

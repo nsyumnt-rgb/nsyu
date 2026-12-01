@@ -6,9 +6,11 @@ import 'package:url_launcher/url_launcher.dart';
 import '../models/customer.dart';
 import '../models/saved_bill.dart';
 import '../providers/bills_provider.dart';
+import '../providers/catalog_provider.dart';
 import '../providers/customer_provider.dart';
 import '../services/bill_pdf_service.dart';
 import '../theme/app_theme.dart';
+import '../widgets/product_item_icon.dart';
 import 'collect_payment_screen.dart';
 import 'customer_ledger_detail_screen.dart';
 
@@ -924,6 +926,17 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
     );
   }
 
+  /// Saved bills only keep product id/sku, so look the photo up in the catalog.
+  String? _catalogImage(SavedBillItem item) {
+    for (final p in context.read<CatalogProvider>().products) {
+      if ((item.productId != null && p.id == item.productId) ||
+          (item.sku != null && item.sku!.isNotEmpty && p.code == item.sku)) {
+        return p.imageUrl;
+      }
+    }
+    return null;
+  }
+
   Widget _buildPurchasedItemRow(SavedBillItem item, int index) {
     final code = item.sku?.isNotEmpty == true ? item.sku! : (item.productId != null ? item.productId.toString() : '8504');
 
@@ -942,18 +955,12 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
           ),
           const SizedBox(width: 6),
 
-          // Illustration thumbnail box
-          Container(
-            width: 44,
-            height: 44,
-            decoration: BoxDecoration(
-              color: const Color(0xFFF8FAFC),
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: const Color(0xFFE2E8F0)),
-            ),
-            child: Center(
-              child: _buildItemIllustration(item.desc),
-            ),
+          // Product photo from the catalog (category icon when there is none)
+          ProductItemIcon(
+            name: item.desc,
+            sku: item.sku,
+            imageUrl: _catalogImage(item),
+            size: 48,
           ),
           const SizedBox(width: 10),
 
@@ -995,47 +1002,6 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
         ],
       ),
     );
-  }
-
-  Widget _buildItemIllustration(String desc) {
-    final lower = desc.toLowerCase();
-    if (lower.contains('battery')) {
-      return Container(
-        width: 22,
-        height: 28,
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(3),
-          border: Border.all(color: const Color(0xFF94A3B8), width: 1.2),
-        ),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Container(width: 8, height: 2, color: const Color(0xFF64748B)),
-            const SizedBox(height: 2),
-            const Text('ERD', style: TextStyle(fontSize: 5.5, fontWeight: FontWeight.w900, color: Color(0xFF0F172A))),
-          ],
-        ),
-      );
-    } else if (lower.contains('combo') || lower.contains('pack')) {
-      return Container(
-        width: 26,
-        height: 26,
-        decoration: BoxDecoration(
-          color: const Color(0xFFEFF6FF),
-          borderRadius: BorderRadius.circular(4),
-          border: Border.all(color: const Color(0xFF93C5FD)),
-        ),
-        child: const Center(
-          child: Text('ERD\nBOX', textAlign: TextAlign.center, style: TextStyle(fontSize: 5, fontWeight: FontWeight.bold, color: Color(0xFF1D4ED8), height: 1.1)),
-        ),
-      );
-    } else if (lower.contains('cable') || lower.contains('usb-c') || lower.contains('wire')) {
-      return const Icon(Icons.cable, color: Color(0xFF64748B), size: 22);
-    } else {
-      // Charger / Adapter / Dock
-      return const Icon(Icons.power_outlined, color: Color(0xFF475569), size: 22);
-    }
   }
 
   Widget _calcRow(String label, String value, {bool isBold = false, Color? valueColor, double fontSize = 12.5}) {

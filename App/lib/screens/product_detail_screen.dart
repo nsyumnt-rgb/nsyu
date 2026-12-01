@@ -89,7 +89,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
   }
 
   IconData _getCategoryIcon(Product p) {
-    final d = '  '.toLowerCase();
+    final d = '${p.desc} ${p.category} ${p.code}'.toLowerCase();
     if (d.contains('earphone') || d.contains('headphone')) return Icons.headphones_rounded;
     if (d.contains('charger') || d.contains('chg')) return Icons.power_rounded;
     if (d.contains('cable') || d.contains('cbl')) return Icons.cable_rounded;
@@ -105,7 +105,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
   }
 
   Color _getCategoryColor(Product p) {
-    final d = '  '.toLowerCase();
+    final d = '${p.desc} ${p.category} ${p.code}'.toLowerCase();
     if (d.contains('earphone')) return const Color(0xFF2563EB);
     if (d.contains('charger')) return const Color(0xFFD97706);
     if (d.contains('cable')) return const Color(0xFF475569);
@@ -215,6 +215,19 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
     );
   }
 
+  Widget _heroIcon(IconData icon, Color color) => Center(
+        child: Container(
+          width: 100,
+          height: 100,
+          decoration: BoxDecoration(
+            color: color.withValues(alpha: 0.08),
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: color.withValues(alpha: 0.2)),
+          ),
+          child: Icon(icon, size: 56, color: color),
+        ),
+      );
+
   Widget _buildProductContent(BuildContext context, Product p) {
     final provider = context.watch<CatalogProvider>();
     final icon = _getCategoryIcon(p);
@@ -225,33 +238,35 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // Visual Hero Container
+          // Product photo (falls back to a category icon when none is uploaded)
           Container(
-            padding: const EdgeInsets.symmetric(vertical: 36),
+            height: 240,
             decoration: BoxDecoration(
               color: Colors.white,
               borderRadius: BorderRadius.circular(16),
               border: Border.all(color: const Color(0xFFE2E8F0)),
               boxShadow: [
                 BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.02),
-                  blurRadius: 10,
-                  offset: const Offset(0, 3),
+                  color: Colors.black.withValues(alpha: 0.03),
+                  blurRadius: 12,
+                  offset: const Offset(0, 4),
                 ),
               ],
             ),
-            child: Center(
-              child: Container(
-                width: 100,
-                height: 100,
-                decoration: BoxDecoration(
-                  color: color.withValues(alpha: 0.08),
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: color.withValues(alpha: 0.2)),
-                ),
-                child: Icon(icon, size: 56, color: color),
-              ),
-            ),
+            clipBehavior: Clip.antiAlias,
+            padding: const EdgeInsets.all(16),
+            child: (p.imageUrl ?? '').isNotEmpty
+                ? Image.network(
+                    p.imageUrl!,
+                    fit: BoxFit.contain,
+                    errorBuilder: (_, __, ___) => _heroIcon(icon, color),
+                    loadingBuilder: (context, child, progress) => progress == null
+                        ? child
+                        : const Center(
+                            child: CircularProgressIndicator(strokeWidth: 2, color: Color(0xFF047857)),
+                          ),
+                  )
+                : _heroIcon(icon, color),
           ),
           const SizedBox(height: 16),
 

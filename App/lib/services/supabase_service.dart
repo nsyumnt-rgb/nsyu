@@ -826,7 +826,7 @@ class SupabaseService {
     final res = await http.get(url, headers: _headers);
 
     if (res.statusCode != 200) {
-      return [];
+      throw Exception('Failed to load orders (HTTP ${res.statusCode})');
     }
 
     final decoded = jsonDecode(res.body);
