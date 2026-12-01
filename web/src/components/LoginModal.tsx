@@ -111,9 +111,9 @@ export default function LoginModal({
           setActiveShop((data as any).shop);
         }
         onClose();
-        if (onSuccess) {
-          onSuccess();
-        } else if (data.accountType === "super_admin" || (data as any).isSuperAdmin) {
+        // Owners and staff always go to their dashboard. onSuccess is the
+        // customer follow-up (cart sync) and would leave them on the shop page.
+        if (data.accountType === "super_admin" || (data as any).isSuperAdmin) {
           navigate("/admin");
         } else {
           navigate("/app");
