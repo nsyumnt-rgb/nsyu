@@ -257,7 +257,6 @@ class _EditProductScreenState extends State<EditProductScreen> {
           purchasePrice: price,
           sellingPrice: slPrice,
           stock: qty,
-          status: _isActive ? 'active' : 'inactive',
         );
       }
 
@@ -398,33 +397,6 @@ class _EditProductScreenState extends State<EditProductScreen> {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                // Active toggle row
-                                Row(
-                                  mainAxisAlignment: MainAxisAlignment.end,
-                                  children: [
-                                    const Text(
-                                      'Active',
-                                      style: TextStyle(
-                                        fontSize: 12.5,
-                                        fontWeight: FontWeight.w600,
-                                        color: Color(0xFF334155),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 6),
-                                    SizedBox(
-                                      height: 28,
-                                      child: Switch(
-                                        value: _isActive,
-                                        activeThumbColor: Colors.white,
-                                        activeTrackColor: const Color(0xFF006837),
-                                        inactiveThumbColor: Colors.white,
-                                        inactiveTrackColor: const Color(0xFFCBD5E1),
-                                        onChanged: (v) => setState(() => _isActive = v),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                const SizedBox(height: 6),
 
                                 // Image URL Field
                                 _buildFieldLabel('Image URL'),
