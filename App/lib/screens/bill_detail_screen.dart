@@ -107,7 +107,7 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
           setState(() {
             _bill = retryMatch;
             if (retryMatch == null) {
-              _error = 'Bill #${widget.invoiceNo} not found.';
+              _error = 'Bill ${widget.invoiceNo} not found.';
             }
             _loading = false;
           });
@@ -161,7 +161,7 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
       return;
     }
     final msg = Uri.encodeComponent(
-      'Hello ${bill.customerName},\n\nHere is your invoice Bill #${bill.displayBillNumber} from NSYU.\n'
+      'Hello ${bill.customerName},\n\nHere is your invoice Bill ${bill.displayBillNumber} from NSYU.\n'
       'Total Bill Amount: ₹${_money.format(bill.total)}\n'
       'Paid Amount: ₹${_money.format(bill.paidAmount)}\n'
       'Remaining Due: ₹${_money.format(bill.due)}\n\n'
@@ -308,7 +308,7 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
       if (mounted) {
         setState(() {});
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Bill #${bill.billNumber} status updated to ${newStatus.label}')),
+          SnackBar(content: Text('Bill ${bill.billNumber} status updated to ${newStatus.label}')),
         );
       }
     } catch (e) {
@@ -623,7 +623,7 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Bill #${b.displayBillNumber}',
+                        'Bill ${b.displayBillNumber}',
                         style: const TextStyle(
                           fontSize: 15,
                           fontWeight: FontWeight.w800,

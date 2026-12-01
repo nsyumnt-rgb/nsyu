@@ -86,7 +86,7 @@ class OrdersProvider extends ChangeNotifier {
     }
     if (target == null) return;
     if (target.isBilled) {
-      throw Exception('Order #${target.orderNumber} is already billed and cannot be modified.');
+      throw Exception('Order ${target.orderNumber} is already billed and cannot be modified.');
     }
     final prevStatus = target.status;
     target.status = status;
@@ -115,10 +115,10 @@ class OrdersProvider extends ChangeNotifier {
     String? notes,
   }) async {
     if (order.isBilled) {
-      throw Exception('Order #${order.orderNumber} has already been converted to a bill.');
+      throw Exception('Order ${order.orderNumber} has already been converted to a bill.');
     }
     if (order.status != OrderStatus.delivered) {
-      throw Exception('Order #${order.orderNumber} must be in Delivered status to convert to a bill (current status: ${order.status.label}).');
+      throw Exception('Order ${order.orderNumber} must be in Delivered status to convert to a bill (current status: ${order.status.label}).');
     }
     dynamic identifier = (order.id != null && order.id! < 1000000000)
         ? order.id

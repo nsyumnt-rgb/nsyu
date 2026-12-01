@@ -447,7 +447,7 @@ export default function Cart({ onClose }: { onClose?: () => void } = {}) {
       setToast({
         type: "success",
         title: "Customer order placed",
-        subtitle: `Order #${ord.order_number} created for ${ord.customer?.name || "customer"}.`,
+        subtitle: `Order ${ord.order_number} created for ${ord.customer?.name || "customer"}.`,
         actionLabel: "View orders",
         onAction: () => navigate("/app/orders"),
       });

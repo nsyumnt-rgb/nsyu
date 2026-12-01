@@ -232,8 +232,6 @@ class _ImportExportScreenState extends State<ImportExportScreen>
       backgroundColor: const Color(0xFFF8FAFC),
       appBar: AppBar(
         title: const Text('Import / Export', style: TextStyle(fontWeight: FontWeight.bold)),
-        backgroundColor: const Color(0xFF047857),
-        foregroundColor: Colors.white,
         elevation: 0,
         bottom: TabBar(
           controller: _tabController,

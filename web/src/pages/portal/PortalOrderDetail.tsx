@@ -142,7 +142,7 @@ export default function PortalOrderDetail() {
           <div>
             <div className="flex items-center gap-3">
               <h1 className="page-title">
-                Order #{order.order_number}
+                Order {order.order_number}
               </h1>
               <OrderStatusBadge status={order.status} />
             </div>

@@ -107,7 +107,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
           setState(() {
             _order = retryMatch;
             if (retryMatch == null) {
-              _error = 'Order #${widget.orderNo} not found.';
+              _error = 'Order ${widget.orderNo} not found.';
             }
             _loading = false;
           });
@@ -161,7 +161,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
       return;
     }
     final msg = Uri.encodeComponent(
-      'Hello ${order.customerName},\n\nHere is your Order #${order.displayOrderNumber} from NSYU.\n'
+      'Hello ${order.customerName},\n\nHere is your Order ${order.displayOrderNumber} from NSYU.\n'
       'Status: ${order.status.label}\n'
       'Total Amount: ₹${_money.format(order.total)}\n'
       'Items: ${order.items.length}\n\n'
@@ -299,7 +299,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
       });
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Order #${order.displayOrderNumber} status changed to ${newStatus.label}')),
+          SnackBar(content: Text('Order ${order.displayOrderNumber} status changed to ${newStatus.label}')),
         );
       }
     } catch (e) {
@@ -339,7 +339,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text('Order #${order.displayOrderNumber}', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
+                          Text('Order ${order.displayOrderNumber}', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
                           const SizedBox(height: 2),
                           Text('Customer: ${order.customerName.isEmpty ? "Walk-in" : order.customerName}', style: const TextStyle(fontSize: 12, color: Color(0xFF475569))),
                           const SizedBox(height: 4),
@@ -467,7 +467,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
   Future<void> _convertToBill(BuildContext context, SavedOrder order) async {
     if (order.isBilled) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Order #${order.orderNumber} is already billed.')),
+        SnackBar(content: Text('Order ${order.orderNumber} is already billed.')),
       );
       return;
     }
@@ -475,7 +475,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            'Order #${order.orderNumber} must be in Delivered status to convert to a bill (current: ${order.status.label}). Please update status to Delivered first.',
+            'Order ${order.orderNumber} must be in Delivered status to convert to a bill (current: ${order.status.label}). Please update status to Delivered first.',
           ),
         ),
       );
@@ -526,8 +526,8 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
         SnackBar(
           content: Text(
             createdBill != null
-                ? 'Order #${order.orderNumber} converted to Bill #${createdBill.billNumber}. Ledger updated.'
-                : 'Order #${order.orderNumber} converted to bill. Ledger updated.',
+                ? 'Order ${order.orderNumber} converted to Bill ${createdBill.billNumber}. Ledger updated.'
+                : 'Order ${order.orderNumber} converted to bill. Ledger updated.',
           ),
         ),
       );
@@ -831,7 +831,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Order #${o.displayOrderNumber}',
+                        'Order ${o.displayOrderNumber}',
                         style: const TextStyle(
                           fontSize: 15,
                           fontWeight: FontWeight.w800,

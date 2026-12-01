@@ -166,12 +166,14 @@ class _ShopSettingsScreenState extends State<ShopSettingsScreen> {
                           child: Text('Only the shop owner can change these settings.', style: TextStyle(color: AppColors.textSecondary)),
                         ),
                       _section('INVOICE', [
-                        TextFormField(
-                          controller: _prefix,
-                          textCapitalization: TextCapitalization.characters,
-                          inputFormatters: [LengthLimitingTextInputFormatter(10)],
-                          decoration: bizInput('Invoice number prefix', hint: 'INV-'),
-                          validator: (v) => RegExp(r'[A-Za-z0-9]').hasMatch(v ?? '') ? null : 'Use at least one letter or number',
+                        // Numbers are made by the server: I/O/P + date and time.
+                        const Padding(
+                          padding: EdgeInsets.symmetric(vertical: 4),
+                          child: Text(
+                            'Bill numbers are made automatically from the date and time: '
+                            'I + YYMMDDHHMMSS, e.g. I261201094924. Orders start with O and payments with P.',
+                            style: TextStyle(color: AppColors.textSecondary, height: 1.4),
+                          ),
                         ),
                       ]),
                       _section('TAX & GST', [

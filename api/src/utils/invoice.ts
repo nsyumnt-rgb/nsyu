@@ -1,10 +1,10 @@
 import { Transaction } from "sequelize";
-import { InvoiceCounter, Shop, Sale } from "../models";
+import { InvoiceCounter, Sale } from "../models";
+import { nextStampNumber } from "./referenceCode";
 
 /**
- * Generates the next sequential invoice number for a shop, e.g.
- * "INV-MAIN-000042". Self-healing: if historical sales exist with higher
- * numbers, it automatically finds the next truly unique sequence number.
+ * Generates the next invoice number for a shop: "I" + YYMMDDHHmmss,
+ * e.g. "I261201094924". Older bills keep their INV000001-style numbers.
  */
 export async function nextInvoiceNumber(params: {
   ownerId: number;
@@ -25,23 +25,21 @@ export async function nextInvoiceNumber(params: {
     lock: t.LOCK.UPDATE,
   }))!;
 
-  const shop = await Shop.findByPk(shopId, { transaction: t });
-  // Clean prefix: strip hyphens/spaces so it produces format like INV000017
-  let cleanPrefix = (shop?.settings?.invoicePrefix || "INV").toUpperCase().replace(/[^A-Z0-9]/g, "");
-  if (!cleanPrefix) cleanPrefix = "INV";
-
-  let candidateNum = counter.last_number + 1;
-  while (true) {
-    const candidateStr = `${cleanPrefix}${String(candidateNum).padStart(6, "0")}`;
-    const exists = await Sale.findOne({
-      where: { owner_id: ownerId, shop_id: shopId, invoice_number: candidateStr },
-      transaction: t,
-    });
-    if (!exists) {
-      counter.last_number = candidateNum;
-      await counter.save({ transaction: t });
-      return candidateStr;
-    }
-    candidateNum++;
-  }
+  // Invoice number = "I" + YYMMDDHHmmss in the shop's timezone. The counter
+  // row lock above still serialises bills for this shop; the number must not
+  // be used by any bill of this owner.
+  const invoiceNumber = await nextStampNumber({
+    prefix: "I",
+    isTaken: async (candidate) =>
+      Boolean(
+        await Sale.findOne({
+          where: { owner_id: ownerId, invoice_number: candidate },
+          attributes: ["id"],
+          transaction: t,
+        })
+      ),
+  });
+  counter.last_number = counter.last_number + 1;
+  await counter.save({ transaction: t });
+  return invoiceNumber;
 }

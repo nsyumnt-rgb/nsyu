@@ -34,6 +34,48 @@ export function formatTimeKey(date: Date = new Date()): string {
 }
 
 /**
+ * Formats a Date in the business timezone as YYMMDDHHmmss,
+ * e.g. 2026-12-01 09:49:24 => '261201094924'.
+ */
+export function formatStampKey(date: Date = new Date()): string {
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: TIMEZONE,
+    year: "2-digit",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hour12: false,
+  }).formatToParts(date);
+  const get = (type: string) => parts.find((p) => p.type === type)?.value || "00";
+  // Some runtimes print midnight as "24" with hour12:false.
+  const hh = get("hour") === "24" ? "00" : get("hour");
+  return `${get("year")}${get("month")}${get("day")}${hh}${get("minute")}${get("second")}`;
+}
+
+/** New-style document numbers: one letter + YYMMDDHHmmss, e.g. I261201094924. */
+export const STAMP_NUMBER_RE = /^[IOP]\d{12}$/i;
+
+/**
+ * Builds <prefix><YYMMDDHHmmss> and, when that number is already taken,
+ * moves forward one second at a time until `isTaken` says it is free.
+ * prefix: "I" invoice, "O" order, "P" payment.
+ */
+export async function nextStampNumber(params: {
+  prefix: "I" | "O" | "P";
+  date?: Date;
+  isTaken: (candidate: string) => Promise<boolean>;
+}): Promise<string> {
+  const start = (params.date ?? new Date()).getTime();
+  for (let i = 0; i < 3600; i++) {
+    const candidate = `${params.prefix}${formatStampKey(new Date(start + i * 1000))}`;
+    if (!(await params.isTaken(candidate))) return candidate;
+  }
+  throw new Error(`Could not find a free ${params.prefix} number`);
+}
+
+/**
  * Concurrency-safe atomic reference code generator for date-based transactions.
  * Produces format: <PREFIX><YYMMDDHHmm><0001>
  * e.g. INV26102810150001, ORD26102810150001, PAY26102810150001

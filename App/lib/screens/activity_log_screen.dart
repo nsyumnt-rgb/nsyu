@@ -79,8 +79,6 @@ class _ActivityLogScreenState extends State<ActivityLogScreen> {
       backgroundColor: const Color(0xFFF8FAFC),
       appBar: AppBar(
         title: const Text('Activity Log', style: TextStyle(fontWeight: FontWeight.bold)),
-        backgroundColor: const Color(0xFF047857),
-        foregroundColor: Colors.white,
         elevation: 0,
         actions: [
           IconButton(
@@ -265,16 +263,24 @@ class _ActivityLogScreenState extends State<ActivityLogScreen> {
               children: [
                 const Icon(Icons.person_outline, size: 15, color: AppColors.muted),
                 const SizedBox(width: 6),
-                Text(
-                  '$actorName (${actorType == 'owner' ? 'Owner' : 'Staff'})',
-                  style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: Color(0xFF334155)),
+                Flexible(
+                  child: Text(
+                    '$actorName (${actorType == 'owner' ? 'Owner' : 'Staff'})',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: Color(0xFF334155)),
+                  ),
                 ),
-                const Spacer(),
+                const SizedBox(width: 10),
                 const Icon(Icons.storefront_outlined, size: 15, color: AppColors.muted),
                 const SizedBox(width: 6),
-                Text(
-                  shopName,
-                  style: const TextStyle(fontSize: 12, color: AppColors.muted),
+                Flexible(
+                  child: Text(
+                    shopName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 12, color: AppColors.muted),
+                  ),
                 ),
               ],
             ),

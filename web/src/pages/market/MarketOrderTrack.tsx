@@ -136,7 +136,7 @@ export default function MarketOrderTrack() {
           <span>/</span>
           <Link to="/portal/orders" className="hover:text-brand-700">Orders</Link>
           <span>/</span>
-          <span className="text-navy-950 font-bold">#{order.order_number}</span>
+          <span className="text-navy-950 font-bold">{order.order_number}</span>
         </nav>
 
         <div className="flex items-center gap-2 print:hidden">
@@ -173,7 +173,7 @@ export default function MarketOrderTrack() {
           <div>
             <div className="flex items-center gap-3">
               <h1 className="text-xl sm:text-2xl font-black text-navy-950">
-                Order #{order.order_number}
+                Order {order.order_number}
               </h1>
               <span
                 className={`px-3 py-0.5 rounded-full text-xs font-bold uppercase tracking-wider ${

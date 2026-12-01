@@ -208,7 +208,7 @@ export default function PortalOrders() {
                     <div className="flex flex-wrap items-start justify-between gap-2">
                       <div>
                         <Link to={`/portal/orders/${o.id}`} className="text-[15px] font-semibold text-navy-900 hover:text-brand-700">
-                          Order #{String(o.order_number || o.id).replace(/^#/, "")}
+                          Order {String(o.order_number || o.id).replace(/^#/, "")}
                         </Link>
                         <div className="text-[12.5px] text-slate-500 mt-0.5">
                           {o.shop?.name || customer?.shop?.name || "Shop"} · {new Date(o.order_date || o.created_at).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}

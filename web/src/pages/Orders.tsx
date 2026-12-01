@@ -151,7 +151,7 @@ export default function Orders() {
     const isDelivered = (ord.status || "").toLowerCase() === "delivered";
     if (!isDelivered) {
       alert(
-        `Order #${ord.order_number} must be in "Delivered" status to convert to a bill (current status is "${ord.status}").\n\nPlease update order status to Delivered first.`
+        `Order ${ord.order_number} must be in "Delivered" status to convert to a bill (current status is "${ord.status}").\n\nPlease update order status to Delivered first.`
       );
       return;
     }
@@ -159,7 +159,7 @@ export default function Orders() {
     setConvertPaymentMode("full");
     setConvertPaidAmount(String(Number(ord.total_amount || 0)));
     setConvertPaymentMethod("cash");
-    setConvertNotes(`Converted from Order #${ord.order_number}`);
+    setConvertNotes(`Converted from Order ${ord.order_number}`);
   }
 
   async function handleConvertSubmit(e: React.FormEvent) {
@@ -202,7 +202,7 @@ export default function Orders() {
       await loadOrdersData();
       alert(
         generatedBill?.invoice_number
-          ? `Order #${orderToConvert.order_number} converted to Bill #${generatedBill.invoice_number} successfully!\n\nCustomer ledger updated: Debit ₹${total}${finalPaid > 0 ? `, Payment Credit ₹${finalPaid}` : ""}.`
+          ? `Order ${orderToConvert.order_number} converted to Bill ${generatedBill.invoice_number} successfully!\n\nCustomer ledger updated: Debit ₹${total}${finalPaid > 0 ? `, Payment Credit ₹${finalPaid}` : ""}.`
           : "Order converted to official tax bill successfully! Customer ledger updated."
       );
       setStep("view");
@@ -1052,7 +1052,7 @@ export default function Orders() {
                 <Icon name="check" className="w-8 h-8 text-white" strokeWidth={3} />
               </span>
               <h2 className="relative mt-4 text-[22px] font-bold text-white">Order created</h2>
-              <p className="relative text-[13px] text-emerald-50/80 mt-1">#{selectedOrder.order_number} is saved and in Processing.</p>
+              <p className="relative text-[13px] text-emerald-50/80 mt-1">{selectedOrder.order_number} is saved and in Processing.</p>
             </div>
             <div className="p-6 space-y-5">
               <dl className="space-y-2 text-[13px]">
@@ -1109,7 +1109,7 @@ export default function Orders() {
             <div className="space-y-5 pb-10">
               <PageHeader
                 eyebrow="Order"
-                title={`#${o.order_number}`}
+                title={`${o.order_number}`}
                 subtitle={`${o.customer?.name || "Walk-in customer"} · placed ${fmtDateTime(o.order_date)}`}
                 actions={
                   <>
@@ -1260,7 +1260,7 @@ export default function Orders() {
         {/* ------------------------------------------------------------------ */}
         {step === "update_status" && selectedOrder && (
           <form onSubmit={handleUpdateStatusSubmit} className="space-y-5 pb-10 max-w-3xl">
-            <PageHeader eyebrow="Order" title={`Update #${selectedOrder.order_number}`} subtitle={`${selectedOrder.customer?.name || "Walk-in customer"} · ₹${Number(selectedOrder.total_amount).toLocaleString("en-IN")}`} />
+            <PageHeader eyebrow="Order" title={`Update ${selectedOrder.order_number}`} subtitle={`${selectedOrder.customer?.name || "Walk-in customer"} · ₹${Number(selectedOrder.total_amount).toLocaleString("en-IN")}`} />
 
             <section className="card">
               <div className="card-header">
@@ -1335,7 +1335,7 @@ export default function Orders() {
               <div className="no-print">
                 <PageHeader
                   eyebrow="Order"
-                  title={`Invoice for #${selectedOrder.order_number}`}
+                  title={`Invoice for ${selectedOrder.order_number}`}
                   subtitle="Order summary for the customer. Converting the order to a bill creates the official tax invoice."
                   actions={
                     <>
@@ -1364,7 +1364,7 @@ export default function Orders() {
                   </div>
                   <div className="sm:text-right text-[12.5px] space-y-0.5">
                     <div className="text-[18px] font-bold tracking-[0.12em] text-navy-900">ORDER</div>
-                    <div className="font-mono">#{selectedOrder.order_number}</div>
+                    <div className="font-mono">{selectedOrder.order_number}</div>
                     <div className="text-slate-500">{fmtDateTime(selectedOrder.order_date, false)}</div>
                     <div className="pt-1 flex sm:justify-end gap-1.5">
                       <span className={selectedOrder.payment_status === "Paid" ? "badge-active" : "badge-warn"}>{selectedOrder.payment_status || "Payment pending"}</span>
@@ -1438,7 +1438,7 @@ export default function Orders() {
           <div className="space-y-5 pb-10">
             <PageHeader
               eyebrow="Order"
-              title={selectedOrder ? `Tracking #${selectedOrder.order_number}` : "Order tracking"}
+              title={selectedOrder ? `Tracking ${selectedOrder.order_number}` : "Order tracking"}
               subtitle="Where this order is right now — the same timeline the customer sees in their portal."
             />
             {!selectedOrder ? (
@@ -1564,7 +1564,7 @@ export default function Orders() {
           <div className="space-y-5 pb-10">
             <PageHeader
               eyebrow="Order"
-              title={selectedOrder ? `Alerts for #${selectedOrder.order_number}` : "Order alerts"}
+              title={selectedOrder ? `Alerts for ${selectedOrder.order_number}` : "Order alerts"}
               subtitle="In-app notifications recorded for this order in your inbox. NSYU does not send email or SMS."
             />
             {!selectedOrder ? (
@@ -1620,7 +1620,7 @@ export default function Orders() {
             size="sm"
             icon="receipt"
             title="Convert order to bill"
-            subtitle={`#${orderToConvert.order_number} · ${orderToConvert.customer?.name || "Walk-in customer"}`}
+            subtitle={`${orderToConvert.order_number} · ${orderToConvert.customer?.name || "Walk-in customer"}`}
             onClose={() => setOrderToConvert(null)}
             footer={
               <>
@@ -1863,7 +1863,7 @@ function useOrderStatusForm(order: OrderRecord, onSaved: (o: OrderRecord) => voi
   const cancelling = status === "cancelled" && current !== "cancelled";
 
   async function save(): Promise<boolean> {
-    if (cancelling && !window.confirm(`Cancel order #${order.order_number}? The customer will see it as cancelled.`)) return false;
+    if (cancelling && !window.confirm(`Cancel order ${order.order_number}? The customer will see it as cancelled.`)) return false;
     setSaving(true);
     setErr(null);
     try {
@@ -2018,7 +2018,7 @@ function UpdateStatusModal({ order, onClose, onSaved }: { order: OrderRecord; on
   return (
     <Modal
       icon="edit"
-      title={`Update status · #${order.order_number}`}
+      title={`Update status · ${order.order_number}`}
       subtitle={`${order.customer?.name || "Walk-in customer"} · ₹${Number(order.total_amount).toLocaleString("en-IN")}`}
       onClose={onClose}
       footer={

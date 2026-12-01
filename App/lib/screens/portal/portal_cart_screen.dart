@@ -105,7 +105,7 @@ class _PortalCartScreenState extends State<PortalCartScreen> {
               ),
               const SizedBox(height: 8),
               Text(
-                'Order #$orderNumber',
+                'Order $orderNumber',
                 style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: AppColors.navy900),
               ),
               const SizedBox(height: 6),

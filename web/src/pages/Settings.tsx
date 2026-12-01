@@ -1358,23 +1358,13 @@ function SettingsInner() {
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-            <div>
-              <label className="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1.5">Invoice Number Prefix</label>
-              <input
-                type="text"
-                value={settings.invoicePrefix}
-                onChange={(e) => handleTextChange("invoicePrefix", e.target.value)}
-                className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 font-mono font-bold"
-              />
-            </div>
-            <div>
-              <label className="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1.5">Next Sequence #</label>
-              <input
-                type="number"
-                value={settings.nextInvoiceNumber}
-                onChange={(e) => handleTextChange("nextInvoiceNumber", Number(e.target.value))}
-                className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 font-mono font-bold"
-              />
+            <div className="md:col-span-2">
+              <label className="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1.5">Bill, Order &amp; Payment Numbers</label>
+              <p className="px-3 py-2 text-xs rounded-xl border border-slate-200 bg-slate-50 text-slate-600 leading-relaxed">
+                Made automatically from the date and time: <span className="font-mono font-bold">I</span> + YYMMDDHHMMSS for bills
+                (e.g. <span className="font-mono font-bold">I261201094924</span>), <span className="font-mono font-bold">O</span> for orders and{" "}
+                <span className="font-mono font-bold">P</span> for payments.
+              </p>
             </div>
             <div>
               <label className="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1.5">Invoice Header Title</label>

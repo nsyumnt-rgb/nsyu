@@ -109,7 +109,7 @@ class AnimatedFeedbackDialog extends StatefulWidget {
       pageBuilder: (dialogContext, __, ___) => AnimatedFeedbackDialog(
         type: FeedbackType.success,
         title: title,
-        message: 'Invoice #$invoiceNumber\nhas been created.',
+        message: 'Invoice $invoiceNumber\nhas been created.',
         customContent: (totalAmount != null)
             ? Container(
                 margin: const EdgeInsets.only(top: 8),

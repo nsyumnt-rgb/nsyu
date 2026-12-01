@@ -27,8 +27,11 @@ export async function resolveReference(req: Request, res: Response) {
   const cleanRef = ref.replace(/^[#\s]+/, "").trim();
   const upper = cleanRef.toUpperCase();
 
+  // New-style numbers: I/O/P + YYMMDDHHmmss, e.g. I261201094924.
+  const stamp = /^([IOP])\d{12}$/.exec(upper)?.[1];
+
   // 1. Sales Invoice: starts with "INV" or has invoice-like structure
-  if (upper.startsWith("INV") || upper.includes("INV-")) {
+  if (stamp === "I" || upper.startsWith("INV") || upper.includes("INV-")) {
     const sale = await Sale.findOne({
       where: { owner_id: ownerId, [Op.or]: buildSaleLookupConditions(cleanRef) },
       attributes: ["id", "invoice_number", "total_amount", "customer_id", "status"],
@@ -41,7 +44,7 @@ export async function resolveReference(req: Request, res: Response) {
           id: sale.id,
           reference: sale.invoice_number,
           route: `/app/sales/${sale.id}`,
-          title: `Invoice #${sale.invoice_number}`,
+          title: `Invoice ${sale.invoice_number}`,
           record: sale,
         },
       });
@@ -49,7 +52,7 @@ export async function resolveReference(req: Request, res: Response) {
   }
 
   // 1b. Customer Order: starts with "ORD"
-  if (upper.startsWith("ORD") || upper.includes("ORD-")) {
+  if (stamp === "O" || upper.startsWith("ORD") || upper.includes("ORD-")) {
     const order = await Order.findOne({
       where: { owner_id: ownerId, [Op.or]: buildOrderLookupConditions(cleanRef) },
       attributes: ["id", "order_number", "total_amount", "customer_id", "status"],
@@ -62,7 +65,7 @@ export async function resolveReference(req: Request, res: Response) {
           id: order.id,
           reference: order.order_number,
           route: `/app/orders/${order.id}`,
-          title: `Order #${order.order_number}`,
+          title: `Order ${order.order_number}`,
           record: order,
         },
       });
@@ -70,14 +73,15 @@ export async function resolveReference(req: Request, res: Response) {
   }
 
   // 2. Payment / Ledger Receipt: starts with "PAY" or "RCP"
-  if (upper.startsWith("PAY") || upper.includes("PAY-") || upper.startsWith("RCP") || upper.includes("RCP-")) {
+  if (stamp === "P" || upper.startsWith("PAY") || upper.includes("PAY-") || upper.startsWith("RCP") || upper.includes("RCP-")) {
     const digits = ref.match(/\d+$/);
-    const numId = digits ? Number(digits[0]) : null;
+    // A P-number's digits are a date-time, not a row id.
+    const numId = digits && !stamp ? Number(digits[0]) : null;
     const ledgerWhere: any = { owner_id: ownerId, entry_type: "credit" };
     if (numId) {
-      ledgerWhere[Op.or] = [{ id: numId }, { reference_code: { [Op.iLike]: ref } }];
+      ledgerWhere[Op.or] = [{ id: numId }, { reference_code: { [Op.iLike]: cleanRef } }];
     } else {
-      ledgerWhere.reference_code = { [Op.iLike]: ref };
+      ledgerWhere.reference_code = { [Op.iLike]: cleanRef };
     }
     const entry = await CustomerLedger.findOne({ where: ledgerWhere });
     if (entry) {
@@ -88,7 +92,7 @@ export async function resolveReference(req: Request, res: Response) {
           id: entry.id,
           reference: entry.reference_code || `PAY-${entry.id}`,
           route: `/app/ledger?customerId=${entry.customer_id}`,
-          title: `Ledger Payment Receipt #${entry.id}`,
+          title: `Payment ${entry.reference_code || entry.id}`,
           record: entry,
         },
       });
@@ -154,7 +158,7 @@ export async function resolveReference(req: Request, res: Response) {
         id: fallbackSale.id,
         reference: fallbackSale.invoice_number,
         route: `/app/sales/${fallbackSale.id}`,
-        title: `Invoice #${fallbackSale.invoice_number}`,
+        title: `Invoice ${fallbackSale.invoice_number}`,
         record: fallbackSale,
       },
     });

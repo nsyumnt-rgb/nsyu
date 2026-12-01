@@ -16,6 +16,7 @@ class InventoryCardItem extends StatelessWidget {
   final VoidCallback onIncrementQty;
   final VoidCallback onDecrementQty;
   final VoidCallback onEditProduct;
+  final VoidCallback onAddToBill;
 
   const InventoryCardItem({
     super.key,
@@ -29,6 +30,7 @@ class InventoryCardItem extends StatelessWidget {
     required this.onIncrementQty,
     required this.onDecrementQty,
     required this.onEditProduct,
+    required this.onAddToBill,
   });
 
   static final NumberFormat _money = NumberFormat('#,##0.00');
@@ -323,7 +325,7 @@ class InventoryCardItem extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           const Text(
-                            'STD. P KG.',
+                            'PACK SIZE',
                             style: TextStyle(
                               fontSize: 10.5,
                               fontWeight: FontWeight.w700,
@@ -408,7 +410,7 @@ class InventoryCardItem extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         const Text(
-                          'Price\n(Incl. GST)',
+                          'Purchase\nprice',
                           style: TextStyle(
                             fontSize: 10.5,
                             fontWeight: FontWeight.w600,
@@ -465,7 +467,7 @@ class InventoryCardItem extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         const Text(
-                          'SLPrice',
+                          'Selling\nprice',
                           style: TextStyle(
                             fontSize: 11,
                             fontWeight: FontWeight.w600,
@@ -493,16 +495,6 @@ class InventoryCardItem extends StatelessWidget {
           // ── Section 4: Action Row ──
           Row(
             children: [
-              const Text(
-                'Quantity',
-                style: TextStyle(
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w600,
-                  color: Color(0xFF334155),
-                ),
-              ),
-              const SizedBox(width: 8),
-
               Container(
                 height: 38,
                 decoration: BoxDecoration(
@@ -545,7 +537,26 @@ class InventoryCardItem extends StatelessWidget {
                   ],
                 ),
               ),
-              const SizedBox(width: 12),
+              const SizedBox(width: 8),
+              SizedBox(
+                height: 42,
+                width: 46,
+                child: Tooltip(
+                  message: 'Add to bill',
+                  child: ElevatedButton(
+                    onPressed: onAddToBill,
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.emerald,
+                      foregroundColor: Colors.white,
+                      elevation: 0,
+                      padding: EdgeInsets.zero,
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                    ),
+                    child: const Icon(Icons.add_shopping_cart_rounded, size: 20, semanticLabel: 'Add to bill'),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
 
               Expanded(
                 child: SizedBox(

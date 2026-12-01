@@ -243,7 +243,7 @@ export default function PortalHome() {
                   >
                     <div className="flex items-center justify-between mb-1.5">
                       <div className="flex items-center gap-2">
-                        <span className="font-bold text-sm text-slate-900">#{ord.order_number}</span>
+                        <span className="font-bold text-sm text-slate-900">{ord.order_number}</span>
                         <OrderStatusBadge status={ord.status} />
                       </div>
                       <span className="text-sm font-bold text-slate-900">

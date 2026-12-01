@@ -1368,7 +1368,7 @@ class _BillScreenState extends State<BillScreen> {
         AppToast.showSuccess(
           context,
           title: 'Bill saved successfully!',
-          subtitle: 'Invoice #${savedBill.displayBillNumber}',
+          subtitle: 'Invoice ${savedBill.displayBillNumber}',
         );
 
         AnimatedFeedbackDialog.showSuccess(

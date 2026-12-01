@@ -316,7 +316,7 @@ class CustomerBillsTabView extends StatelessWidget {
                             Row(
                               children: [
                                 Text(
-                                  'Bill #$billNo',
+                                  'Bill $billNo',
                                   style: const TextStyle(
                                     fontWeight: FontWeight.w700,
                                     fontSize: 13.5,
@@ -404,14 +404,14 @@ class CustomerBillsTabView extends StatelessWidget {
                   try {
                     await BillPdfService.previewAndPrint(bill.toPdfData());
                   } catch (_) {
-                    if (context.mounted) showAppSnackBar(context, 'Printing Bill #$billNo');
+                    if (context.mounted) showAppSnackBar(context, 'Printing Bill $billNo');
                   }
                 }),
                 _buildBillAction(Icons.share_outlined, 'Share', () async {
                   try {
                     await BillPdfService.shareBill(bill.toPdfData());
                   } catch (_) {
-                    Share.share('Bill #$billNo - Amount: ₹${moneyFormatter.format(bill.total)}');
+                    Share.share('Bill $billNo - Amount: ₹${moneyFormatter.format(bill.total)}');
                   }
                 }),
                 _buildBillAction(Icons.chat_bubble_outline, 'WhatsApp', () {

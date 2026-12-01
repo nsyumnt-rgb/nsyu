@@ -400,7 +400,7 @@ export default function PortalBillDetail() {
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <div>
                 <h3 className="text-base font-extrabold text-navy-900">Request Item Return</h3>
-                <p className="text-xs text-slate-500">Invoice: #{bill.invoice_number || bill.id}</p>
+                <p className="text-xs text-slate-500">Invoice: {bill.invoice_number || bill.id}</p>
               </div>
               <button
                 type="button"

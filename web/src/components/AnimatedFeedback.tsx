@@ -82,7 +82,7 @@ export function SuccessModal({ sale, onClose, onViewBill, onDownloadPdf, onEmail
 
           <h3 className="text-xl font-extrabold text-slate-900 tracking-tight">Bill Saved Successfully!</h3>
           <p className="text-xs text-slate-500 mt-1 max-w-xs">
-            Invoice <span className="font-mono font-bold text-slate-800">#{sale.invoice_number}</span> has been created.
+            Invoice <span className="font-mono font-bold text-slate-800">{sale.invoice_number}</span> has been created.
           </p>
         </div>
 

@@ -235,7 +235,7 @@ class _BillsListScreenState extends State<BillsListScreen> {
       onTap: () => AppNavigation.openBillDetails(context, bill: b),
       leading: ListThumb(fallbackText: name, size: 44),
       title: name,
-      subtitle: '#${b.displayBillNumber} · ${_dateFormat.format(b.date)}',
+      subtitle: '${b.displayBillNumber} · ${_dateFormat.format(b.date)}',
       meta: [
         Pill(
           paid ? 'Paid' : (partial ? 'Partial' : 'Unpaid'),

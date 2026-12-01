@@ -193,10 +193,8 @@ class _OrdersScreenState extends State<OrdersScreen> {
                         icon: Icons.assignment_outlined,
                         title: all.isEmpty ? 'No orders yet' : 'No orders match',
                         subtitle: all.isEmpty
-                            ? 'Create your first order with "New order".'
+                            ? 'Tap "New order" below to create your first order.'
                             : 'Try another status, period or search.',
-                        buttonLabel: all.isEmpty ? 'New order' : null,
-                        onButtonPressed: all.isEmpty ? _newOrder : null,
                       ),
                     )
                   else ...[
@@ -246,7 +244,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
       onTap: () => AppNavigation.openOrderDetails(context, order: o),
       leading: ListThumb(fallbackText: name, size: 44),
       title: name,
-      subtitle: '#${o.displayOrderNumber} · ${_dateFormat.format(o.date)}',
+      subtitle: '${o.displayOrderNumber} · ${_dateFormat.format(o.date)}',
       meta: [
         Pill(status, tone: tone),
         Pill('$items ${items == 1 ? 'item' : 'items'}', icon: Icons.shopping_bag_outlined),

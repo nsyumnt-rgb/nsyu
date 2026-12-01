@@ -3,6 +3,7 @@ import { Op, Transaction } from "sequelize";
 import { sequelize, Customer, CustomerLedger, Sale } from "../models";
 import { LedgerEntryType } from "../models/CustomerLedger";
 import { computeBillPaymentStatus, computeSaleStatus } from "../models/Sale";
+import { nextStampNumber } from "./referenceCode";
 
 /**
  * How one customer-ledger row moves the balance: +1 the customer owes more,
@@ -26,6 +27,25 @@ export function ledgerEffect(e: { entry_type: string; reference_type: string }):
 
 export function generateUniqueReceiptCode(prefix = "RCP"): string {
   return `${prefix}-${Date.now()}-${randomUUID().slice(0, 8).toUpperCase()}`;
+}
+
+/**
+ * Payment number: "P" + YYMMDDHHmmss in the shop's timezone, e.g.
+ * P261201094924, moved on a second when this owner already has a ledger
+ * entry with that code. Older payments keep their RCP-... codes.
+ */
+export async function nextPaymentCode(ownerId: number, transaction?: Transaction): Promise<string> {
+  return nextStampNumber({
+    prefix: "P",
+    isTaken: async (candidate) =>
+      Boolean(
+        await CustomerLedger.findOne({
+          where: { owner_id: ownerId, reference_code: candidate },
+          attributes: ["id"],
+          transaction,
+        })
+      ),
+  });
 }
 
 function round2(n: number): number {
@@ -223,7 +243,7 @@ export async function recordCustomerPaymentTransaction(params: ProcessPaymentPar
 
   const cleanIdempotencyKey = params.idempotencyKey ? String(params.idempotencyKey).trim() : null;
   const explicitRefCode = params.referenceCode ? String(params.referenceCode).trim() : null;
-  const receiptCode = explicitRefCode || generateUniqueReceiptCode();
+  const receiptCode = explicitRefCode || (await nextPaymentCode(params.ownerId));
 
   const findDuplicateEntry = async (t?: Transaction) => {
     if (cleanIdempotencyKey) {

@@ -29,7 +29,9 @@ class _InventoryScreenState extends State<InventoryScreen> {
 
   String _selectedCategory = 'All';
   int _selectedThumbnail = 0;
-  bool _isFavorite = false;
+  /// Per-product favourites and "add to bill" quantities, keyed by product code.
+  final Set<String> _favorites = {};
+  final Map<String, int> _qty = {};
   bool _isTableView = false;
   String _searchQuery = '';
 
@@ -103,6 +105,22 @@ class _InventoryScreenState extends State<InventoryScreen> {
       _selectedThumbnail = 0;
       _qtyCtrl.text = '1';
     });
+  }
+
+  /// Adds the chosen quantity of [item] to the current bill (POS Billing).
+  void _addToBill(CatalogItem item) {
+    final provider = context.read<CatalogProvider>();
+    final qty = _qty[item.code] ?? 1;
+    final matches = provider.products.where((p) => p.code == item.code);
+    if (matches.isNotEmpty) {
+      provider.addProductWithQty(matches.first, qty);
+    } else {
+      provider.addCatalogItemToCart(item, qty);
+    }
+    setState(() => _qty.remove(item.code));
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text('Added $qty × ${item.name} to the bill')));
   }
 
   Future<void> _onEditProduct(CatalogItem item) async {
@@ -657,23 +675,20 @@ class _InventoryScreenState extends State<InventoryScreen> {
                             return InventoryCardItem(
                               item: item,
                               selectedThumbnail: _selectedThumbnail,
-                              isFavorite: _isFavorite,
-                              qtyText: _qtyCtrl.text,
+                              isFavorite: _favorites.contains(item.code),
+                              qtyText: '${_qty[item.code] ?? 1}',
                               onSelectThumbnail: (thumbIdx) =>
                                   setState(() => _selectedThumbnail = thumbIdx),
-                              onToggleFavorite: () =>
-                                  setState(() => _isFavorite = !_isFavorite),
+                              onToggleFavorite: () => setState(() {
+                                    if (!_favorites.remove(item.code)) _favorites.add(item.code);
+                                  }),
                               onFullscreenImage: () => _openFullscreenImage(item),
-                              onIncrementQty: () {
-                                int val = int.tryParse(_qtyCtrl.text) ?? 1;
-                                setState(() => _qtyCtrl.text = '${val + 1}');
-                              },
-                              onDecrementQty: () {
-                                int val = int.tryParse(_qtyCtrl.text) ?? 1;
-                                if (val > 1) {
-                                  setState(() => _qtyCtrl.text = '${val - 1}');
-                                }
-                              },
+                              onIncrementQty: () => setState(() => _qty[item.code] = (_qty[item.code] ?? 1) + 1),
+                              onDecrementQty: () => setState(() {
+                                final v = _qty[item.code] ?? 1;
+                                if (v > 1) _qty[item.code] = v - 1;
+                              }),
+                              onAddToBill: () => _addToBill(item),
                               onEditProduct: () => _onEditProduct(item),
                             );
                           },

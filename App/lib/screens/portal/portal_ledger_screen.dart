@@ -136,7 +136,7 @@ class _PortalLedgerScreenState extends State<PortalLedgerScreen> {
             const SizedBox(height: 8),
             _buildDetailRow('Date & Time', dateStr),
             _buildDetailRow('Transaction Type', refType.toUpperCase()),
-            _buildDetailRow('Reference / Bill #', refId),
+            _buildDetailRow('Reference / Bill no.', refId),
             _buildDetailRow('Description', desc),
             const SizedBox(height: 12),
             Container(

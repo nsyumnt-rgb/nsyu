@@ -2,6 +2,7 @@ import { Request, Response } from "express";
 import { withBillPayment, CONVERTED_SALE_ATTRS } from "../utils/orderPayment";
 import { marketplaceVisibleWhere } from "../utils/productVisibility";
 import { Op } from "sequelize";
+import { nextOrderNumber } from "../utils/orderNumber";
 import {
   sequelize,
   Order,
@@ -197,13 +198,8 @@ export async function placeOrder(req: Request, res: Response) {
         );
       }
 
-      // Generate order number
-      const [maxRow] = await sequelize.query(
-        "SELECT COALESCE(MAX(id), 0) as max_id FROM orders WHERE owner_id = :ownerId",
-        { replacements: { ownerId }, transaction: t }
-      );
-      const nextNum = Number((maxRow as any)?.[0]?.max_id || 0) + 1;
-      const orderNumber = `ORD${String(nextNum).padStart(6, "0")}`;
+      // Order number: "O" + YYMMDDHHmmss (see utils/orderNumber.ts)
+      const orderNumber = await nextOrderNumber({ ownerId, transaction: t });
       const deliveryOtp = Math.floor(1000 + Math.random() * 9000).toString();
 
       // Save order header

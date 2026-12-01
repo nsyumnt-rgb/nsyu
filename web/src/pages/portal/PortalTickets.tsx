@@ -400,7 +400,7 @@ export default function PortalTickets() {
                   <option value="">-- No specific order linked --</option>
                   {orders.map((o) => (
                     <option key={o.id} value={o.id}>
-                      Order #{o.order_number} (₹{Number(o.total_amount).toLocaleString("en-IN")}) · {o.status}
+                      Order {o.order_number} (₹{Number(o.total_amount).toLocaleString("en-IN")}) · {o.status}
                     </option>
                   ))}
                 </select>

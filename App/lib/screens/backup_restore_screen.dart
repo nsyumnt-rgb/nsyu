@@ -202,8 +202,6 @@ class _BackupRestoreScreenState extends State<BackupRestoreScreen> {
       backgroundColor: const Color(0xFFF8FAFC),
       appBar: AppBar(
         title: const Text('Backup & Restore', style: TextStyle(fontWeight: FontWeight.bold)),
-        backgroundColor: const Color(0xFF047857),
-        foregroundColor: Colors.white,
         elevation: 0,
       ),
       body: ListView(

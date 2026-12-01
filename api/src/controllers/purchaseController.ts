@@ -361,12 +361,15 @@ export async function cancelPurchase(req: Request, res: Response) {
 
   try {
     await sequelize.transaction(async (t) => {
+      // Lock the row on its own: Postgres refuses FOR UPDATE across the outer
+      // join an include makes. Its lines are loaded right after.
       const purchase = await Purchase.findOne({
         where: { id: req.params.id, owner_id: ownerId },
-        include: [{ model: PurchaseItem, as: "items" }],
+
         transaction: t,
         lock: t.LOCK.UPDATE,
       });
+      if (purchase) (purchase as any).items = await PurchaseItem.findAll({ where: { purchase_id: purchase.id }, transaction: t });
       if (!purchase) throw Object.assign(new Error("Purchase not found"), { status: 404 });
       if (!req.auth!.isOwner && purchase.shop_id !== req.auth!.shopId) throw Object.assign(new Error("Purchase not found"), { status: 404 });
       if (purchase.status === "cancelled") throw Object.assign(new Error("Purchase is already cancelled"), { status: 400 });
@@ -448,12 +451,15 @@ export async function returnPurchase(req: Request, res: Response) {
 
   try {
     const result = await sequelize.transaction(async (t) => {
+      // Lock the row on its own: Postgres refuses FOR UPDATE across the outer
+      // join an include makes. Its lines are loaded right after.
       const purchase = await Purchase.findOne({
         where: { id: req.params.id, owner_id: ownerId },
-        include: [{ model: PurchaseItem, as: "items" }],
+
         transaction: t,
         lock: t.LOCK.UPDATE,
       });
+      if (purchase) (purchase as any).items = await PurchaseItem.findAll({ where: { purchase_id: purchase.id }, transaction: t });
       if (!purchase) throw Object.assign(new Error("Purchase not found"), { status: 404 });
       if (!req.auth!.isOwner && purchase.shop_id !== req.auth!.shopId) throw Object.assign(new Error("Purchase not found"), { status: 404 });
       if (purchase.status === "cancelled") throw Object.assign(new Error("This purchase is cancelled"), { status: 400 });

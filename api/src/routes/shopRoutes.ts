@@ -15,6 +15,7 @@ import {
   updateShopSettings,
   uploadShopBanner,
   deleteShopBanner,
+  getMySubscription,
 } from "../controllers/shopController";
 
 const router = Router();
@@ -24,6 +25,7 @@ router.use(authenticate);
 router.get("/", listShops); // owner: all shops | employee: assigned shops
 router.post("/", requireOwner, createShop);
 router.post("/switch", switchShop);
+router.get("/subscription", getMySubscription); // before "/:shopId"
 router.get("/:shopId", getShop);
 router.put("/:shopId", requireOwner, updateShop);
 router.get("/:shopId/settings", getShopSettings);

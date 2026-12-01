@@ -139,7 +139,7 @@ export async function requestPortalBillReturn(req: Request, res: Response) {
     const validatedItems: Array<{ name: string; quantity: number }> = [];
 
     for (const reqItem of items) {
-      const line = billItems.find((bi) => bi.id === Number(reqItem.saleItemId));
+      const line = billItems.find((bi) => Number(bi.id) === Number(reqItem.saleItemId));
       if (!line) {
         return res.status(400).json({ success: false, message: `Item #${reqItem.saleItemId} does not belong to this invoice` });
       }

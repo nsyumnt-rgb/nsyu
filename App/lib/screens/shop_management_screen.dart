@@ -62,8 +62,6 @@ class _ShopManagementScreenState extends State<ShopManagementScreen> {
           'Shops & Branches',
           style: TextStyle(fontWeight: FontWeight.w700, fontSize: 18),
         ),
-        backgroundColor: AppColors.navy900,
-        foregroundColor: Colors.white,
         elevation: 0,
         actions: [
           IconButton(

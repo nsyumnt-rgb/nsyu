@@ -114,7 +114,7 @@ export default function ReturnRequestModal({
             <h3 className="text-base font-bold text-navy-900">
               {requestType === "return" ? "↩ Return & Refund" : "🔄 Replacement Request"}
             </h3>
-            <p className="text-xs text-slate-500 mt-0.5">Order #{order.order_number}</p>
+            <p className="text-xs text-slate-500 mt-0.5">Order {order.order_number}</p>
           </div>
           <button
             type="button"

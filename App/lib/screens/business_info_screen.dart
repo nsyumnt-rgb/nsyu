@@ -90,8 +90,6 @@ class _BusinessInfoScreenState extends State<BusinessInfoScreen> {
       backgroundColor: const Color(0xFFF8FAFC),
       appBar: AppBar(
         title: const Text('Business Information', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
-        backgroundColor: AppColors.navy900,
-        foregroundColor: Colors.white,
         elevation: 0,
         actions: [
           TextButton.icon(
@@ -101,8 +99,8 @@ class _BusinessInfoScreenState extends State<BusinessInfoScreen> {
                 MaterialPageRoute(builder: (_) => const ShopManagementScreen()),
               );
             },
-            icon: const Icon(Icons.store_mall_directory_rounded, color: Colors.white, size: 18),
-            label: const Text('All Shops', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 13)),
+            icon: const Icon(Icons.store_mall_directory_rounded, color: AppColors.emerald, size: 18),
+            label: const Text('All Shops', style: TextStyle(color: AppColors.emerald, fontWeight: FontWeight.w700, fontSize: 13)),
           ),
         ],
       ),

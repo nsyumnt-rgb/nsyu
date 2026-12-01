@@ -19,7 +19,8 @@ import {
 import { ORDER_STATUSES, OrderStatus } from "../models/Order";
 import { PAYMENT_METHODS, PaymentMethod, computeBillPaymentStatus, computeSaleStatus } from "../models/Sale";
 import { recordStockMovement } from "../utils/inventory";
-import { generateUniqueReceiptCode, recordLedgerEntry } from "../utils/ledger";
+import { nextPaymentCode, recordLedgerEntry } from "../utils/ledger";
+import { nextOrderNumber } from "../utils/orderNumber";
 import { nextInvoiceNumber } from "../utils/invoice";
 import { sendBillEmail, sendPaymentReceiptEmail } from "../utils/mailer";
 
@@ -50,6 +51,7 @@ export function buildOrderLookupConditions(idOrNumber: string | number, bodyOrde
   const variants = new Set<string>();
   if (rawId) variants.add(rawId);
   if (cleanId) variants.add(cleanId);
+  if (cleanId) variants.add(cleanId.toUpperCase()); // O261201094924 typed as o2612...
   if (cleanId.startsWith("ORD-")) variants.add(cleanId.replace("ORD-", "ORD"));
   if (cleanId.startsWith("ORD")) variants.add(cleanId.replace("ORD", "ORD-"));
   if (numPart) {
@@ -319,7 +321,14 @@ export async function createOrder(req: Request, res: Response) {
 
       for (const item of items) {
         const qty = Number(item.quantity || item.qty || 1);
-        const rate = Number(item.rate || item.price || 0);
+        // No price sent (e.g. only productId): use the product's own selling
+        // price and name, the same way a bill does, so the order is not ₹0.
+        const givenId = item.productId || item.product_id || null;
+        const catalogProduct = givenId
+          ? await Product.findOne({ where: { id: givenId, owner_id: ownerId }, attributes: ["id", "name", "sku", "selling_price"], transaction: t })
+          : null;
+        let rate = Number(item.rate || item.price || 0);
+        if (!(rate > 0) && catalogProduct) rate = Number(catalogProduct.selling_price) || 0;
         const disc = Number(item.discountPercent || item.discount || 0);
         const itemGst = item.gstPercent !== undefined
           ? Number(item.gstPercent)
@@ -353,8 +362,8 @@ export async function createOrder(req: Request, res: Response) {
 
         preparedItems.push({
           product_id: resolvedProdId,
-          product_name: item.productName || item.desc || "Item",
-          sku: item.sku || item.code || "ITEM",
+          product_name: item.productName || item.desc || catalogProduct?.name || "Item",
+          sku: item.sku || item.code || catalogProduct?.sku || "ITEM",
           available_stock: Number(item.availableStock || item.stock || 25),
           quantity: qty,
           rate,
@@ -369,24 +378,8 @@ export async function createOrder(req: Request, res: Response) {
       const totalDiscount = round2(totalItemDiscount + overallDiscount);
       const finalOrderTotal = round2(subtotal - totalDiscount + totalCalculatedTax);
 
-      // 3. Generate Order Number: clean ORD265436 format without hyphen
-      let orderNumber = customOrderNumber;
-      if (orderNumber) {
-        const clean = String(orderNumber).replace(/^[#\s]+/, "").trim();
-        const numPart = clean.replace(/[^0-9]/g, "");
-        if (numPart) {
-          orderNumber = `ORD${numPart}`;
-        } else {
-          orderNumber = clean.replace(/^ORD-?/, "ORD");
-        }
-      } else {
-        const [counterRow] = await sequelize.query(
-          "SELECT COALESCE(MAX(id), 0) as max_id FROM orders WHERE owner_id = :owner_id",
-          { replacements: { owner_id: ownerId }, transaction: t }
-        );
-        const nextNum = Number((counterRow as any)?.[0]?.max_id || 0) + 1;
-        orderNumber = `ORD${String(nextNum).padStart(6, "0")}`;
-      }
+      // 3. Order number: "O" + YYMMDDHHmmss (see utils/orderNumber.ts)
+      const orderNumber = await nextOrderNumber({ ownerId, transaction: t, requested: customOrderNumber });
 
       // 4. Save Order Header
       const order = await Order.create(
@@ -739,7 +732,7 @@ export async function convertOrderToBill(req: Request, res: Response) {
         if (!existingSale) {
           throw Object.assign(new Error("Linked sale not found"), { status: 404 });
         }
-        if (existingSale.order_id && existingSale.order_id !== order.id) {
+        if (existingSale.order_id && Number(existingSale.order_id) !== Number(order.id)) {
           throw Object.assign(new Error("This bill is already linked to another order"), { status: 409 });
         }
         existingSale.order_id = order.id;
@@ -926,7 +919,7 @@ export async function convertOrderToBill(req: Request, res: Response) {
 
       // Single Ledger credit if paid > 0 (net impact = 0 when paid === orderTotal)
       if (paid > 0) {
-        const receiptCode = generateUniqueReceiptCode();
+        const receiptCode = await nextPaymentCode(ownerId, t);
         await recordLedgerEntry({
           ownerId,
           shopId,

@@ -21,7 +21,7 @@ import {
 } from "../models";
 import { PAYMENT_METHODS, PaymentMethod, computeBillPaymentStatus } from "../models/Sale";
 import { recordStockMovement } from "../utils/inventory";
-import { generateUniqueReceiptCode, recordCustomerPaymentTransaction, recordLedgerEntry, reverseLedgerEntry } from "../utils/ledger";
+import { nextPaymentCode, recordCustomerPaymentTransaction, recordLedgerEntry, reverseLedgerEntry } from "../utils/ledger";
 import { nextInvoiceNumber } from "../utils/invoice";
 import { logAudit } from "../utils/audit";
 import { streamBillPdf, generateBillPdfBuffer } from "../utils/pdf";
@@ -399,7 +399,7 @@ export async function createSale(req: Request, res: Response) {
 
       // 7. Single Ledger Architecture: Payment received now is recorded directly into customer ledger
       if (initialPaid > 0) {
-        const receiptCode = transactionId ? String(transactionId).trim() : generateUniqueReceiptCode();
+        const receiptCode = transactionId ? String(transactionId).trim() : await nextPaymentCode(ownerId, t);
         await recordLedgerEntry({
           ownerId,
           shopId,
@@ -960,12 +960,14 @@ export async function returnSale(req: Request, res: Response) {
       if (!req.auth!.isOwner) {
         where.shop_id = shopId;
       }
+      // Lock the row on its own: Postgres refuses FOR UPDATE across the outer
+      // join an include makes. Its lines are loaded right after.
       const sale = await Sale.findOne({
         where,
-        include: [{ model: SaleItem, as: "items" }],
         transaction: t,
         lock: t.LOCK.UPDATE,
       });
+      if (sale) (sale as any).items = await SaleItem.findAll({ where: { sale_id: sale.id }, transaction: t });
       if (!sale) throw Object.assign(new Error("Sale not found"), { status: 404 });
       if (sale.status === "cancelled") throw Object.assign(new Error("Cannot return items on a cancelled sale"), { status: 400 });
 
@@ -990,7 +992,7 @@ export async function returnSale(req: Request, res: Response) {
       const saleItems = (sale as any).items as SaleItem[];
 
       for (const line of items) {
-        const saleItem = saleItems.find((si) => si.id === Number(line.saleItemId));
+        const saleItem = saleItems.find((si) => Number(si.id) === Number(line.saleItemId));
         if (!saleItem) throw Object.assign(new Error(`Sale item ${line.saleItemId} not found on this sale`), { status: 404 });
 
         const returnQty = Number(line.quantity);
@@ -1267,7 +1269,7 @@ export async function updateSale(req: Request, res: Response) {
           try {
             const actorType = req.auth!.isOwner ? "owner" : "employee";
             const actorId = req.auth!.isOwner ? req.auth!.ownerId : (req.auth!.employeeId || req.auth!.ownerId);
-            const receiptCode = `RCP-${Date.now()}`;
+            const receiptCode = await nextPaymentCode(ownerId);
             await recordLedgerEntry({
               ownerId,
               shopId: sale.shop_id,

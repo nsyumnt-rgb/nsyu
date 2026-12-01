@@ -1,3 +1,4 @@
+import 'saved_bill.dart' show stampNumberPattern;
 import 'bill_pdf_data.dart';
 
 enum OrderStatus { pending, confirmed, delivered, cancelled, convertedToBill }
@@ -62,6 +63,7 @@ String formatOrderNumber(dynamic val) {
   final raw = val.toString().trim();
   if (raw.isEmpty) return '';
   final clean = raw.replaceAll('#', '').trim();
+  if (stampNumberPattern.hasMatch(clean)) return clean.toUpperCase();
   final match = RegExp(r'ORD.*?(\d+)', caseSensitive: false).firstMatch(clean);
   if (match != null) {
     return 'ORD${match.group(1)!}';

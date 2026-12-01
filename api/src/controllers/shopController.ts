@@ -15,6 +15,7 @@ import { Employee } from "../models";
 import { employeeAssignments, resolveEmployeeAccess } from "../utils/employeeAccess";
 import { logAudit } from "../utils/audit";
 import { removeImage, saveImage } from "../utils/mediaStorage";
+import { ShopSubscription, SubscriptionPlan } from "../models/Platform";
 
 /** Owner-only: create / register a new shop under their account. */
 export async function createShop(req: Request, res: Response) {
@@ -104,6 +105,43 @@ export async function listShops(req: Request, res: Response) {
     order: [["created_at", "ASC"]],
   });
   return res.json({ success: true, data: shops });
+}
+
+/**
+ * GET /shops/subscription: the current shop's plan as set by the platform
+ * admin (read-only for the shop). data is null when no plan is assigned.
+ */
+export async function getMySubscription(req: Request, res: Response) {
+  const ownerId = req.auth!.ownerId;
+  let shopId = req.auth!.shopId;
+  if (!shopId) {
+    const first = await Shop.findOne({ where: { owner_id: ownerId }, order: [["created_at", "ASC"]] });
+    shopId = first?.id ?? null;
+  }
+  if (!shopId) return res.json({ success: true, data: null });
+  const sub = await ShopSubscription.findOne({
+    where: { owner_id: ownerId, shop_id: shopId, status: "active" },
+    order: [["start_date", "DESC"], ["id", "DESC"]],
+  });
+  if (!sub) return res.json({ success: true, data: null });
+  const plan = await SubscriptionPlan.findByPk(sub.plan_id);
+  const features = String(plan?.features || "")
+    .split(/\r?\n|;/)
+    .map((f) => f.trim())
+    .filter(Boolean);
+  return res.json({
+    success: true,
+    data: {
+      planName: sub.plan_name || plan?.name || "Plan",
+      description: plan?.description ?? null,
+      price: plan ? Number(plan.price) : null,
+      billingPeriod: plan?.billing_period ?? null,
+      features,
+      status: sub.status,
+      startDate: sub.start_date,
+      endDate: sub.end_date,
+    },
+  });
 }
 
 /** Get a single shop by ID with access check */
@@ -263,7 +301,12 @@ export async function switchShop(req: Request, res: Response) {
     roleId: req.auth!.isOwner ? null : roleId,
   });
 
-  await logAudit({ req, module: "shops", action: "switch", entityType: "Shop", entityId: shop.id });
+  // Log only a real move from one shop to another. Picking the shop after
+  // sign-in or after the app renews its session (token without a shop) would
+  // otherwise add a "switch" row every few minutes.
+  if (req.auth!.shopId && Number(req.auth!.shopId) !== Number(shop.id)) {
+    await logAudit({ req, module: "shops", action: "switch", entityType: "Shop", entityId: shop.id });
+  }
 
   return res.json({ success: true, data: { accessToken, shop } });
 }

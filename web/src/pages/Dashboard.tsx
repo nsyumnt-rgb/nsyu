@@ -152,7 +152,7 @@ export default function Dashboard() {
     setBusyOrder(order.id);
     try {
       await updateOrderStatus(order.id, { status: next.status });
-      setToast({ ok: true, text: `Order #${order.order_number || order.id} marked ${next.status}.` });
+      setToast({ ok: true, text: `Order ${order.order_number || order.id} marked ${next.status}.` });
       setOrders((prev) => prev.map((o) => (o.id === order.id ? { ...o, status: next.status } : o)));
     } catch {
       setToast({ ok: false, text: "Could not update order status." });
@@ -380,7 +380,7 @@ export default function Dashboard() {
                     const st = stageOf(o.status);
                     return (
                       <tr key={o.id} className="hover:bg-slate-50/60 transition">
-                        <td className="py-3 font-bold text-navy-900">#{o.order_number || o.id}</td>
+                        <td className="py-3 font-bold text-navy-900">{o.order_number || o.id}</td>
                         <td className="py-3 text-slate-700">{o.customer?.name || "Customer"}</td>
                         <td className="py-3 font-semibold text-emerald-800">{inr(Number(o.total_amount || 0))}</td>
                         <td className="py-3">
@@ -412,7 +412,7 @@ export default function Dashboard() {
                 return (
                   <div key={o.id} className="p-3 rounded-xl border border-slate-100 bg-slate-50/50 space-y-2 text-xs">
                     <div className="flex items-center justify-between">
-                      <span className="font-bold text-navy-900">#{o.order_number || o.id}</span>
+                      <span className="font-bold text-navy-900">{o.order_number || o.id}</span>
                       <span className="font-bold text-emerald-800 tabular">{inr(Number(o.total_amount || 0))}</span>
                     </div>
                     <div className="flex items-center justify-between text-slate-600">

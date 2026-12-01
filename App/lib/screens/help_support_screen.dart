@@ -80,8 +80,6 @@ class _HelpSupportScreenState extends State<HelpSupportScreen> {
       backgroundColor: const Color(0xFFF8FAFC),
       appBar: AppBar(
         title: const Text('Help & Support', style: TextStyle(fontWeight: FontWeight.bold)),
-        backgroundColor: const Color(0xFF047857),
-        foregroundColor: Colors.white,
         elevation: 0,
       ),
       body: ListView(

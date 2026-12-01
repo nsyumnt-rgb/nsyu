@@ -157,7 +157,7 @@ class BillsProvider extends ChangeNotifier {
     }
     final currentDue = bill.due;
     if (currentDue <= epsilon) {
-      throw Exception('Bill #${bill.billNumber} is already fully paid.');
+      throw Exception('Bill ${bill.billNumber} is already fully paid.');
     }
     if (amount > currentDue + epsilon) {
       throw Exception(

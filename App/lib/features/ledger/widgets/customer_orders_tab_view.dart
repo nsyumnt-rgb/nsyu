@@ -323,7 +323,7 @@ class CustomerOrdersTabView extends StatelessWidget {
                             Row(
                               children: [
                                 Text(
-                                  'Order #$orderNo',
+                                  'Order $orderNo',
                                   style: const TextStyle(
                                     fontWeight: FontWeight.w700,
                                     fontSize: 13.5,
@@ -404,14 +404,14 @@ class CustomerOrdersTabView extends StatelessWidget {
                   try {
                     await BillPdfService.previewAndPrint(order.toPdfData());
                   } catch (_) {
-                    if (context.mounted) showAppSnackBar(context, 'Printing Order #$orderNo');
+                    if (context.mounted) showAppSnackBar(context, 'Printing Order $orderNo');
                   }
                 }),
                 _buildBillAction(Icons.share_outlined, 'Share', () async {
                   try {
                     await BillPdfService.shareBill(order.toPdfData());
                   } catch (_) {
-                    Share.share('Order #$orderNo - Amount: ₹${moneyFormatter.format(order.total)}');
+                    Share.share('Order $orderNo - Amount: ₹${moneyFormatter.format(order.total)}');
                   }
                 }),
                 _buildBillAction(Icons.chat_bubble_outline, 'WhatsApp', () {
