@@ -158,6 +158,58 @@ class _EditProductScreenState extends State<EditProductScreen> {
     if (photo != null && mounted) setState(() => _pickedPhoto = photo);
   }
 
+  bool _removingPhoto = false;
+
+  bool get _hasPhoto => _pickedPhoto != null || _imageUrlCtrl.text.trim().startsWith('http');
+
+  /// Removes a wrong photo: a just-picked one is simply dropped; a saved one is
+  /// deleted from the product after a confirmation.
+  Future<void> _removePhoto() async {
+    if (_pickedPhoto != null) {
+      setState(() => _pickedPhoto = null);
+      return;
+    }
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Remove photo?'),
+        content: const Text('This photo will be removed from the product.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: AppColors.danger),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Remove'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    final catalog = context.read<CatalogProvider>();
+    final code = widget.item?.code ?? _codeCtrl.text.trim();
+    final match = catalog.products.where((p) => p.code == code);
+    final productId = match.isNotEmpty ? match.first.id : null;
+    if (productId == null) {
+      showAppSnackBar(context, 'Save the product first', isError: true);
+      return;
+    }
+    setState(() => _removingPhoto = true);
+    try {
+      final next = await SupabaseService().removeProductPhoto(productId, currentUrl: _imageUrlCtrl.text.trim());
+      if (!mounted) return;
+      setState(() {
+        _imageUrlCtrl.text = next ?? '';
+        _removingPhoto = false;
+      });
+      catalog.loadProducts();
+      showAppSnackBar(context, next == null ? 'Photo removed' : 'Photo removed. Next photo is now the cover.');
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _removingPhoto = false);
+      showAppSnackBar(context, e.toString().replaceFirst('Exception: ', ''), isError: true);
+    }
+  }
+
   Future<void> _onSave() async {
     final code = _codeCtrl.text.trim();
     final name = _nameCtrl.text.trim();
@@ -324,7 +376,21 @@ class _EditProductScreenState extends State<EditProductScreen> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           // Left: Product Image with Camera overlay
-                          _buildImageBox(),
+                          Column(
+                            children: [
+                              _buildImageBox(),
+                              if (_hasPhoto)
+                                TextButton.icon(
+                                  onPressed: _removingPhoto ? null : _removePhoto,
+                                  icon: _removingPhoto
+                                      ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2))
+                                      : const Icon(Icons.delete_outline_rounded, size: 16, color: AppColors.danger),
+                                  label: const Text('Remove photo',
+                                      style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: AppColors.danger)),
+                                  style: TextButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 6)),
+                                ),
+                            ],
+                          ),
                           const SizedBox(width: 14),
 
                           // Right Column: Active toggle, Image URL, Code, Name

@@ -112,6 +112,17 @@ class _CustomerLedgerDetailScreenState extends State<CustomerLedgerDetailScreen>
     }
   }
 
+  Future<void> _removeEntryPhoto(int entryId) async {
+    try {
+      await _supabaseService.removeLedgerPhoto(entryId);
+      if (!mounted) return;
+      showAppSnackBar(context, 'Photo removed');
+      await _fetchLiveLedger();
+    } catch (e) {
+      if (mounted) showAppSnackBar(context, e.toString().replaceFirst('Exception: ', ''), isError: true);
+    }
+  }
+
   List<CustomerLedgerEntry> _buildTimeline(BillsProvider billsProvider) {
     if (_backendEntries.isNotEmpty) {
       return _backendEntries;
@@ -513,6 +524,7 @@ class _CustomerLedgerDetailScreenState extends State<CustomerLedgerDetailScreen>
               isGive: true,
               notes: e.notes,
               photoUrl: e.attachmentUrl,
+              onRemovePhoto: () => _removeEntryPhoto(e.id),
             ),
           ));
         } else if (e.isDebit) {
@@ -538,6 +550,7 @@ class _CustomerLedgerDetailScreenState extends State<CustomerLedgerDetailScreen>
               moneyFormatter: _money,
               notes: e.notes != null && e.notes != 'Payment received' ? e.notes : null,
               photoUrl: e.attachmentUrl,
+              onRemovePhoto: () => _removeEntryPhoto(e.id),
             ),
           ));
         }

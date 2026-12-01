@@ -225,7 +225,7 @@ class SupabaseService {
         'type': type,
         'amount': amount.toStringAsFixed(2),
         'notes': notes,
-        'date': date.toIso8601String(),
+        'date': date.toUtc().toIso8601String(),
       },
       fileField: photoPath != null ? 'photo' : null,
       filePath: photoPath,
@@ -235,6 +235,36 @@ class SupabaseService {
       throw Exception(body['message'] ?? 'Could not save the entry');
     }
     return (body['currentBalance'] as num?)?.toDouble() ?? 0;
+  }
+
+  /// Removes the photo from a ledger entry.
+  Future<void> removeLedgerPhoto(int entryId) async {
+    final res = await _deleteWithRetry(Uri.parse('${SupabaseConfig.apiUrl}/ledger/entry/$entryId/photo'));
+    if (res.statusCode >= 300) {
+      final body = res.body.isNotEmpty ? jsonDecode(res.body) : {};
+      throw Exception(body['message'] ?? 'Could not remove the photo');
+    }
+  }
+
+  /// Removes a product's cover photo ([currentUrl] if given, else the first one).
+  /// Returns the next photo's URL, which becomes the cover, or null if none is left.
+  Future<String?> removeProductPhoto(int productId, {String? currentUrl}) async {
+    final res = await _getWithRetry(Uri.parse('${SupabaseConfig.apiUrl}/products/$productId'));
+    if (res.statusCode >= 300) throw Exception('Could not load the product photos');
+    final data = (jsonDecode(res.body)['data'] ?? {}) as Map<String, dynamic>;
+    final images = (data['images'] as List? ?? []).cast<Map<String, dynamic>>();
+    if (images.isEmpty) return null;
+    final target = images.firstWhere(
+      (i) => currentUrl != null && currentUrl.isNotEmpty && i['url']?.toString() == currentUrl,
+      orElse: () => images.firstWhere((i) => i['is_primary'] == true, orElse: () => images.first),
+    );
+    final del = await _deleteWithRetry(Uri.parse('${SupabaseConfig.apiUrl}/products/images/${target['id']}'));
+    if (del.statusCode >= 300) {
+      final body = del.body.isNotEmpty ? jsonDecode(del.body) : {};
+      throw Exception(body['message'] ?? 'Could not remove the photo');
+    }
+    final rest = images.where((i) => i['id'] != target['id']).toList();
+    return rest.isEmpty ? null : rest.first['url']?.toString();
   }
 
   /// Uploads a photo for a product and makes it the cover photo.

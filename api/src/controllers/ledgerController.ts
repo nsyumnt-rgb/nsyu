@@ -343,3 +343,19 @@ export async function recordQuickLedgerEntry(req: Request, res: Response) {
     return res.status(err.status || 500).json({ success: false, message: err.message });
   }
 }
+
+/** Removes the photo from a Received / Give entry (a wrong photo was added). */
+export async function removeLedgerEntryPhoto(req: Request, res: Response) {
+  const entry = await CustomerLedger.findOne({
+    where: { id: Number(req.params.entryId), owner_id: req.auth!.ownerId },
+  });
+  if (!entry) return res.status(404).json({ success: false, message: "Entry not found" });
+  const oldUrl = entry.attachment_url;
+  if (!oldUrl) return res.json({ success: true, message: "No photo on this entry" });
+
+  entry.attachment_url = null;
+  await entry.save();
+  await removeImage(oldUrl).catch(() => undefined);
+  await logAudit({ req, module: "ledger", action: "remove_photo", entityType: "CustomerLedger", entityId: entry.id });
+  return res.json({ success: true, message: "Photo removed" });
+}

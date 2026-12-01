@@ -216,6 +216,9 @@ class LedgerPaymentCard extends StatelessWidget {
   final String? notes;
   final String? photoUrl;
 
+  /// Called after the user confirms removing the photo (a wrong photo was added).
+  final Future<void> Function()? onRemovePhoto;
+
   const LedgerPaymentCard({
     super.key,
     required this.title,
@@ -226,6 +229,7 @@ class LedgerPaymentCard extends StatelessWidget {
     this.isGive = false,
     this.notes,
     this.photoUrl,
+    this.onRemovePhoto,
   });
 
   void _openPhoto(BuildContext context) {
@@ -233,18 +237,52 @@ class LedgerPaymentCard extends StatelessWidget {
       context: context,
       builder: (ctx) => Dialog(
         insetPadding: const EdgeInsets.all(12),
-        child: Stack(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
           children: [
-            InteractiveViewer(child: Image.network(photoUrl!, fit: BoxFit.contain)),
-            Positioned(
-              top: 4,
-              right: 4,
-              child: IconButton.filledTonal(
-                tooltip: 'Close',
-                onPressed: () => Navigator.pop(ctx),
-                icon: const Icon(Icons.close_rounded),
-              ),
+            Stack(
+              children: [
+                InteractiveViewer(child: Image.network(photoUrl!, fit: BoxFit.contain)),
+                Positioned(
+                  top: 4,
+                  right: 4,
+                  child: IconButton.filledTonal(
+                    tooltip: 'Close',
+                    onPressed: () => Navigator.pop(ctx),
+                    icon: const Icon(Icons.close_rounded),
+                  ),
+                ),
+              ],
             ),
+            if (onRemovePhoto != null)
+              Padding(
+                padding: const EdgeInsets.all(8),
+                child: TextButton.icon(
+                  onPressed: () async {
+                    final ok = await showDialog<bool>(
+                      context: ctx,
+                      builder: (c) => AlertDialog(
+                        title: const Text('Remove photo?'),
+                        content: const Text('The entry stays; only this photo is removed.'),
+                        actions: [
+                          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
+                          FilledButton(
+                            style: FilledButton.styleFrom(backgroundColor: AppColors.danger),
+                            onPressed: () => Navigator.pop(c, true),
+                            child: const Text('Remove'),
+                          ),
+                        ],
+                      ),
+                    );
+                    if (ok == true) {
+                      if (ctx.mounted) Navigator.pop(ctx);
+                      await onRemovePhoto!();
+                    }
+                  },
+                  icon: const Icon(Icons.delete_outline_rounded, color: AppColors.danger),
+                  label: const Text('Remove photo', style: TextStyle(color: AppColors.danger, fontWeight: FontWeight.w700)),
+                ),
+              ),
           ],
         ),
       ),
