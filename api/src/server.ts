@@ -92,6 +92,28 @@ async function ensureSingleLedgerSchema() {
 }
 
 /**
+ * One-time fix (01 Dec 2026): an app build sent khata Received/Give dates without a
+ * timezone, so those entries were saved 5h30m late. Only entries created in that
+ * build's window whose date is exactly 5h30m after their save time are moved back;
+ * once moved they no longer match, so this is safe to run on every start.
+ */
+async function fixKhataEntryTimezone() {
+  try {
+    if (sequelize.getDialect() !== "postgres") return;
+    const [rows]: any = await sequelize.query(`
+      UPDATE public.customer_ledger
+      SET entry_date = entry_date - INTERVAL '5 hours 30 minutes'
+      WHERE created_at BETWEEN '2026-12-01T07:00:00Z' AND '2026-12-01T10:00:00Z'
+        AND reference_type IN ('ManualGive', 'Payment')
+        AND entry_date - created_at BETWEEN INTERVAL '5 hours 29 minutes' AND INTERVAL '5 hours 31 minutes'
+      RETURNING id`);
+    if (rows?.length) console.log(`✅ Khata entry times corrected: ${rows.length}`);
+  } catch (err) {
+    console.warn("⚠️ Khata entry time fix warning:", err);
+  }
+}
+
+/**
  * Phase A schema (suppliers, purchases, purchase_items, supplier_ledger).
  * Additive + idempotent — mirrors migrations/04_suppliers_purchases_supplier_ledger.sql.
  */
@@ -360,6 +382,7 @@ async function start() {
     await sequelize.authenticate();
     console.log("✅ Database connected");
     await ensureSingleLedgerSchema();
+  await fixKhataEntryTimezone();
     await ensurePurchaseSchema();
     await ensureIdentitySchema();
     await ensureShopApprovalSchema();
