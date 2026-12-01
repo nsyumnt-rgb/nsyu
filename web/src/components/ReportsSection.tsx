@@ -13,6 +13,7 @@ import {
 } from "../api/reports";
 import { useAuthStore } from "../store/authStore";
 import DemandForecastTable from "./DemandForecastTable";
+import SalesOverview from "./SalesOverview";
 
 /* ───────────────────────────────────────────────────────────────────────── */
 /* 5 STREAMLINED MENUS & SPECIFIED SUB-MENUS                                 */
@@ -712,7 +713,15 @@ export default function ReportsSection() {
               {error}
             </div>
           ) : (
-            activeDomainMeta.reports.map((activeSubReport, subIdx) => (
+            <>
+            {activeDomain === "sales" && (
+              <SalesOverview
+                {...getDateParams()}
+                shopId={shopId || activeShop?.id || undefined}
+                current={salesData}
+              />
+            )}
+            {activeDomainMeta.reports.map((activeSubReport, subIdx) => (
               <section key={activeSubReport} className="space-y-3">
                 <h3 className="flex items-center gap-2 text-base font-black text-slate-900 pt-2">
                   <span className="text-[11px] font-mono text-slate-400">{subIdx + 1}.</span>
@@ -1850,7 +1859,8 @@ export default function ReportsSection() {
             </div>
                 )}
               </section>
-            ))
+            ))}
+            </>
           )}
         </div>
       </div>
