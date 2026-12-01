@@ -233,6 +233,13 @@ export default function MarketCard({
             brand: listing.brand || "",
             selling_price: listing.price,
             mrp: listing.mrp,
+            pricing: { gstPercent: listing.gstPercent },
+            inventory: {
+              availableStock: listing.stock,
+              isAvailable: listing.inStock,
+              availability: listing.inStock ? "in_stock" : "out_of_stock",
+            },
+            shopName: listing.shop?.name,
             images: (listing as any).images?.length
               ? (listing as any).images
               : listing.imageUrl
