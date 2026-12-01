@@ -15,6 +15,9 @@ class AppSettings {
   bool allowNegativeStock;
   bool enableCash;
   bool enableUpi;
+
+  /// Shop UPI ID shown on WhatsApp reminders and receipts ('' when not set).
+  String upiId;
   bool enableBank;
   bool enableCredit;
   bool allowStaffDiscount;
@@ -37,6 +40,7 @@ class AppSettings {
     this.allowNegativeStock = true,
     this.enableCash = true,
     this.enableUpi = true,
+    this.upiId = '',
     this.enableBank = true,
     this.enableCredit = true,
     this.allowStaffDiscount = true,
@@ -74,6 +78,7 @@ class AppSettings {
       allowNegativeStock: s['allowNegativeStock'] != false,
       enableCash: s['enableCash'] != false,
       enableUpi: s['enableUpi'] != false,
+      upiId: s['upiId']?.toString().trim() ?? '',
       enableBank: s['enableBank'] != false,
       enableCredit: s['enableCredit'] != false,
       allowStaffDiscount: s['allowStaffDiscount'] != false,
@@ -100,6 +105,7 @@ class AppSettings {
         'allowNegativeStock': allowNegativeStock,
         'enableCash': enableCash,
         'enableUpi': enableUpi,
+        'upiId': upiId,
         'enableBank': enableBank,
         'enableCredit': enableCredit,
         'allowStaffDiscount': allowStaffDiscount,

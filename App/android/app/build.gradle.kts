@@ -44,3 +44,8 @@ kotlin {
 flutter {
     source = "../.."
 }
+
+dependencies {
+    // FileProvider, used to share reminder / receipt images with WhatsApp.
+    implementation("androidx.core:core:1.13.1")
+}

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../../../navigation/app_navigation.dart';
 import '../../../theme/app_theme.dart';
+import '../whatsapp_share.dart';
 
 class LedgerDatePill extends StatelessWidget {
   final String date;
@@ -222,6 +223,9 @@ class LedgerPaymentCard extends StatelessWidget {
   /// Opens the entry to edit or delete it.
   final VoidCallback? onTap;
 
+  /// Sends a receipt for this payment on WhatsApp.
+  final VoidCallback? onWhatsApp;
+
   const LedgerPaymentCard({
     super.key,
     required this.title,
@@ -234,6 +238,7 @@ class LedgerPaymentCard extends StatelessWidget {
     this.photoUrl,
     this.onRemovePhoto,
     this.onTap,
+    this.onWhatsApp,
   });
 
   void _openPhoto(BuildContext context) {
@@ -380,6 +385,10 @@ class LedgerPaymentCard extends StatelessWidget {
                   'Bal: ₹${moneyFormatter.format(runningBalance)}',
                   style: const TextStyle(fontSize: 10.5, color: AppColors.textSecondary),
                 ),
+              ],
+              if (onWhatsApp != null) ...[
+                const SizedBox(height: 6),
+                WhatsAppShareButton(tooltip: 'Send receipt on WhatsApp', onTap: onWhatsApp!),
               ],
             ],
           ),

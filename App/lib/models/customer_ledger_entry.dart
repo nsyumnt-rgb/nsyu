@@ -19,6 +19,9 @@ class CustomerLedgerEntry {
   /// Photo attached to a Received / Give entry, if any.
   final String? attachmentUrl;
 
+  /// Payment number (P...) for payments received.
+  final String? referenceCode;
+
   CustomerLedgerEntry({
     required this.id,
     required this.customerId,
@@ -35,6 +38,7 @@ class CustomerLedgerEntry {
     this.shopCode,
     this.notes,
     this.attachmentUrl,
+    this.referenceCode,
   });
 
   /// Money or goods given to the customer from the khata ("Give").
@@ -107,6 +111,7 @@ class CustomerLedgerEntry {
       shopCode: sCode,
       notes: (json['notes']?.toString().trim().isNotEmpty ?? false) ? json['notes'].toString().trim() : null,
       attachmentUrl: (json['attachment_url'] ?? json['attachmentUrl'])?.toString(),
+      referenceCode: (json['reference_code'] ?? json['referenceCode'])?.toString(),
     );
   }
 

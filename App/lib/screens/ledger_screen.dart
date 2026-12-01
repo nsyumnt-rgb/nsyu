@@ -12,6 +12,7 @@ import '../providers/notifications_provider.dart';
 import '../theme/app_theme.dart';
 import '../widgets/app_bottom_nav.dart';
 import '../widgets/page_chrome.dart';
+import '../features/ledger/whatsapp_share.dart';
 import 'customer_ledger_detail_screen.dart';
 import 'customer_picker_screen.dart';
 import 'messaging/messaging_screen.dart';
@@ -402,6 +403,10 @@ class _LedgerScreenState extends State<LedgerScreen> {
       ],
       value: _amount(due.abs()),
       valueColor: due > 0 ? AppColors.danger : (due < 0 ? AppColors.success : AppColors.forest),
+      valueAction: WhatsAppShareButton(
+        tooltip: due > 0 ? 'Send payment reminder on WhatsApp' : 'Send balance on WhatsApp',
+        onTap: () => shareBalanceOnWhatsApp(context, customerName: party.name, phone: match?.mobile, balance: due),
+      ),
     );
   }
 }

@@ -20,6 +20,7 @@ import '../widgets/customer_orders_tab_view.dart';
 import '../widgets/customer_profile_sheet.dart';
 import '../widgets/customer_ledger_bottom_bar.dart';
 import '../widgets/ledger_entry_sheet.dart';
+import '../whatsapp_share.dart';
 
 class CustomerLedgerDetailScreen extends StatefulWidget {
   final String partyName;
@@ -571,6 +572,15 @@ class _CustomerLedgerDetailScreenState extends State<CustomerLedgerDetailScreen>
               photoUrl: e.attachmentUrl,
               onRemovePhoto: () => _removeEntryPhoto(e.id),
               onTap: e.isEditable ? () => _openEntry(e) : null,
+              onWhatsApp: () => shareReceiptOnWhatsApp(
+                context,
+                customerName: (_customer ?? widget.customer)?.name ?? widget.partyName,
+                phone: (_customer ?? widget.customer)?.mobile,
+                amount: e.amount,
+                date: e.entryDate,
+                receiptNo: e.referenceCode,
+                balanceAfter: e.runningBalance,
+              ),
             ),
           ));
         }

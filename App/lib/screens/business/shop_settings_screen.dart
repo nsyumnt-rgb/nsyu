@@ -25,6 +25,7 @@ class _ShopSettingsScreenState extends State<ShopSettingsScreen> {
   final _prefix = TextEditingController();
   final _gstin = TextEditingController();
   final _gstRate = TextEditingController();
+  final _upiId = TextEditingController();
   bool _pricesIncludeTax = false;
   bool _cash = true, _upi = true, _bank = true, _credit = true;
   bool _allowNegative = true;
@@ -34,12 +35,13 @@ class _ShopSettingsScreenState extends State<ShopSettingsScreen> {
   bool _dirty = false;
   String? _error;
 
+  static final _upiRe = RegExp(r'^[a-zA-Z0-9._-]{2,}@[a-zA-Z0-9]{2,}$');
   static final _gstinRe = RegExp(r'^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$');
 
   @override
   void initState() {
     super.initState();
-    for (final c in [_prefix, _gstin, _gstRate]) {
+    for (final c in [_prefix, _gstin, _gstRate, _upiId]) {
       c.addListener(_markDirty);
     }
     _load();
@@ -47,7 +49,7 @@ class _ShopSettingsScreenState extends State<ShopSettingsScreen> {
 
   @override
   void dispose() {
-    for (final c in [_prefix, _gstin, _gstRate]) {
+    for (final c in [_prefix, _gstin, _gstRate, _upiId]) {
       c.dispose();
     }
     super.dispose();
@@ -68,6 +70,7 @@ class _ShopSettingsScreenState extends State<ShopSettingsScreen> {
       final s = await _svc.shopSettings(SupabaseConfig.shopId);
       _prefix.text = '${s['invoicePrefix'] ?? 'INV-'}';
       _gstin.text = '${s['gstin'] ?? ''}';
+      _upiId.text = '${s['upiId'] ?? ''}';
       _gstRate.text = num0(s['defaultGstRate']).toStringAsFixed(num0(s['defaultGstRate']) % 1 == 0 ? 0 : 2);
       _pricesIncludeTax = _b(s['pricesIncludeTax'], false);
       _cash = _b(s['enableCash'], true);
@@ -97,6 +100,7 @@ class _ShopSettingsScreenState extends State<ShopSettingsScreen> {
         'pricesIncludeTax': _pricesIncludeTax,
         'enableCash': _cash,
         'enableUpi': _upi,
+        'upiId': _upiId.text.trim(),
         'enableBank': _bank,
         'enableCredit': _credit,
         'allowNegativeStock': _allowNegative,
@@ -202,6 +206,22 @@ class _ShopSettingsScreenState extends State<ShopSettingsScreen> {
                       _section('PAYMENT METHODS', [
                         _switch('Cash', 'Accept cash at billing', _cash, (v) => _cash = v),
                         _switch('UPI', 'Accept UPI payments', _upi, (v) => _upi = v),
+                        const SizedBox(height: 6),
+                        TextFormField(
+                          controller: _upiId,
+                          keyboardType: TextInputType.emailAddress,
+                          inputFormatters: [LengthLimitingTextInputFormatter(60)],
+                          decoration: bizInput('UPI ID (optional)', hint: 'yourshop@upi'),
+                          validator: (v) {
+                            final t = (v ?? '').trim();
+                            return t.isEmpty || _upiRe.hasMatch(t) ? null : 'Enter a valid UPI ID, like name@bank';
+                          },
+                        ),
+                        const Padding(
+                          padding: EdgeInsets.fromLTRB(4, 4, 4, 8),
+                          child: Text('Shown on WhatsApp payment reminders and receipts.',
+                              style: TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+                        ),
                         _switch('Bank transfer / card', 'Accept bank and card payments', _bank, (v) => _bank = v),
                         _switch('Customer credit (udhaar)', 'Allow unpaid or part-paid bills', _credit, (v) => _credit = v),
                       ]),

@@ -212,6 +212,9 @@ class ListCard extends StatelessWidget {
   final String? value;
   final String? valueCaption;
   final Color? valueColor;
+
+  /// Small action shown just under the value (e.g. a WhatsApp button).
+  final Widget? valueAction;
   final List<Widget> footer;
   final VoidCallback? onTap;
   final EdgeInsetsGeometry margin;
@@ -225,6 +228,7 @@ class ListCard extends StatelessWidget {
     this.value,
     this.valueCaption,
     this.valueColor,
+    this.valueAction,
     this.footer = const [],
     this.onTap,
     this.margin = const EdgeInsets.only(bottom: 10),
@@ -302,6 +306,7 @@ class ListCard extends StatelessWidget {
                             ),
                             if (valueCaption != null)
                               Text(valueCaption!, style: const TextStyle(fontSize: 11, color: AppColors.textSecondary)),
+                            if (valueAction != null) ...[const SizedBox(height: 6), valueAction!],
                           ],
                         ),
                       ],
