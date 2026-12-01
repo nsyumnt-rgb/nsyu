@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { Navigate, Outlet } from "react-router-dom";
 import { usePortalStore } from "../store/portalStore";
 import { getCartApi, getPortalUnreadCountApi } from "../api/portal";
+import { signInPathOrHome } from "../utils/afterLogout";
 
 export default function RequireCustomerAuth() {
   const { accessToken, setCart, setUnreadCount } = usePortalStore();
@@ -14,7 +15,7 @@ export default function RequireCustomerAuth() {
   }, [accessToken, setCart, setUnreadCount]);
 
   if (!accessToken) {
-    return <Navigate to="/login?tab=customer" replace />;
+    return <Navigate to={signInPathOrHome("/login?tab=customer")} replace />;
   }
 
   return <Outlet />;

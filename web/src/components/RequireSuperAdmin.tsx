@@ -1,12 +1,13 @@
 import React from "react";
 import { Navigate, Outlet } from "react-router-dom";
 import { useAuthStore } from "../store/authStore";
+import { signInPathOrHome } from "../utils/afterLogout";
 
 export const RequireSuperAdmin: React.FC = () => {
   const { accessToken, accountType, isSuperAdmin } = useAuthStore();
 
   if (!accessToken) {
-    return <Navigate to="/login?tab=staff" replace />;
+    return <Navigate to={signInPathOrHome("/login?tab=staff")} replace />;
   }
 
   if (accountType !== "super_admin" && !isSuperAdmin()) {

@@ -15,6 +15,7 @@ import {
 } from "../api/notifications";
 import type { Shop } from "../types";
 import LanguageSwitcher from "../components/LanguageSwitcher";
+import { markLoggedOut } from "../utils/afterLogout";
 
 function parseNotificationDate(raw?: any): Date {
   if (!raw) return new Date();
@@ -345,8 +346,9 @@ export default function Topbar({ onMenuClick }: { onMenuClick?: () => void } = {
         await logoutApi(refreshToken);
       } catch {}
     }
+    markLoggedOut();
     storeLogout();
-    navigate("/login?tab=staff");
+    navigate("/", { replace: true });
   }
 
   function toggleFullscreen() {

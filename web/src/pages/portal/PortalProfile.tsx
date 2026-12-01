@@ -5,6 +5,7 @@ import { updatePortalProfileApi, getPortalProfileApi, logoutCustomerApi, changeP
 import { apiErrorMessage } from "../../api/client";
 import { getPortalMessagePrefsApi, updatePortalMessagePrefsApi, type PortalMessagePrefs } from "../../api/portal";
 import { Switch } from "../../components/ui";
+import { markLoggedOut } from "../../utils/afterLogout";
 
 export default function PortalProfile() {
   const navigate = useNavigate();
@@ -74,8 +75,9 @@ export default function PortalProfile() {
   };
 
   const handleLogout = async () => {
+    markLoggedOut();
     await logoutCustomerApi();
-    navigate("/login?tab=customer", { replace: true });
+    navigate("/", { replace: true });
   };
 
   const balance = Number(customer?.currentBalance ?? 0);

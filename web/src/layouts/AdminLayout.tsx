@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useAuthStore } from "../store/authStore";
 import AdminFooter from "./AdminFooter";
+import { markLoggedOut } from "../utils/afterLogout";
 
 export default function AdminLayout() {
   const { owner, logout } = useAuthStore();
@@ -11,8 +12,9 @@ export default function AdminLayout() {
   useEffect(() => setOpen(false), [location.pathname]);
 
   const handleLogout = () => {
+    markLoggedOut();
     logout();
-    navigate("/login?tab=staff");
+    navigate("/", { replace: true });
   };
 
   const icon = (...d: string[]) => (

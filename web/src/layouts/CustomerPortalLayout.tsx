@@ -8,6 +8,7 @@ import { useStorefront } from "../store/storefrontStore";
 import CartDrawer from "../components/storefront/CartDrawer";
 import { KindIcon, initialsOf, productKind } from "../components/ProductArt";
 import MobileBottomNav from "../components/MobileBottomNav";
+import { markLoggedOut } from "../utils/afterLogout";
 
 /**
  * Customer storefront shell: dark-green sticky header (Home · Shop · Categories ·
@@ -103,8 +104,9 @@ export default function CustomerPortalLayout() {
   }, [menuOpen]);
 
   const logout = async () => {
+    markLoggedOut();
     await logoutCustomerApi();
-    navigate("/login?tab=customer", { replace: true });
+    navigate("/", { replace: true });
   };
 
   const submitSearch = (e: React.FormEvent) => {

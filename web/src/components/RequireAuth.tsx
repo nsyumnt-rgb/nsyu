@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Navigate, Outlet, useLocation } from "react-router-dom";
 import { useAuthStore } from "../store/authStore";
 import { fetchMe } from "../api/auth";
+import { signInPathOrHome } from "../utils/afterLogout";
 
 /**
  * Guards every /app/* route. Ensures we have a token, then resolves
@@ -39,7 +40,7 @@ export default function RequireAuth() {
   }, [accessToken]);
 
   if (!accessToken) {
-    return <Navigate to="/login?tab=staff" state={{ from: location }} replace />;
+    return <Navigate to={signInPathOrHome("/login?tab=staff")} state={{ from: location }} replace />;
   }
 
   if (status === "loading") {

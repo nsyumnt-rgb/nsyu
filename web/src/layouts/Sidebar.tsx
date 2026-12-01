@@ -5,6 +5,7 @@ import { useAuthStore } from "../store/authStore";
 import { logout as logoutApi } from "../api/auth";
 import { FEATURES } from "../config/features";
 import type { ModuleName } from "../types";
+import { markLoggedOut } from "../utils/afterLogout";
 
 export interface NavItem {
   to: string;
@@ -123,8 +124,9 @@ export default function Sidebar({ open = false, onClose }: SidebarProps) {
         await logoutApi(refreshToken);
       } catch {}
     }
+    markLoggedOut();
     storeLogout();
-    navigate("/login?tab=staff");
+    navigate("/", { replace: true });
   }
 
   const items = NAV_ITEMS.filter((i) => !i.hidden);
