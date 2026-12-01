@@ -483,11 +483,11 @@ export default function Cart({ onClose }: { onClose?: () => void } = {}) {
   };
 
   const qtyStepper = (productId: number, quantity: number) => (
-    <div className="inline-flex items-center rounded-lg border border-slate-200 bg-white overflow-hidden">
+    <div className="inline-flex shrink-0 items-center rounded-lg border border-slate-200 bg-white overflow-hidden">
       <button
         type="button"
         onClick={() => updateQuantity(productId, quantity - 1)}
-        className="w-7 h-7 flex items-center justify-center text-slate-500 hover:bg-slate-50 hover:text-slate-800 transition"
+        className="w-7 h-7 shrink-0 flex items-center justify-center text-slate-500 hover:bg-slate-50 hover:text-slate-800 transition"
         aria-label="Decrease quantity"
       >
         −
@@ -497,13 +497,13 @@ export default function Cart({ onClose }: { onClose?: () => void } = {}) {
         min={1}
         value={quantity}
         onChange={(e) => updateQuantity(productId, Math.max(1, parseInt(e.target.value) || 1))}
-        className="w-9 h-7 text-center text-[13px] font-semibold text-navy-900 border-x border-slate-200 focus:outline-none tabular [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none"
+        className="w-9 h-7 shrink-0 text-center text-[13px] font-semibold text-navy-900 border-x border-slate-200 focus:outline-none tabular [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none"
         aria-label="Quantity"
       />
       <button
         type="button"
         onClick={() => updateQuantity(productId, quantity + 1)}
-        className="w-7 h-7 flex items-center justify-center text-slate-500 hover:bg-slate-50 hover:text-slate-800 transition"
+        className="w-7 h-7 shrink-0 flex items-center justify-center text-slate-500 hover:bg-slate-50 hover:text-slate-800 transition"
         aria-label="Increase quantity"
       >
         +
@@ -609,8 +609,8 @@ export default function Cart({ onClose }: { onClose?: () => void } = {}) {
                 </button>
               </div>
 
-              {/* Desktop table */}
-              <div className="hidden md:block mt-5">
+              {/* Desktop table — only when the column is wide enough (sidebar + summary take the rest) */}
+              <div className="hidden xl:block mt-5">
                 <div className="grid grid-cols-[minmax(0,1fr)_96px_112px_96px_40px] items-center gap-3 pb-2.5 border-b border-slate-200 text-[13px] text-slate-500">
                   <span>Product</span>
                   <span className="text-right pr-1.5">Price</span>
@@ -662,7 +662,7 @@ export default function Cart({ onClose }: { onClose?: () => void } = {}) {
               </div>
 
               {/* Phone list */}
-              <ul className="md:hidden mt-4 divide-y divide-slate-100 border-t border-slate-100">
+              <ul className="xl:hidden mt-4 divide-y divide-slate-100 border-t border-slate-100">
                 {items.map((item) => {
                   const p = item.product || {};
                   const stock = getStock(p);
