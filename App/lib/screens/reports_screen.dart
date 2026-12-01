@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import '../features/reports/sales_dashboard.dart';
 import '../services/supabase_service.dart';
 
 class ReportsScreen extends StatefulWidget {
@@ -29,160 +30,224 @@ class _ReportsScreenState extends State<ReportsScreen> {
     );
   }
 
+  final _dash = GlobalKey<SalesDashboardState>();
+
   @override
   Widget build(BuildContext context) {
+    final wide = MediaQuery.of(context).size.width >= 900;
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: const Color(0xFFF6F8FA),
       appBar: AppBar(
         backgroundColor: Colors.white,
+        surfaceTintColor: Colors.white,
         elevation: 0,
+        titleSpacing: 0,
         leading: IconButton(
           icon: const Icon(Icons.arrow_back, color: Color(0xFF0F172A)),
           onPressed: () => Navigator.pop(context),
         ),
-        title: const Text(
-          'Reports',
-          style: TextStyle(color: Color(0xFF0F172A), fontWeight: FontWeight.w700, fontSize: 18),
-        ),
+        title: const Row(children: [
+          Icon(Icons.insert_chart_rounded, color: Color(0xFF0F7A4A), size: 26),
+          SizedBox(width: 8),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('Sale Reports', style: TextStyle(color: Color(0xFF0F172A), fontWeight: FontWeight.w800, fontSize: 18)),
+              Text('Track and analyze your sales performance',
+                  maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: Color(0xFF64748B), fontSize: 11.5)),
+            ]),
+          ),
+        ]),
       ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
-        children: [
-          // Section 1: Sales Report
-          _sectionHeader('Sales Report'),
-          const SizedBox(height: 12),
-          GridView.count(
-            crossAxisCount: 2,
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            crossAxisSpacing: 12,
-            mainAxisSpacing: 12,
-            childAspectRatio: 2.1,
-            children: [
-              _reportCard(
-                title: 'Daily Sales',
-                icon: Icons.bar_chart_rounded,
-                iconColor: const Color(0xFF1D4ED8),
-                bgColor: const Color(0xFFEFF6FF),
-                onTap: () => _openReportViewer(
-                    'Daily Sales Report', 'sales/daily', Icons.bar_chart_rounded, const Color(0xFF1D4ED8)),
+      body: RefreshIndicator(
+        onRefresh: () async => _dash.currentState?.load(),
+        child: ListView(
+          padding: EdgeInsets.fromLTRB(wide ? 24 : 14, 12, wide ? 24 : 14, 32),
+          children: [
+            Row(children: [
+              Expanded(child: _rangeButton()),
+              const SizedBox(width: 10),
+              FilledButton.icon(
+                onPressed: () => _dash.currentState?.exportCsv(),
+                icon: const Icon(Icons.download_rounded, size: 18),
+                label: Text(wide ? 'Export Report' : 'Export', style: const TextStyle(fontWeight: FontWeight.w700)),
+                style: FilledButton.styleFrom(
+                  backgroundColor: const Color(0xFF0F7A4A),
+                  minimumSize: const Size(0, 44),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                ),
               ),
-              _reportCard(
-                title: 'Monthly Sales',
-                icon: Icons.calendar_month_rounded,
-                iconColor: const Color(0xFF0284C7),
-                bgColor: const Color(0xFFF0F9FF),
-                onTap: () => _openReportViewer(
-                    'Monthly Sales Report', 'sales/monthly', Icons.calendar_month_rounded, const Color(0xFF0284C7)),
-              ),
-              _reportCard(
-                title: 'Product Wise',
-                icon: Icons.inventory_2_rounded,
-                iconColor: const Color(0xFF16A34A),
-                bgColor: const Color(0xFFF0FDF4),
-                onTap: () => _openReportViewer(
-                    'Product-Wise Sales', 'sales/by-product', Icons.inventory_2_rounded, const Color(0xFF16A34A)),
-              ),
-              _reportCard(
-                title: 'Customer Wise',
-                icon: Icons.people_alt_rounded,
-                iconColor: const Color(0xFFEA580C),
-                bgColor: const Color(0xFFFFF7ED),
-                onTap: () => _openReportViewer(
-                    'Customer-Wise Sales', 'sales/by-customer', Icons.people_alt_rounded, const Color(0xFFEA580C)),
-              ),
-            ],
-          ),
-          const SizedBox(height: 24),
+            ]),
+            const SizedBox(height: 12),
+            SalesDashboard(key: _dash),
+            const SizedBox(height: 22),
+            const Text('Detailed Reports', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: Color(0xFF0F172A))),
+            const SizedBox(height: 12),
+            // Section 1: Sales Report
+            _sectionHeader('Sales Report'),
+            const SizedBox(height: 12),
+            GridView.count(
+              crossAxisCount: wide ? 4 : 2,
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              crossAxisSpacing: 12,
+              mainAxisSpacing: 12,
+              childAspectRatio: 2.1,
+              children: [
+                _reportCard(
+                  title: 'Daily Sales',
+                  icon: Icons.bar_chart_rounded,
+                  iconColor: const Color(0xFF1D4ED8),
+                  bgColor: const Color(0xFFEFF6FF),
+                  onTap: () => _openReportViewer(
+                      'Daily Sales Report', 'sales/daily', Icons.bar_chart_rounded, const Color(0xFF1D4ED8)),
+                ),
+                _reportCard(
+                  title: 'Monthly Sales',
+                  icon: Icons.calendar_month_rounded,
+                  iconColor: const Color(0xFF0284C7),
+                  bgColor: const Color(0xFFF0F9FF),
+                  onTap: () => _openReportViewer(
+                      'Monthly Sales Report', 'sales/monthly', Icons.calendar_month_rounded, const Color(0xFF0284C7)),
+                ),
+                _reportCard(
+                  title: 'Product Wise',
+                  icon: Icons.inventory_2_rounded,
+                  iconColor: const Color(0xFF16A34A),
+                  bgColor: const Color(0xFFF0FDF4),
+                  onTap: () => _openReportViewer(
+                      'Product-Wise Sales', 'sales/by-product', Icons.inventory_2_rounded, const Color(0xFF16A34A)),
+                ),
+                _reportCard(
+                  title: 'Customer Wise',
+                  icon: Icons.people_alt_rounded,
+                  iconColor: const Color(0xFFEA580C),
+                  bgColor: const Color(0xFFFFF7ED),
+                  onTap: () => _openReportViewer(
+                      'Customer-Wise Sales', 'sales/by-customer', Icons.people_alt_rounded, const Color(0xFFEA580C)),
+                ),
+              ],
+            ),
+            const SizedBox(height: 24),
 
-          // Section 2: Purchase Report
-          _sectionHeader('Purchase Report'),
-          const SizedBox(height: 12),
-          GridView.count(
-            crossAxisCount: 2,
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            crossAxisSpacing: 12,
-            mainAxisSpacing: 12,
-            childAspectRatio: 2.1,
-            children: [
-              _reportCard(
-                title: 'Daily Purchase',
-                icon: Icons.insert_chart_outlined_rounded,
-                iconColor: const Color(0xFFDC2626),
-                bgColor: const Color(0xFFFEF2F2),
-                onTap: () => _openReportViewer('Daily Purchase Report', 'purchases/daily',
-                    Icons.insert_chart_outlined_rounded, const Color(0xFFDC2626)),
-              ),
-              _reportCard(
-                title: 'Supplier Wise',
-                icon: Icons.local_shipping_rounded,
-                iconColor: const Color(0xFF2563EB),
-                bgColor: const Color(0xFFEFF6FF),
-                onTap: () => _openReportViewer('Supplier-Wise Purchases', 'purchases/by-supplier',
-                    Icons.local_shipping_rounded, const Color(0xFF2563EB)),
-              ),
-            ],
-          ),
-          const SizedBox(height: 24),
+            // Section 2: Purchase Report
+            _sectionHeader('Purchase Report'),
+            const SizedBox(height: 12),
+            GridView.count(
+              crossAxisCount: wide ? 4 : 2,
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              crossAxisSpacing: 12,
+              mainAxisSpacing: 12,
+              childAspectRatio: 2.1,
+              children: [
+                _reportCard(
+                  title: 'Daily Purchase',
+                  icon: Icons.insert_chart_outlined_rounded,
+                  iconColor: const Color(0xFFDC2626),
+                  bgColor: const Color(0xFFFEF2F2),
+                  onTap: () => _openReportViewer('Daily Purchase Report', 'purchases/daily',
+                      Icons.insert_chart_outlined_rounded, const Color(0xFFDC2626)),
+                ),
+                _reportCard(
+                  title: 'Supplier Wise',
+                  icon: Icons.local_shipping_rounded,
+                  iconColor: const Color(0xFF2563EB),
+                  bgColor: const Color(0xFFEFF6FF),
+                  onTap: () => _openReportViewer('Supplier-Wise Purchases', 'purchases/by-supplier',
+                      Icons.local_shipping_rounded, const Color(0xFF2563EB)),
+                ),
+              ],
+            ),
+            const SizedBox(height: 24),
 
-          // Section 3: Inventory Report
-          _sectionHeader('Inventory Report'),
-          const SizedBox(height: 12),
-          GridView.count(
-            crossAxisCount: 2,
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            crossAxisSpacing: 12,
-            mainAxisSpacing: 12,
-            childAspectRatio: 2.1,
-            children: [
-              _reportCard(
-                title: 'Stock Summary',
-                icon: Icons.warehouse_rounded,
-                iconColor: const Color(0xFF0284C7),
-                bgColor: const Color(0xFFF0F9FF),
-                onTap: () => _openReportViewer('Stock Summary Report', 'inventory/stock-summary',
-                    Icons.warehouse_rounded, const Color(0xFF0284C7)),
-              ),
-              _reportCard(
-                title: 'Low Stock',
-                icon: Icons.warning_amber_rounded,
-                iconColor: const Color(0xFFD97706),
-                bgColor: const Color(0xFFFFFBEB),
-                onTap: () => _openReportViewer(
-                    'Low Stock Alerts', 'inventory/low-stock', Icons.warning_amber_rounded, const Color(0xFFD97706)),
-              ),
-              _reportCard(
-                title: 'Stock Movement',
-                icon: Icons.swap_vert_rounded,
-                iconColor: const Color(0xFF059669),
-                bgColor: const Color(0xFFECFDF5),
-                onTap: () => _openReportViewer(
-                    'Stock Movement Audit', 'inventory/movement', Icons.swap_vert_rounded, const Color(0xFF059669)),
-              ),
-              _reportCard(
-                title: 'Stock Transfer',
-                icon: Icons.move_down_rounded,
-                iconColor: const Color(0xFF4F46E5),
-                bgColor: const Color(0xFFEEF2FF),
-                onTap: () => _openReportViewer(
-                    'Shop Stock Transfers', 'inventory/transfers', Icons.move_down_rounded, const Color(0xFF4F46E5)),
-              ),
-            ],
-          ),
-        ],
+            // Section 3: Inventory Report
+            _sectionHeader('Inventory Report'),
+            const SizedBox(height: 12),
+            GridView.count(
+              crossAxisCount: wide ? 4 : 2,
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              crossAxisSpacing: 12,
+              mainAxisSpacing: 12,
+              childAspectRatio: 2.1,
+              children: [
+                _reportCard(
+                  title: 'Stock Summary',
+                  icon: Icons.warehouse_rounded,
+                  iconColor: const Color(0xFF0284C7),
+                  bgColor: const Color(0xFFF0F9FF),
+                  onTap: () => _openReportViewer('Stock Summary Report', 'inventory/stock-summary',
+                      Icons.warehouse_rounded, const Color(0xFF0284C7)),
+                ),
+                _reportCard(
+                  title: 'Low Stock',
+                  icon: Icons.warning_amber_rounded,
+                  iconColor: const Color(0xFFD97706),
+                  bgColor: const Color(0xFFFFFBEB),
+                  onTap: () => _openReportViewer(
+                      'Low Stock Alerts', 'inventory/low-stock', Icons.warning_amber_rounded, const Color(0xFFD97706)),
+                ),
+                _reportCard(
+                  title: 'Stock Movement',
+                  icon: Icons.swap_vert_rounded,
+                  iconColor: const Color(0xFF059669),
+                  bgColor: const Color(0xFFECFDF5),
+                  onTap: () => _openReportViewer(
+                      'Stock Movement Audit', 'inventory/movement', Icons.swap_vert_rounded, const Color(0xFF059669)),
+                ),
+                _reportCard(
+                  title: 'Stock Transfer',
+                  icon: Icons.move_down_rounded,
+                  iconColor: const Color(0xFF4F46E5),
+                  bgColor: const Color(0xFFEEF2FF),
+                  onTap: () => _openReportViewer(
+                      'Shop Stock Transfers', 'inventory/transfers', Icons.move_down_rounded, const Color(0xFF4F46E5)),
+                ),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }
 
+  Widget _rangeButton() {
+    return StatefulBuilder(builder: (context, refresh) {
+      final current = _dash.currentState?.range ?? SalesRange.last30;
+      return PopupMenuButton<SalesRange>(
+        initialValue: current,
+        onSelected: (r) {
+          _dash.currentState?.setRange(r);
+          refresh(() {});
+        },
+        itemBuilder: (_) => [for (final r in SalesRange.values) PopupMenuItem(value: r, child: Text(r.label))],
+        child: Container(
+          height: 44,
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: const Color(0xFFE2E8F0)),
+          ),
+          child: Row(children: [
+            const Icon(Icons.calendar_month_outlined, size: 18, color: Color(0xFF0F172A)),
+            const SizedBox(width: 8),
+            Expanded(child: Text(current.label, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600, color: Color(0xFF0F172A)))),
+            const Icon(Icons.keyboard_arrow_down_rounded, color: Color(0xFF0F172A)),
+          ]),
+        ),
+      );
+    });
+  }
+
   Widget _sectionHeader(String title) {
     return Text(
-      title,
+      title.toUpperCase(),
       style: const TextStyle(
-        fontSize: 15,
-        fontWeight: FontWeight.w700,
-        color: Color(0xFF0F172A),
+        fontSize: 12,
+        letterSpacing: 0.6,
+        fontWeight: FontWeight.w800,
+        color: Color(0xFF64748B),
       ),
     );
   }
@@ -206,6 +271,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(12),
             border: Border.all(color: const Color(0xFFE2E8F0)),
+            boxShadow: const [BoxShadow(color: Color(0x0A0F172A), blurRadius: 6, offset: Offset(0, 2))],
           ),
           child: Row(
             children: [
@@ -231,6 +297,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
+              const Icon(Icons.chevron_right_rounded, size: 18, color: Color(0xFF94A3B8)),
             ],
           ),
         ),
