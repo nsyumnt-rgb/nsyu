@@ -448,7 +448,7 @@ class _ReportModalViewerState extends State<_ReportModalViewer> {
           return [
             for (final m in list)
               _ReportRow(
-                '${_map(m['product'])['name'] ?? 'Product #${m['product_id']}'}',
+                '${_map(m['product'])['name'] ?? 'Product'}',
                 [
                   '${m['type'] ?? ''}',
                   _when(m['createdAt'] ?? m['created_at']),

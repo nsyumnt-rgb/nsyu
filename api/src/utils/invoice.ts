@@ -3,8 +3,8 @@ import { InvoiceCounter, Sale } from "../models";
 import { nextStampNumber } from "./referenceCode";
 
 /**
- * Generates the next invoice number for a shop: "I" + YYMMDDHHmmss,
- * e.g. "I261201094924". Older bills keep their INV000001-style numbers.
+ * Generates the next invoice number for a shop: "B" + YYMMDDHHmmss,
+ * e.g. "B261201094924". Older bills keep their INV000001-style numbers.
  */
 export async function nextInvoiceNumber(params: {
   ownerId: number;
@@ -25,11 +25,11 @@ export async function nextInvoiceNumber(params: {
     lock: t.LOCK.UPDATE,
   }))!;
 
-  // Invoice number = "I" + YYMMDDHHmmss in the shop's timezone. The counter
+  // Invoice number = "B" + YYMMDDHHmmss in the shop's timezone. The counter
   // row lock above still serialises bills for this shop; the number must not
   // be used by any bill of this owner.
   const invoiceNumber = await nextStampNumber({
-    prefix: "I",
+    prefix: "B",
     isTaken: async (candidate) =>
       Boolean(
         await Sale.findOne({

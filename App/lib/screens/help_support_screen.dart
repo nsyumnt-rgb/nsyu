@@ -29,20 +29,20 @@ class _HelpSupportScreenState extends State<HelpSupportScreen> {
       final res = await http.get(Uri.parse('${SupabaseConfig.apiUrl.replaceAll('/api', '')}/health'));
       if (res.statusCode == 200) {
         setState(() {
-          _healthStatus = 'Connected to Supabase PostgreSQL Backend';
+          _healthStatus = 'Connected. Your data is up to date.';
           _isHealthy = true;
           _checkingHealth = false;
         });
       } else {
         setState(() {
-          _healthStatus = 'Server responded with code ${res.statusCode}';
+          _healthStatus = "Can't reach the server right now. Please try again.";
           _isHealthy = false;
           _checkingHealth = false;
         });
       }
     } catch (e) {
       setState(() {
-        _healthStatus = 'Connection check: $e';
+        _healthStatus = 'No connection. Check your internet and try again.';
         _isHealthy = false;
         _checkingHealth = false;
       });
@@ -177,7 +177,7 @@ class _HelpSupportScreenState extends State<HelpSupportScreen> {
                         const SizedBox(width: 10),
                         Expanded(
                           child: Text(
-                            _checkingHealth ? 'Checking backend connectivity...' : _healthStatus,
+                            _checkingHealth ? 'Checking connection...' : _healthStatus,
                             style: TextStyle(
                               color: _isHealthy ? const Color(0xFF166534) : const Color(0xFF991B1B),
                               fontWeight: FontWeight.w600,
@@ -188,12 +188,6 @@ class _HelpSupportScreenState extends State<HelpSupportScreen> {
                       ],
                     ),
                   ),
-                  const SizedBox(height: 12),
-                  const Text('• Database: Supabase PostgreSQL (via the NSYU API)',
-                      style: TextStyle(fontSize: 12, color: AppColors.muted)),
-                  const SizedBox(height: 4),
-                  Text('• API Endpoint: ${SupabaseConfig.apiUrl}',
-                      style: const TextStyle(fontSize: 12, color: AppColors.muted)),
                 ],
               ),
             ),

@@ -199,7 +199,7 @@ class _PortalOrderDetailScreenState extends State<PortalOrderDetailScreen> {
           onPressed: () => Navigator.pop(context),
         ),
         title: Text(
-          '#$orderNum',
+          '$orderNum',
           style: const TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.bold),
         ),
       ),

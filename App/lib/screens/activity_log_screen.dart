@@ -194,7 +194,6 @@ class _ActivityLogScreenState extends State<ActivityLogScreen> {
     final actorType = log['actorType']?.toString() ?? 'owner';
     final shopName = log['shopName']?.toString() ?? 'Main Store';
     final entityType = log['entityType']?.toString();
-    final entityId = log['entityId'];
     final outcome = log['outcome']?.toString() ?? 'Success';
 
     DateTime? createdAt;
@@ -291,7 +290,7 @@ class _ActivityLogScreenState extends State<ActivityLogScreen> {
                   const Icon(Icons.link, size: 15, color: Color(0xFF047857)),
                   const SizedBox(width: 6),
                   Text(
-                    'Reference: $entityType${entityId != null ? ' #$entityId' : ''}',
+                    'Reference: $entityType',
                     style: const TextStyle(fontSize: 12, color: Color(0xFF047857), fontWeight: FontWeight.w500),
                   ),
                 ],

@@ -11,7 +11,7 @@ import '../../../screens/order_cart_screen.dart';
 import '../../../widgets/app_bottom_nav.dart';
 import '../../../widgets/page_chrome.dart';
 import '../widgets/catalog_filter_sheet.dart';
-import '../widgets/catalog_product_card.dart';
+import '../../../widgets/product_grid_card.dart';
 
 class CatalogScreen extends StatefulWidget {
   final ValueChanged<int>? onNavigate;
@@ -33,13 +33,6 @@ class _CatalogScreenState extends State<CatalogScreen> {
 
   final Map<String, int> _quantities = {};
   final Set<String> _favorites = {};
-  final Set<String> _expandedDescriptions = {};
-
-  int _getQty(String code) => _quantities[code] ?? 1;
-
-  void _setQty(String code, int value) {
-    setState(() => _quantities[code] = value.clamp(1, 99999));
-  }
 
   @override
   void initState() {
@@ -218,46 +211,49 @@ class _CatalogScreenState extends State<CatalogScreen> {
                 : RefreshIndicator(
                     color: AppColors.brand600,
                     onRefresh: provider.loadProducts,
-                    child: ListView.builder(
-                      padding: const EdgeInsets.fromLTRB(16, 6, 16, 24),
-                      itemCount: totalItems + 1,
-                      itemBuilder: (ctx, idx) {
-                        if (idx == 0) {
-                          return ListCaption(
-                            '$totalItems ${totalItems == 1 ? 'product' : 'products'}',
-                            trailing: outOfStock > 0 && _stockFilter != CatalogStockFilter.outOfStock
-                                ? InkWell(
-                                    onTap: () => setState(() => _stockFilter = CatalogStockFilter.outOfStock),
-                                    child: Pill('$outOfStock out of stock', tone: Tone.danger),
-                                  )
-                                : null,
-                          );
-                        }
-                        final item = filtered[idx - 1];
-                        return Padding(
-                          padding: const EdgeInsets.only(bottom: 10),
-                          child: CatalogProductCard(
-                            item: item,
-                            index: idx - 1,
-                            qty: _getQty(item.code),
-                            isFav: _favorites.contains(item.code),
-                            isExpanded: _expandedDescriptions.contains(item.code),
-                            provider: provider,
-                            onQtyChanged: (newQty) => _setQty(item.code, newQty),
-                            onToggleFav: () {
-                              setState(() {
-                                if (!_favorites.remove(item.code)) _favorites.add(item.code);
-                              });
-                            },
-                            onToggleExpand: () {
-                              setState(() {
-                                if (!_expandedDescriptions.remove(item.code)) _expandedDescriptions.add(item.code);
-                              });
-                            },
-                            onAddToCart: () => _addToCart(item, provider),
+                    child: LayoutBuilder(
+                      builder: (ctx, box) => CustomScrollView(
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        slivers: [
+                          SliverPadding(
+                            padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
+                            sliver: SliverToBoxAdapter(
+                              child: ListCaption(
+                                '$totalItems ${totalItems == 1 ? 'product' : 'products'}',
+                                trailing: outOfStock > 0 && _stockFilter != CatalogStockFilter.outOfStock
+                                    ? InkWell(
+                                        onTap: () => setState(() => _stockFilter = CatalogStockFilter.outOfStock),
+                                        child: Pill('$outOfStock out of stock', tone: Tone.danger),
+                                      )
+                                    : null,
+                              ),
+                            ),
                           ),
-                        );
-                      },
+                          SliverPadding(
+                            padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+                            sliver: SliverGrid(
+                              gridDelegate: productGridDelegate(box.maxWidth),
+                              delegate: SliverChildBuilderDelegate(
+                                childCount: filtered.length,
+                                (ctx, i) {
+                                  final item = filtered[i];
+                                  return ProductGridCard.product(
+                                    item,
+                                    onTap: () => AppNavigation.openProductDetails(context, product: item),
+                                    isFav: _favorites.contains(item.code),
+                                    onToggleFav: () => setState(() {
+                                      if (!_favorites.remove(item.code)) _favorites.add(item.code);
+                                    }),
+                                    actionLabel: 'Add',
+                                    doneLabel: provider.isItemInCart(item.code) ? 'In cart' : null,
+                                    onAction: () => _addToCart(item, provider),
+                                  );
+                                },
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
           ),

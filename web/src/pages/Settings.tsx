@@ -1359,11 +1359,11 @@ function SettingsInner() {
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
             <div className="md:col-span-2">
-              <label className="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1.5">Bill, Order &amp; Payment Numbers</label>
+              <label className="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1.5">Bill, Order, Payment &amp; Purchase Numbers</label>
               <p className="px-3 py-2 text-xs rounded-xl border border-slate-200 bg-slate-50 text-slate-600 leading-relaxed">
-                Made automatically from the date and time: <span className="font-mono font-bold">I</span> + YYMMDDHHMMSS for bills
-                (e.g. <span className="font-mono font-bold">I261201094924</span>), <span className="font-mono font-bold">O</span> for orders and{" "}
-                <span className="font-mono font-bold">P</span> for payments.
+                Made automatically from the date and time: <span className="font-mono font-bold">B</span> + YYMMDDHHMMSS for bills
+                (e.g. <span className="font-mono font-bold">B261201094924</span>), <span className="font-mono font-bold">O</span> for orders,{" "}
+                <span className="font-mono font-bold">P</span> for payments and <span className="font-mono font-bold">PU</span> for purchases.
               </p>
             </div>
             <div>

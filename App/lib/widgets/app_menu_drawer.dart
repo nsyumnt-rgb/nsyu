@@ -19,7 +19,6 @@ import '../screens/business/transfers_screen.dart';
 import '../screens/business_info_screen.dart';
 import '../screens/help_support_screen.dart';
 import '../screens/inventory_screen.dart';
-import '../screens/ledger_screen.dart';
 import '../screens/messaging/messaging_screen.dart';
 import '../screens/portal/customer_portal_shell.dart';
 import '../screens/profile_screen.dart';
@@ -86,9 +85,8 @@ class AppMenuDrawer extends StatelessWidget {
         _Item('Sales invoices', Icons.description_outlined, () => tab(AppTab.billing), active: current == AppTab.billing),
       if (tabOn(AppTab.products))
         _Item('Products', Icons.sell_outlined, () => tab(AppTab.products), active: current == AppTab.products),
-      if (auth.canView('customers') && (settings?.navLedger ?? true))
-        _Item('Customers & Khata', Icons.people_alt_outlined,
-            () => open(LedgerScreen(onNavigate: (i) => AppNavigation.toTab(context, i)))),
+      if (tabOn(AppTab.ledger))
+        _Item('Customers & Khata', Icons.people_alt_outlined, () => tab(AppTab.ledger), active: current == AppTab.ledger),
       if (auth.canView('customers')) _Item('Messages', Icons.forum_outlined, () => open(const MessagingScreen())),
       if (tabOn(AppTab.orders))
         _Item('Orders', Icons.inventory_2_outlined, () => tab(AppTab.orders), active: current == AppTab.orders),

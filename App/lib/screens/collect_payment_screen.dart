@@ -351,7 +351,7 @@ class _CollectPaymentScreenState extends State<CollectPaymentScreen> {
                 ),
               ),
               title: Text(c.name, style: const TextStyle(fontWeight: FontWeight.w700)),
-              subtitle: Text(c.mobile.isNotEmpty ? c.mobile : 'ID: ${c.id}'),
+              subtitle: Text(c.mobile.isNotEmpty ? c.mobile : 'No mobile number'),
               trailing: Text(
                 '₹${_money.format(c.currentBalance)}',
                 style: const TextStyle(color: Color(0xFFDC2626), fontWeight: FontWeight.w800),

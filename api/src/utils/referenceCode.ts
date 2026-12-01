@@ -55,15 +55,15 @@ export function formatStampKey(date: Date = new Date()): string {
 }
 
 /** New-style document numbers: one letter + YYMMDDHHmmss, e.g. I261201094924. */
-export const STAMP_NUMBER_RE = /^[IOP]\d{12}$/i;
+export const STAMP_NUMBER_RE = /^(?:[IBOP]|PU)\d{12}$/i;
 
 /**
  * Builds <prefix><YYMMDDHHmmss> and, when that number is already taken,
  * moves forward one second at a time until `isTaken` says it is free.
- * prefix: "I" invoice, "O" order, "P" payment.
+ * prefix: "B" bill, "O" order, "P" payment, "PU" purchase.
  */
 export async function nextStampNumber(params: {
-  prefix: "I" | "O" | "P";
+  prefix: "B" | "O" | "P" | "PU";
   date?: Date;
   isTaken: (candidate: string) => Promise<boolean>;
 }): Promise<string> {

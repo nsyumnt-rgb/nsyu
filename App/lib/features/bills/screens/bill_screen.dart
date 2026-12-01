@@ -16,6 +16,7 @@ import '../../../screens/customer_picker_screen.dart';
 import '../widgets/bill_items_list.dart';
 import '../widgets/bill_summary_card.dart';
 import '../widgets/bill_payment_section.dart';
+import '../../../widgets/product_grid_card.dart';
 
 class BillScreen extends StatefulWidget {
   const BillScreen({super.key});
@@ -562,7 +563,7 @@ class _BillScreenState extends State<BillScreen> {
                             style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
                           ),
                           Text(
-                            'ID: ${customer.id}',
+                            customer.mobile,
                             style: const TextStyle(
                                 fontSize: 11.5, color: Color(0xFF64748B)),
                           ),
@@ -1121,60 +1122,25 @@ class _BillScreenState extends State<BillScreen> {
                     ),
                   ),
                   Expanded(
-                    child: ListView.separated(
-                      controller: scrollCtrl,
-                      padding: const EdgeInsets.all(12),
-                      itemCount: prods.length,
-                      separatorBuilder: (_, __) => const Divider(height: 1),
-                      itemBuilder: (context, i) {
-                        final p = prods[i];
-                        final inBill = provider.billItemFor(p.code);
-                        return ListTile(
-                          title: Text(
-                            p.desc,
-                            style: const TextStyle(
-                              fontWeight: FontWeight.w600,
-                              fontSize: 13.5,
-                            ),
-                          ),
-                          subtitle: Text(
-                            'SKU: ${p.code} · Stock: ${p.stock}',
-                            style: const TextStyle(
-                              fontSize: 11.5,
-                              color: Color(0xFF64748B),
-                            ),
-                          ),
-                          trailing: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(
-                                '₹${_money.format(p.slPrice)}',
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w700,
-                                  color: AppColors.billGreen,
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              ElevatedButton(
-                                style: ElevatedButton.styleFrom(
-                                  backgroundColor: inBill != null
-                                      ? AppColors.billGreen
-                                      : AppColors.steelBlue,
-                                  foregroundColor: Colors.white,
-                                  visualDensity: VisualDensity.compact,
-                                  padding: const EdgeInsets.symmetric(
-                                      horizontal: 10, vertical: 4),
-                                ),
-                                onPressed: () {
-                                  provider.addToBill(p);
-                                  setModalState(() {});
-                                },
-                                child: Text(inBill != null ? '+ (${inBill.qty})' : 'Add'),
-                              ),
-                            ],
-                          ),
-                        );
-                      },
+                    child: LayoutBuilder(
+                      builder: (context, box) => GridView.builder(
+                        controller: scrollCtrl,
+                        padding: const EdgeInsets.fromLTRB(12, 8, 12, 16),
+                        gridDelegate: productGridDelegate(box.maxWidth, padding: 24),
+                        itemCount: prods.length,
+                        itemBuilder: (context, i) {
+                          final p = prods[i];
+                          final inBill = provider.billItemFor(p.code);
+                          return ProductGridCard.product(
+                            p,
+                            actionLabel: inBill != null ? 'Add (${inBill.qty})' : 'Add',
+                            onAction: () {
+                              provider.addToBill(p);
+                              setModalState(() {});
+                            },
+                          );
+                        },
+                      ),
                     ),
                   ),
                 ],

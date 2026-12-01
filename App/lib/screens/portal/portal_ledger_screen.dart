@@ -455,7 +455,7 @@ class _PortalLedgerScreenState extends State<PortalLedgerScreen> {
                                       children: [
                                         if (billNum != null && billNum.isNotEmpty) ...[
                                           Text(
-                                            '#$billNum',
+                                            billNum,
                                             style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: AppColors.navy900),
                                           ),
                                           const SizedBox(width: 6),

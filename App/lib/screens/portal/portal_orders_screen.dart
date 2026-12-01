@@ -246,7 +246,7 @@ class _PortalOrdersScreenState extends State<PortalOrdersScreen> {
                                           ),
                                           const SizedBox(width: 8),
                                           Text(
-                                            '#$orderNum',
+                                            '$orderNum',
                                             style: const TextStyle(
                                               fontWeight: FontWeight.w700,
                                               fontSize: 14.5,

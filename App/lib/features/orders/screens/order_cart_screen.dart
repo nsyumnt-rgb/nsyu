@@ -196,7 +196,7 @@ class _OrderCartScreenState extends State<OrderCartScreen> {
 
       final bill = SavedBill(
         id: DateTime.now().millisecondsSinceEpoch,
-        billNumber: newDocumentNumber('I'),
+        billNumber: newDocumentNumber('B'),
         customerName: custName,
         customerPhone: custPhone,
         date: DateTime.now(),

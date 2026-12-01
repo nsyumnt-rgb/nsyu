@@ -3,6 +3,7 @@ import { Op } from "sequelize";
 import {
   Sale,
   Order,
+  Purchase,
   CustomerLedger,
   Product,
   Customer,
@@ -27,11 +28,11 @@ export async function resolveReference(req: Request, res: Response) {
   const cleanRef = ref.replace(/^[#\s]+/, "").trim();
   const upper = cleanRef.toUpperCase();
 
-  // New-style numbers: I/O/P + YYMMDDHHmmss, e.g. I261201094924.
-  const stamp = /^([IOP])\d{12}$/.exec(upper)?.[1];
+  // New-style numbers: B/O/P/PU + YYMMDDHHmmss, e.g. B261201094924 (older bills use I).
+  const stamp = /^([IBOP])\d{12}$/.exec(upper)?.[1];
 
   // 1. Sales Invoice: starts with "INV" or has invoice-like structure
-  if (stamp === "I" || upper.startsWith("INV") || upper.includes("INV-")) {
+  if (stamp === "I" || stamp === "B" || upper.startsWith("INV") || upper.includes("INV-")) {
     const sale = await Sale.findOne({
       where: { owner_id: ownerId, [Op.or]: buildSaleLookupConditions(cleanRef) },
       attributes: ["id", "invoice_number", "total_amount", "customer_id", "status"],
@@ -67,6 +68,27 @@ export async function resolveReference(req: Request, res: Response) {
           route: `/app/orders/${order.id}`,
           title: `Order ${order.order_number}`,
           record: order,
+        },
+      });
+    }
+  }
+
+  // 1c. Purchase: PU + date-time, or older PUR000001
+  if (/^PU\d{12}$/.test(upper) || /^PUR-?\d+$/.test(upper)) {
+    const purchase = await Purchase.findOne({
+      where: { owner_id: ownerId, purchase_number: { [Op.in]: [cleanRef, upper] } },
+      attributes: ["id", "purchase_number", "total_amount", "supplier_id", "status"],
+    });
+    if (purchase) {
+      return res.json({
+        success: true,
+        data: {
+          type: "purchase",
+          id: purchase.id,
+          reference: purchase.purchase_number,
+          route: `/app/settings/inventory`,
+          title: `Purchase ${purchase.purchase_number}`,
+          record: purchase,
         },
       });
     }

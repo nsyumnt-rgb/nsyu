@@ -57,7 +57,7 @@ class _LoginScreenState extends State<LoginScreen> {
         _checkingConnection = false;
         _isConnected = health['success'] == true;
         if (_isConnected == true) {
-          _connectionDetails = 'Supabase PostgreSQL Connected';
+          _connectionDetails = 'Connected';
         } else {
           _connectionDetails = health['message']?.toString() ?? 'Unreachable';
         }

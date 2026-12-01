@@ -1,5 +1,6 @@
 import { QueryTypes, Transaction } from "sequelize";
 import { sequelize, Supplier, SupplierLedger, Purchase } from "../models";
+import { nextStampNumber } from "./referenceCode";
 
 export function round2(n: number): number {
   return Math.round((Number(n) + Number.EPSILON) * 100) / 100;
@@ -85,37 +86,15 @@ export async function postSupplierLedgerEntry(params: {
 }
 
 /** Per-shop sequential purchase number, e.g. PUR000012 (atomic, concurrency-safe). */
+/** Purchase number: "PU" + YYMMDDHHmmss in the shop timezone, e.g. PU261201094924. Older purchases keep PUR000001. */
 export async function nextPurchaseNumber(ownerId: number, shopId: number, t: Transaction): Promise<string> {
-  const replacements = { ownerId, scope: `PURCHASE_S${shopId}` };
-  // Upsert first (takes the row lock until the transaction commits), then read — portable across Postgres & SQLite tests.
-  await sequelize.query(
-    `INSERT INTO reference_counters (owner_id, scope, last_number, created_at, updated_at)
-     VALUES (:ownerId, :scope, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
-     ON CONFLICT (owner_id, scope)
-     DO UPDATE SET last_number = reference_counters.last_number + 1, updated_at = CURRENT_TIMESTAMP;`,
-    { replacements, transaction: t }
-  );
-  const rows: any[] = await sequelize.query(
-    `SELECT last_number FROM reference_counters WHERE owner_id = :ownerId AND scope = :scope;`,
-    { replacements, type: QueryTypes.SELECT, transaction: t }
-  );
-  let n = Number(rows[0]?.last_number ?? 1);
-  // Self-heal against any existing number (e.g. legacy rows) — same approach as utils/invoice.ts.
-  for (;;) {
-    const candidate = `PUR${String(n).padStart(6, "0")}`;
-    const taken = await Purchase.findOne({ where: { owner_id: ownerId, shop_id: shopId, purchase_number: candidate }, transaction: t });
-    if (!taken) {
-      if (n !== Number(rows[0]?.last_number ?? 1)) {
-        await sequelize.query(`UPDATE reference_counters SET last_number = :n WHERE owner_id = :ownerId AND scope = :scope;`, {
-          replacements: { ...replacements, n },
-          transaction: t,
-        });
-      }
-      return candidate;
-    }
-    n++;
-  }
+  return nextStampNumber({
+    prefix: "PU",
+    isTaken: async (candidate) =>
+      Boolean(await Purchase.findOne({ where: { owner_id: ownerId, purchase_number: candidate }, attributes: ["id"], transaction: t })),
+  });
 }
+
 
 const METHOD_ALIASES: Record<string, string> = {
   bank: "bank_transfer",

@@ -551,17 +551,6 @@ class _PortalMoreScreenState extends State<PortalMoreScreen> {
                       color: AppColors.textPrimary,
                     ),
                   ),
-                  if (cust?['id'] != null) ...[
-                    const Divider(height: 18, color: AppColors.border),
-                    _buildInfoRow(
-                      icon: Icons.badge_outlined,
-                      label: 'Customer ID',
-                      child: Text(
-                        '#${cust!['id']}',
-                        style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: AppColors.textSecondary),
-                      ),
-                    ),
-                  ],
                 ],
               ),
             ),

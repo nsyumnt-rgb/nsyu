@@ -131,7 +131,7 @@ class _BackupRestoreScreenState extends State<BackupRestoreScreen> {
           ],
         ),
         content: const Text(
-          'Warning: Restoring this backup will update matching existing records and insert new data into your Supabase database.\n\nThis operation cannot be undone. Are you sure you wish to proceed?',
+          'Warning: Restoring this backup will update matching existing records and add new data to your account.\n\nThis operation cannot be undone. Are you sure you wish to proceed?',
           style: TextStyle(fontSize: 14),
         ),
         actions: [
@@ -228,7 +228,7 @@ class _BackupRestoreScreenState extends State<BackupRestoreScreen> {
                   ),
                   const SizedBox(height: 8),
                   const Text(
-                    'Export all authorized business data including products, categories, customers, invoices, and payments directly from Supabase PostgreSQL.',
+                    'Export all authorized business data including products, categories, customers, invoices, and payments.',
                     style: TextStyle(fontSize: 13, color: AppColors.muted),
                   ),
                   const SizedBox(height: 16),

@@ -604,24 +604,10 @@ function BillingInner() {
             return (
               <div
                 key={p.id}
-                className={`group relative flex flex-col h-full bg-white rounded-2xl border p-3.5 sm:p-4 transition-all duration-200 hover:shadow-md hover:border-emerald-300 text-center shadow-2xs ${
+                className={`group relative flex flex-col h-full bg-white rounded-xl border overflow-hidden transition-all duration-200 hover:shadow-md hover:border-emerald-300 ${
                   inCart ? "border-emerald-400 ring-2 ring-emerald-500/15" : "border-slate-200/90"
                 }`}
               >
-                {/* Stock Badge at top-left: subtle, clean */}
-                <div className="absolute top-3 left-3 z-10">
-                  <span
-                    className={`text-[10px] sm:text-[10.5px] font-bold px-2 py-0.5 rounded-full border shadow-2xs tabular ${
-                      stock > 0
-                        ? "bg-white/95 text-slate-700 border-slate-200"
-                        : "bg-rose-50 text-rose-700 border-rose-200"
-                    }`}
-                    title={`Available Stock: ${stock}`}
-                  >
-                    {stock > 0 ? `Stock: ${stock}` : "Out of stock"}
-                  </span>
-                </div>
-
                 {/* Quick View Button at top-right */}
                 <button
                   type="button"
@@ -637,7 +623,7 @@ function BillingInner() {
                 </button>
 
                 {/* Product Image: top of card, larger and centered */}
-                <div className="relative w-full aspect-square max-h-40 sm:max-h-44 flex items-center justify-center overflow-hidden mb-2.5 bg-slate-50/50 rounded-xl group/img">
+                <div className="relative w-full aspect-square flex items-center justify-center overflow-hidden bg-white border-b border-slate-200 group/img">
                   <button
                     type="button"
                     onClick={() => addToCart(p)}
@@ -674,20 +660,20 @@ function BillingInner() {
                 <button
                   type="button"
                   onClick={() => addToCart(p)}
-                  className="block text-[13px] sm:text-[13.5px] font-bold text-slate-800 uppercase tracking-tight leading-snug line-clamp-1 hover:text-[#047857] transition text-center w-full cursor-pointer"
+                  className="block px-2.5 pt-2 text-[13px] font-bold text-slate-900 leading-snug line-clamp-2 min-h-[42px] hover:text-[#047857] transition text-left w-full cursor-pointer"
                   title={p.name}
                 >
                   {p.name}
                 </button>
 
                 {/* SKU: smaller, light-grey text */}
-                <div className="text-[10.5px] sm:text-[11px] text-slate-400 font-medium uppercase tracking-wider text-center mt-0.5">
-                  SKU: {p.sku || "N/A"}
+                <div className="px-2.5 text-[11px] text-slate-500 truncate mt-0.5">
+                  {[p.sku, p.category?.name].filter(Boolean).join(" · ")}
                 </div>
 
                 {/* Price & Discount: highlighted in bold, subtle red discount */}
-                <div className="mt-1.5 mb-3 flex items-center justify-center gap-1.5 flex-wrap">
-                  <span className="text-[15.5px] sm:text-[16.5px] font-extrabold text-slate-900 tabular">
+                <div className="px-2.5 mt-1.5 mb-2 flex items-center gap-1.5">
+                  <span className="text-[15px] font-extrabold text-slate-900 tabular-nums">
                     {"₹" + price.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                   </span>
                   {off > 0 && (
@@ -695,12 +681,20 @@ function BillingInner() {
                       {off}% off
                     </span>
                   )}
+                  <span
+                    className={`ml-auto shrink-0 text-[11px] font-bold px-1.5 py-0.5 rounded-md tabular-nums ${
+                      stock <= 5 ? "bg-rose-100 text-rose-700" : "bg-emerald-100 text-emerald-800"
+                    }`}
+                    title={`Available stock: ${stock}`}
+                  >
+                    {stock <= 0 ? "Out" : stock <= 5 ? `Low ${stock}` : stock}
+                  </span>
                 </div>
 
                 {/* Consistent green Add to Cart button at bottom */}
-                <div className="mt-auto w-full">
+                <div className="mt-auto w-full px-2.5 pb-2.5">
                   {inCart > 0 ? (
-                    <div className="flex items-center justify-between rounded-xl bg-[#047857] text-white h-10 px-1 shadow-xs w-full">
+                    <div className="flex items-center justify-between rounded-lg bg-[#047857] text-white h-8 px-1 shadow-xs w-full">
                       <button
                         type="button"
                         onClick={(e) => {
@@ -712,7 +706,7 @@ function BillingInner() {
                             usePosStore.getState().updateQuantity(p.id, current - 1);
                           }
                         }}
-                        className="w-10 h-full text-[18px] font-bold flex items-center justify-center cursor-pointer transition active:scale-95 hover:bg-black/10 rounded-lg"
+                        className="w-9 h-full text-[16px] font-bold flex items-center justify-center cursor-pointer transition active:scale-95 hover:bg-black/10 rounded-lg"
                         aria-label={`Remove one ${p.name}`}
                       >
                         −
@@ -727,7 +721,7 @@ function BillingInner() {
                           e.stopPropagation();
                           addToCart(p);
                         }}
-                        className="w-10 h-full text-[18px] font-bold disabled:opacity-40 flex items-center justify-center cursor-pointer transition active:scale-95 hover:bg-black/10 rounded-lg"
+                        className="w-9 h-full text-[16px] font-bold disabled:opacity-40 flex items-center justify-center cursor-pointer transition active:scale-95 hover:bg-black/10 rounded-lg"
                         aria-label={`Add one more ${p.name}`}
                       >
                         +
@@ -739,10 +733,10 @@ function BillingInner() {
                       disabled={stock <= 0}
                       onClick={() => addToCart(p)}
                       aria-label={`Add ${p.name} to cart`}
-                      className="h-10 rounded-xl bg-[#047857] hover:bg-[#064E3B] text-white text-[13px] sm:text-[13.5px] font-bold inline-flex items-center justify-center gap-2 shadow-xs transition active:scale-[0.98] disabled:bg-slate-200 disabled:text-slate-400 disabled:shadow-none w-full cursor-pointer"
+                      className="h-8 rounded-lg bg-[#047857] hover:bg-[#064E3B] text-white text-xs font-bold inline-flex items-center justify-center gap-2 shadow-xs transition active:scale-[0.98] disabled:bg-slate-200 disabled:text-slate-400 disabled:shadow-none w-full cursor-pointer"
                     >
                       <Icon name="cart" className="w-4 h-4" />
-                      <span>{stock <= 0 ? "Out of Stock" : "Add to Cart"}</span>
+                      <span>{stock <= 0 ? "Out of stock" : "Add"}</span>
                     </button>
                   )}
                 </div>

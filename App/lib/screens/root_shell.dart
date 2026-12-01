@@ -10,10 +10,11 @@ import '../theme/app_theme.dart';
 import '../widgets/app_bottom_nav.dart';
 import 'bills_list_screen.dart';
 import 'catalog_screen.dart';
+import 'ledger_screen.dart';
 import 'orders_screen.dart';
 
 /// Root shell with the website's main sections as bottom tabs:
-/// 0 Dashboard · 1 Billing · 2 Products · 3 Orders · More (drawer).
+/// bar: Ledger · Billing · Products · Orders · More (drawer); Dashboard opens from More.
 /// The shell draws the one persistent bottom bar; tabs keep their state.
 class RootShell extends StatefulWidget {
   const RootShell({super.key});
@@ -23,7 +24,7 @@ class RootShell extends StatefulWidget {
 }
 
 class _RootShellState extends State<RootShell> {
-  int _index = AppTab.dashboard;
+  int _index = AppTab.ledger;
 
   /// Announcement text the user hid this session.
   static String? _hiddenAnnouncement;
@@ -62,7 +63,8 @@ class _RootShellState extends State<RootShell> {
 
     // If the open tab was hidden (permission or display setting), move to the first one left.
     var index = _index;
-    if (!tabs.any((t) => t.index == index)) {
+    // Dashboard is not in the bar but stays open when chosen from More.
+    if (index != AppTab.dashboard && !tabs.any((t) => t.index == index)) {
       index = tabs.first.index;
       WidgetsBinding.instance.addPostFrameCallback((_) => _goTo(index));
     }
@@ -96,6 +98,7 @@ class _RootShellState extends State<RootShell> {
                     BillsListScreen(onNavigate: _goTo),
                     CatalogScreen(onNavigate: _goTo),
                     OrdersScreen(onNavigate: _goTo),
+                    LedgerScreen(onNavigate: _goTo),
                   ],
                 ),
               ),

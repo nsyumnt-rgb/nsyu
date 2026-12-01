@@ -10,8 +10,8 @@ import '../../../widgets/app_bottom_nav.dart';
 import '../../../screens/edit_product_screen.dart';
 import '../../../theme/app_theme.dart';
 import '../widgets/charger_illustration.dart';
-import '../widgets/inventory_card_item.dart';
 import '../widgets/inventory_spreadsheet_table.dart';
+import '../../../widgets/product_grid_card.dart';
 
 class InventoryScreen extends StatefulWidget {
   final ValueChanged<int>? onNavigate;
@@ -666,32 +666,33 @@ class _InventoryScreenState extends State<InventoryScreen> {
                     )
                   : (totalItems == 0
                       ? _buildEmptyState()
-                      : ListView.separated(
-                          padding: const EdgeInsets.fromLTRB(12, 10, 12, 80),
-                          itemCount: totalItems,
-                          separatorBuilder: (_, __) => const SizedBox(height: 14),
-                          itemBuilder: (ctx, idx) {
-                            final item = filtered[idx];
-                            return InventoryCardItem(
-                              item: item,
-                              selectedThumbnail: _selectedThumbnail,
-                              isFavorite: _favorites.contains(item.code),
-                              qtyText: '${_qty[item.code] ?? 1}',
-                              onSelectThumbnail: (thumbIdx) =>
-                                  setState(() => _selectedThumbnail = thumbIdx),
-                              onToggleFavorite: () => setState(() {
-                                    if (!_favorites.remove(item.code)) _favorites.add(item.code);
-                                  }),
-                              onFullscreenImage: () => _openFullscreenImage(item),
-                              onIncrementQty: () => setState(() => _qty[item.code] = (_qty[item.code] ?? 1) + 1),
-                              onDecrementQty: () => setState(() {
-                                final v = _qty[item.code] ?? 1;
-                                if (v > 1) _qty[item.code] = v - 1;
-                              }),
-                              onAddToBill: () => _addToBill(item),
-                              onEditProduct: () => _onEditProduct(item),
-                            );
-                          },
+                      : LayoutBuilder(
+                          builder: (ctx, box) => GridView.builder(
+                            padding: const EdgeInsets.fromLTRB(12, 10, 12, 80),
+                            gridDelegate: productGridDelegate(box.maxWidth, padding: 24),
+                            itemCount: totalItems,
+                            itemBuilder: (ctx, idx) {
+                              final item = filtered[idx];
+                              return ProductGridCard(
+                                name: item.name,
+                                spec: ProductGridCard.specLine([item.specs, item.code, item.category]),
+                                imageUrl: item.imageUrl,
+                                price: item.slPrice,
+                                stock: item.qty,
+                                onTap: () => _openFullscreenImage(item),
+                                isFav: _favorites.contains(item.code),
+                                onToggleFav: () => setState(() {
+                                  if (!_favorites.remove(item.code)) _favorites.add(item.code);
+                                }),
+                                actionLabel: 'Edit',
+                                actionIcon: Icons.edit_outlined,
+                                onAction: () => _onEditProduct(item),
+                                secondaryIcon: Icons.add_shopping_cart_rounded,
+                                secondaryTooltip: 'Add to bill',
+                                onSecondary: () => _addToBill(item),
+                              );
+                            },
+                          ),
                         )),
             ),
           ],

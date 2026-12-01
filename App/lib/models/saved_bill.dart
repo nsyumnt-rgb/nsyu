@@ -43,9 +43,9 @@ extension BillStatusLabel on BillStatus {
 
 /// New-style numbers: I (invoice), O (order), P (payment) + YYMMDDHHmmss,
 /// e.g. I261201094924. Older records keep INV000017 / ORD000005 / RCP-...
-final RegExp stampNumberPattern = RegExp(r'^[IOP]\d{12}$', caseSensitive: false);
+final RegExp stampNumberPattern = RegExp(r'^(?:[IBOP]|PU)\d{12}$', caseSensitive: false);
 
-/// A number in the new format for [prefix] ('I', 'O' or 'P') at [at] (now).
+/// A number in the new format for [prefix] ('B', 'O', 'P' or 'PU') at [at] (now).
 String newDocumentNumber(String prefix, [DateTime? at]) {
   final d = at ?? DateTime.now();
   String two(int n) => n.toString().padLeft(2, '0');

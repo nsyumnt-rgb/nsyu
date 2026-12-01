@@ -166,12 +166,12 @@ class _ShopSettingsScreenState extends State<ShopSettingsScreen> {
                           child: Text('Only the shop owner can change these settings.', style: TextStyle(color: AppColors.textSecondary)),
                         ),
                       _section('INVOICE', [
-                        // Numbers are made by the server: I/O/P + date and time.
+                        // Numbers are made by the server: B/O/P/PU + date and time.
                         const Padding(
                           padding: EdgeInsets.symmetric(vertical: 4),
                           child: Text(
                             'Bill numbers are made automatically from the date and time: '
-                            'I + YYMMDDHHMMSS, e.g. I261201094924. Orders start with O and payments with P.',
+                            'B + YYMMDDHHMMSS, e.g. B261201094924. Orders start with O, payments with P and purchases with PU.',
                             style: TextStyle(color: AppColors.textSecondary, height: 1.4),
                           ),
                         ),

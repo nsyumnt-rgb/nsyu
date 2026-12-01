@@ -95,7 +95,7 @@ class _StockScreenState extends State<StockScreen> {
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text('${(m['product'] as Map?)?['name'] ?? 'Product #${m['product_id']}'}',
+                    Text('${(m['product'] as Map?)?['name'] ?? 'Product'}',
                         style: const TextStyle(fontWeight: FontWeight.w700), overflow: TextOverflow.ellipsis),
                     Text(
                       [_typeLabel('${m['type']}'), if (when != null) DateFormat('d MMM, h:mm a').format(when.toLocal()), if ((m['notes'] ?? '').toString().isNotEmpty) m['notes']].join(' · '),

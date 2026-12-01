@@ -8,7 +8,7 @@ import '../screens/bill_detail_screen.dart';
 import '../screens/bill_screen.dart';
 import '../screens/customer_ledger_detail_screen.dart';
 import '../screens/inventory_screen.dart';
-import '../screens/ledger_screen.dart';
+import 'app_tabs.dart';
 import '../screens/order_cart_screen.dart';
 import '../screens/order_detail_screen.dart';
 import '../screens/payment_detail_screen.dart';
@@ -31,15 +31,8 @@ class AppNavigation {
     currentTabNotifier.value = tabIndex;
   }
 
-  /// Opens Customers & Khata (the customer ledger list). It is in the More
-  /// menu now, like the website's Customers item, so it opens on top.
-  static void openLedger(BuildContext context) {
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (ctx) => LedgerScreen(onNavigate: (i) => toTab(ctx, i)),
-      ),
-    );
-  }
+  /// Opens Customers & Khata (the customer ledger list), now a bottom tab.
+  static void openLedger(BuildContext context) => toTab(context, AppTab.ledger);
 
   /// Opens the Product Details screen by model or SKU
   static void openProductDetails(BuildContext context, {Product? product, String? productCode}) {

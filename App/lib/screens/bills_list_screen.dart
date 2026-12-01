@@ -93,7 +93,7 @@ class _BillsListScreenState extends State<BillsListScreen> {
       if (!_matchesQuery(b, query)) return false;
       switch (_status) {
         case 'Paid':
-          return _paid(b);
+          return _paid(b) && b.status != BillStatus.cancelled && b.status != BillStatus.returned;
         case 'Partial':
           return _partial(b);
         case 'Unpaid':
@@ -237,10 +237,15 @@ class _BillsListScreenState extends State<BillsListScreen> {
       title: name,
       subtitle: '${b.displayBillNumber} · ${_dateFormat.format(b.date)}',
       meta: [
-        Pill(
-          paid ? 'Paid' : (partial ? 'Partial' : 'Unpaid'),
-          tone: paid ? Tone.success : (partial ? Tone.warning : Tone.danger),
-        ),
+        if (b.status == BillStatus.cancelled)
+          const Pill('Cancelled', tone: Tone.neutral)
+        else if (b.status == BillStatus.returned)
+          const Pill('Returned', tone: Tone.neutral)
+        else
+          Pill(
+            paid ? 'Paid' : (partial ? 'Partial' : 'Unpaid'),
+            tone: paid ? Tone.success : (partial ? Tone.warning : Tone.danger),
+          ),
         Pill('$items ${items == 1 ? 'item' : 'items'}', icon: Icons.shopping_bag_outlined),
       ],
       value: _money.format(b.total),

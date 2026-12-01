@@ -206,7 +206,7 @@ class _TransferTile extends StatelessWidget {
       onTap: onTap,
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
-          Expanded(child: Text('${t['transfer_no'] ?? '#${t['id']}'}', style: const TextStyle(fontWeight: FontWeight.w800))),
+          Expanded(child: Text('${t['transfer_no'] ?? 'Transfer'}', style: const TextStyle(fontWeight: FontWeight.w800))),
           BizPill(_statusLabel[status] ?? status, color: _statusColor(status)),
         ]),
         const SizedBox(height: 4),
@@ -364,7 +364,7 @@ class _TransferDetailScreenState extends State<TransferDetailScreen> {
                       BizCard(
                         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                           Row(children: [
-                            Expanded(child: Text('${t['transfer_no'] ?? '#${t['id']}'}', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16))),
+                            Expanded(child: Text('${t['transfer_no'] ?? 'Transfer'}', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16))),
                             BizPill(_statusLabel[status] ?? status, color: _statusColor(status)),
                           ]),
                           const Divider(height: 20),
