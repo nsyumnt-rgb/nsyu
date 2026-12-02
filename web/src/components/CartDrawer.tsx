@@ -271,7 +271,7 @@ export default function CartDrawer() {
                                 className="relative w-16 h-16 rounded-xl bg-slate-100 flex items-center justify-center shrink-0 overflow-hidden border border-slate-200/50"
                               >
                                 {it.imageUrl ? (
-                                  <img
+                                  <img loading="lazy" decoding="async"
                                     src={resolveAssetUrl(it.imageUrl) ?? undefined}
                                     alt=""
                                     className="w-full h-full object-contain p-1.5 mix-blend-multiply"

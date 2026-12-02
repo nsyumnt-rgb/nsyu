@@ -72,7 +72,7 @@ export default function MarketCategorySidebar({
               >
                 <div className="flex items-center gap-2.5 min-w-0">
                   {cat.imageUrl ? (
-                    <img
+                    <img loading="lazy" decoding="async"
                       src={resolveAssetUrl(cat.imageUrl) ?? undefined}
                       alt={cat.name}
                       className="w-5 h-5 object-cover rounded-md shrink-0 bg-slate-50 border border-slate-100"

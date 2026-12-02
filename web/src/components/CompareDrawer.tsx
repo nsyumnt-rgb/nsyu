@@ -21,7 +21,7 @@ export default function CompareDrawer() {
               title={item.name}
             >
               {item.imageUrl ? (
-                <img src={resolveAssetUrl(item.imageUrl) || ""} alt="" className="w-full h-full object-contain p-0.5" />
+                <img loading="lazy" decoding="async" src={resolveAssetUrl(item.imageUrl) || ""} alt="" className="w-full h-full object-contain p-0.5" />
               ) : (
                 <span className="text-[9px] font-bold text-navy-900">{item.name.slice(0, 2)}</span>
               )}
@@ -99,7 +99,7 @@ export default function CompareDrawer() {
                         </button>
                         <div className="relative overflow-hidden aspect-square w-28 h-28 mx-auto rounded-2xl bg-[#F3F4F2] p-2 flex items-center justify-center mb-3">
                           {item.imageUrl ? (
-                            <img src={resolveAssetUrl(item.imageUrl) || ""} alt="" className="w-full h-full object-contain mix-blend-multiply" />
+                            <img loading="lazy" decoding="async" src={resolveAssetUrl(item.imageUrl) || ""} alt="" className="w-full h-full object-contain mix-blend-multiply" />
                           ) : (
                             <ProductPlaceholder name={item.name} category={item.category} brand={item.brand} />
                           )}

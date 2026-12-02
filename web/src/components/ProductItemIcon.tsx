@@ -44,7 +44,7 @@ export default function ProductItemIcon({
       <div
         className={`${sizeClasses} bg-white border border-gray-200 flex items-center justify-center shrink-0 shadow-xs overflow-hidden ${className}`}
       >
-        <img
+        <img loading="lazy" decoding="async"
           src={resolveAssetUrl(imageUrl) ?? undefined}
           alt={name}
           className="w-full h-full object-contain"

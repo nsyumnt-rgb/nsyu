@@ -7,6 +7,8 @@ services:
     rootDir: api
     buildCommand: npm install --include=dev && npm run build
     startCommand: npm run start
+    # Liveness only: answers without touching the database (see api/src/utils/health.ts).
+    # /api/ready checks the database and returns 503 when it is unreachable.
     healthCheckPath: /api/health
     envVars:
       - key: NODE_ENV
@@ -39,5 +41,12 @@ services:
       # Email goes through the Cloudflare relay (relay/) because Render free blocks SMTP ports.
       - key: EMAIL_RELAY_URL
         value: https://nsyu-email-relay.nsyu-email-relay.workers.dev/send
+      # Secret: set in the Render dashboard only (it was committed earlier, so rotate it).
       - key: EMAIL_RELAY_SECRET
-        value: 8fedfb27bab2081336f54f98405474fc34c59de74000c2d52c34399ede0fdc5d
+        sync: false
+      # Optional tuning (defaults shown): log queries slower than this; lower the
+      # pool if the MySQL host limits connections per user.
+      - key: DB_SLOW_QUERY_MS
+        value: "1000"
+      - key: DB_POOL_MAX
+        value: "10"

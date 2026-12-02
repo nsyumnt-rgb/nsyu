@@ -757,7 +757,7 @@ function SettingsInner() {
                   />
                   <div className="w-20 h-20 rounded-xl overflow-hidden bg-white border border-slate-200 flex items-center justify-center relative group shadow-2xs">
                     {settings.businessLogo ? (
-                      <img src={settings.businessLogo} alt="Business Logo" className="w-full h-full object-cover" />
+                      <img decoding="async" src={settings.businessLogo} alt="Business Logo" className="w-full h-full object-cover" />
                     ) : (
                       <div className="text-center p-2 text-slate-400">
                         <span className="text-xl">🏪</span>

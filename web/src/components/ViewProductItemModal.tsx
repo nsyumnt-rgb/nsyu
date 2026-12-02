@@ -157,7 +157,7 @@ export default function ViewProductItemModal({
           <div className="p-4 sm:p-6 md:border-r border-slate-100">
             <div className="relative aspect-square w-full bg-slate-50 rounded-2xl border border-slate-100 flex items-center justify-center overflow-hidden">
               {activeUrl ? (
-                <img src={activeUrl} alt={product.name} className="max-h-full max-w-full object-contain p-4" />
+                <img decoding="async" src={activeUrl} alt={product.name} className="max-h-full max-w-full object-contain p-4" />
               ) : (
                 <div className="flex flex-col items-center text-slate-400 text-center px-6">
                   <svg className="w-12 h-12 mb-2" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
@@ -191,7 +191,7 @@ export default function ViewProductItemModal({
                           : "border-slate-200 hover:border-slate-300 opacity-70 hover:opacity-100"
                       }`}
                     >
-                      <img src={resolveAssetUrl(img.url) || undefined} alt="" className="w-full h-full object-contain" />
+                      <img decoding="async" src={resolveAssetUrl(img.url) || undefined} alt="" className="w-full h-full object-contain" />
                     </button>
                   );
                 })}

@@ -168,7 +168,7 @@ export default function PosCartDrawer() {
                   {/* Thumbnail */}
                   <div className="w-[52px] h-[52px] rounded-xl bg-slate-50 overflow-hidden shrink-0 border border-slate-200/60 flex items-center justify-center p-1">
                     {photo ? (
-                      <img
+                      <img loading="lazy" decoding="async"
                         src={resolveAssetUrl(photo) ?? undefined}
                         alt={p.name}
                         className="w-full h-full object-contain"

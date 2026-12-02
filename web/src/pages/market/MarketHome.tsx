@@ -221,7 +221,7 @@ export default function MarketHome() {
                 <Link to={slide.buttonLink} className="relative flex items-center justify-center z-10 shrink-0" aria-label={slide.title}>
                   <div className="w-56 h-56 sm:w-64 sm:h-64 rounded-full bg-white/85 backdrop-blur-xs p-6 flex items-center justify-center shadow-lg border border-emerald-100 overflow-hidden">
                     {slide.image ? (
-                      <img
+                      <img decoding="async"
                         key={slide.key}
                         src={slide.image}
                         alt={slide.title}
@@ -301,7 +301,7 @@ export default function MarketHome() {
                     >
                       <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-xl flex items-center justify-center overflow-hidden bg-slate-50/50">
                         {src ? (
-                          <img
+                          <img decoding="async"
                             src={src}
                             alt={cat.name}
                             loading="lazy"

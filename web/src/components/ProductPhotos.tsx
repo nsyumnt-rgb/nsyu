@@ -248,7 +248,7 @@ export default function ProductPhotos({
 
               {/* Center Image */}
               <div className="flex-1 w-full bg-slate-50 flex items-center justify-center overflow-hidden p-1">
-                <img
+                <img decoding="async"
                   src={resolveAssetUrl(im.url) || ""}
                   alt={`Product photo ${ordinal}`}
                   className="w-full h-full object-contain transition duration-200 group-hover:scale-105"

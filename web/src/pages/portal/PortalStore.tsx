@@ -94,7 +94,7 @@ export default function PortalStore() {
                   return (
                     <Link key={c.id} to={`/portal/catalog?category=${c.id}`} className="group snap-start shrink-0 w-[104px] sm:w-[124px] rounded-2xl bg-white ring-1 ring-slate-200/70 px-2 pt-4 pb-3 flex flex-col items-center text-center transition hover:-translate-y-0.5 hover:shadow-md hover:ring-brand-200">
                       <span className={`w-[68px] h-[68px] sm:w-20 sm:h-20 rounded-full overflow-hidden flex items-center justify-center transition group-hover:scale-105 ${img ? "bg-[#F3F4F2]" : `bg-gradient-to-br ${t.bg} ${t.fg}`}`}>
-                        {img ? <img src={img} alt="" loading="lazy" className="w-[78%] h-[78%] object-contain mix-blend-multiply" /> : <KindIcon kind={productKind(c.name)} className="w-8 h-8" />}
+                        {img ? <img decoding="async" src={img} alt="" loading="lazy" className="w-[78%] h-[78%] object-contain mix-blend-multiply" /> : <KindIcon kind={productKind(c.name)} className="w-8 h-8" />}
                       </span>
                       <span className="mt-2.5 text-[12.5px] sm:text-[13px] font-semibold text-navy-900 leading-tight line-clamp-2 capitalize">{c.name.toLowerCase()}</span>
                       {(c as any).productCount !== undefined && <span className="text-[11.5px] text-slate-400 tabular">{(c as any).productCount} item{(c as any).productCount === 1 ? "" : "s"}</span>}
@@ -171,7 +171,7 @@ function BannerSlider({ slides, shopName, address, loading }: { slides: Slide[];
           {slides.map((s, k) =>
             s.kind === "banner" ? (
               <div key={k} className="relative shrink-0 w-full min-h-[260px] sm:min-h-[320px]" aria-hidden={k !== idx}>
-                <img src={resolveAssetUrl(s.url) || ""} alt={`${shopName} banner`} className="absolute inset-0 w-full h-full object-cover" />
+                <img loading="lazy" decoding="async" src={resolveAssetUrl(s.url) || ""} alt={`${shopName} banner`} className="absolute inset-0 w-full h-full object-cover" />
                 <div aria-hidden className="absolute inset-0 bg-gradient-to-t from-black/55 via-black/10 to-transparent" />
                 <div className="absolute left-6 sm:left-20 bottom-10 right-6 text-white">
                   <div className="text-[22px] sm:text-[30px] font-bold tracking-tight drop-shadow">{shopName}</div>
@@ -222,7 +222,7 @@ function SlideContent({ slide, shopName, address }: { slide: Slide; shopName: st
           {slide.products.length > 0 ? (
             <div className="relative w-full max-w-[340px] aspect-[4/3]">
               {slide.products.map((p, k) => (
-                <img
+                <img loading="lazy" decoding="async"
                   key={p.id}
                   src={primaryImage(p) ?? undefined}
                   alt=""
@@ -261,7 +261,7 @@ function SlideContent({ slide, shopName, address }: { slide: Slide; shopName: st
       </div>
       <div className="relative hidden sm:flex items-center justify-center h-full">
         <span className="relative w-full max-w-[300px] aspect-square rounded-full bg-white/70 ring-8 ring-white/60 shadow-xl overflow-hidden">
-          {img ? <img src={img} alt="" className="absolute inset-0 w-full h-full object-contain p-[14%] mix-blend-multiply" /> : <ProductPlaceholder name={p.name} category={p.category?.name} brand={p.brand} />}
+          {img ? <img loading="lazy" decoding="async" src={img} alt="" className="absolute inset-0 w-full h-full object-contain p-[14%] mix-blend-multiply" /> : <ProductPlaceholder name={p.name} category={p.category?.name} brand={p.brand} />}
         </span>
       </div>
     </>

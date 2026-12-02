@@ -276,7 +276,7 @@ export default function MarketProduct() {
         <div>
           <div className="relative aspect-square rounded-[22px] bg-[#F3F4F2] overflow-hidden flex items-center justify-center">
             {gallery.length ? (
-              <img src={gallery[img]} alt={item.name} className="w-full h-full object-contain p-[10%] mix-blend-multiply" />
+              <img decoding="async" src={gallery[img]} alt={item.name} className="w-full h-full object-contain p-[10%] mix-blend-multiply" />
             ) : (
               <ProductPlaceholder name={item.name} category={item.category} brand={item.brand} />
             )}
@@ -305,7 +305,7 @@ export default function MarketProduct() {
                   aria-label={`Image ${i + 1}`}
                   className={`aspect-square rounded-xl bg-[#EEEEEE] ring-2 ${i === img ? "ring-brand-600" : "ring-transparent hover:ring-slate-300"}`}
                 >
-                  <img src={src} alt="" className="w-full h-full object-contain p-2 mix-blend-multiply" />
+                  <img decoding="async" src={src} alt="" className="w-full h-full object-contain p-2 mix-blend-multiply" />
                 </button>
               ))}
             </div>

@@ -160,7 +160,7 @@ export function ProductCard({
       <div className="relative w-full aspect-square max-h-48 sm:max-h-52 flex items-center justify-center overflow-hidden mb-3 group/img">
         <Link ref={imgBox} to={href} className="w-full h-full flex items-center justify-center" aria-label={`View ${product.name}`}>
           {img && !imgFailed ? (
-            <img
+            <img decoding="async"
               src={img}
               alt={product.name}
               loading="lazy"
@@ -344,7 +344,7 @@ export function CatalogCard({
         <div className="relative w-24 h-24 sm:w-28 sm:h-28 shrink-0 rounded-xl bg-[#F3F4F2] overflow-hidden flex items-center justify-center group/img">
           <Link ref={imgBox} to={href} className="w-full h-full flex items-center justify-center" aria-label={`View ${product.name}`}>
             {img && !imgFailed ? (
-              <img
+              <img decoding="async"
                 src={img}
                 alt={product.name}
                 loading="lazy"
@@ -419,7 +419,7 @@ export function CatalogCard({
       <div className="relative w-full aspect-square max-h-48 sm:max-h-52 flex items-center justify-center overflow-hidden mb-3 group/img">
         <Link ref={imgBox} to={href} className="w-full h-full flex items-center justify-center" aria-label={`View ${product.name}`}>
           {img && !imgFailed ? (
-            <img
+            <img decoding="async"
               src={img}
               alt={product.name}
               loading="lazy"

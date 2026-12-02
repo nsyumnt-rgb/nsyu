@@ -666,7 +666,7 @@ function BillingInner() {
                     title={`Add ${p.name} to cart`}
                   >
                     {img ? (
-                      <img
+                      <img decoding="async"
                         src={img}
                         alt={p.name}
                         loading="lazy"

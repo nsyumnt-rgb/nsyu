@@ -325,7 +325,7 @@ export default function AdminCategories() {
                           title="Click to change or upload category icon"
                         >
                           {resolvedImg ? (
-                            <img
+                            <img loading="lazy" decoding="async"
                               src={resolvedImg || undefined}
                               alt={cat.name}
                               className="w-full h-full object-contain p-1 group-hover:scale-110 transition-transform"
@@ -605,7 +605,7 @@ export default function AdminCategories() {
               <div className="flex flex-col items-center justify-center p-4 border-2 border-dashed border-slate-300 rounded-2xl bg-slate-50 hover:bg-slate-100 transition">
                 {uploadPreview ? (
                   <div className="relative mb-3">
-                    <img
+                    <img loading="lazy" decoding="async"
                       src={uploadPreview}
                       alt="Preview"
                       className="w-20 h-20 object-contain p-2 bg-white rounded-xl border border-slate-200 shadow-2xs"

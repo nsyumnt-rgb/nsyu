@@ -163,7 +163,7 @@ export default function PortalProduct() {
             onMouseLeave={() => setZoom(null)}
           >
             {images.length > 0 ? (
-              <img
+              <img decoding="async"
                 src={images[activeImg]}
                 alt={product.name}
                 className="w-full h-full object-contain p-[10%] mix-blend-multiply transition-transform duration-200 ease-out"
@@ -196,7 +196,7 @@ export default function PortalProduct() {
                   className={`aspect-square rounded-xl bg-[#EEEEEE] overflow-hidden ring-2 transition ${i === activeImg ? "ring-brand-600" : "ring-transparent hover:ring-slate-300"}`}
                   aria-label={`Image ${i + 1}`}
                 >
-                  <img src={src} alt="" className="w-full h-full object-contain p-2 mix-blend-multiply" />
+                  <img decoding="async" src={src} alt="" className="w-full h-full object-contain p-2 mix-blend-multiply" />
                 </button>
               ))}
             </div>

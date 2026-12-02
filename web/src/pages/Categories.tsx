@@ -377,7 +377,7 @@ export default function Categories() {
                         <div className="flex items-center gap-3">
                           {c.image_url ? (
                             <div className="relative group w-12 h-12 rounded-xl overflow-hidden border border-slate-200 bg-slate-50 shrink-0">
-                              <img
+                              <img loading="lazy" decoding="async"
                                 src={resolveAssetUrl(c.image_url) ?? undefined}
                                 alt={c.name}
                                 className="w-full h-full object-cover"
@@ -495,7 +495,7 @@ export default function Categories() {
                   <div className="flex items-center gap-3">
                     {c.image_url ? (
                       <div className="w-12 h-12 rounded-xl overflow-hidden border border-slate-200 bg-slate-50 shrink-0">
-                        <img
+                        <img loading="lazy" decoding="async"
                           src={resolveAssetUrl(c.image_url) ?? undefined}
                           alt={c.name}
                           className="w-full h-full object-cover"
@@ -685,7 +685,7 @@ export default function Categories() {
                 <div className="flex items-center gap-3">
                   {formImagePreview ? (
                     <div className="w-16 h-16 rounded-xl overflow-hidden border border-slate-200 bg-slate-50 shrink-0">
-                      <img
+                      <img loading="lazy" decoding="async"
                         src={formImagePreview}
                         alt="Preview"
                         className="w-full h-full object-cover"

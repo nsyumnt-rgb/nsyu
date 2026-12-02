@@ -89,7 +89,7 @@ export default function CartDrawer() {
                 return (
                   <li key={it.productId} className="py-4 flex gap-3.5">
                     <Link to={`/portal/product/${it.productId}`} onClick={close} className="relative w-[72px] h-[72px] rounded-xl bg-[#F3F4F2] overflow-hidden shrink-0">
-                      {img ? <img src={img} alt="" className="absolute inset-0 w-full h-full object-contain p-1.5 mix-blend-multiply" /> : <ProductPlaceholder name={it.name || ""} brand={it.brand} compact />}
+                      {img ? <img loading="lazy" decoding="async" src={img} alt="" className="absolute inset-0 w-full h-full object-contain p-1.5 mix-blend-multiply" /> : <ProductPlaceholder name={it.name || ""} brand={it.brand} compact />}
                     </Link>
                     <div className="min-w-0 flex-1">
                       <Link to={`/portal/product/${it.productId}`} onClick={close} className="text-[13.5px] font-semibold text-navy-900 leading-snug line-clamp-2 hover:text-brand-700">{it.name || "Product no longer available"}</Link>

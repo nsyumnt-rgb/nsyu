@@ -175,7 +175,7 @@ export default function MarketCard({
         {/* Product Image Link */}
         <Link to={href} className="w-full h-full flex items-center justify-center">
           {img && !failed ? (
-            <img
+            <img decoding="async"
               src={img}
               alt={listing.name}
               loading="lazy"

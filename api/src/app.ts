@@ -1,6 +1,7 @@
 import express from "express";
 import cors from "cors";
 import helmet from "helmet";
+import compression from "compression";
 import morgan from "morgan";
 import path from "path";
 
@@ -34,9 +35,14 @@ import messagingRoutes from "./routes/messagingRoutes";
 import giftCardRoutes from "./routes/giftCardRoutes";
 import ticketRoutes from "./routes/ticketRoutes";
 import { errorHandler } from "./middleware/errorHandler";
-import { sequelize } from "./models";
+import { liveness, readiness } from "./utils/health";
+import { apiCacheHeaders, serverTiming } from "./middleware/cacheHeaders";
 
 const app = express();
+
+// Render sits in front of the app; trust its proxy so req.ip / req.secure are right.
+app.set("trust proxy", 1);
+app.disable("x-powered-by");
 
 app.use(helmet({ crossOriginResourcePolicy: false })); // allow <img> tags to load /uploads from the frontend's origin
 
@@ -68,6 +74,9 @@ app.use(cors({
   // can't create a duplicate. Without it here, browsers block those requests (CORS preflight).
   allowedHeaders: ["Content-Type", "Authorization", "X-Requested-With", "X-Idempotency-Key"]
 }));
+// gzip JSON and PDFs; tiny responses and server-sent events are left alone
+app.use(compression({ threshold: 1024 }));
+app.use(serverTiming);
 app.use(
   express.json({
     // The WhatsApp webhook signature (X-Hub-Signature-256) is computed over the raw body
@@ -83,23 +92,20 @@ if (process.env.NODE_ENV !== "test") {
 // Serves product images uploaded via multer (see middleware/upload.ts)
 app.use("/uploads", express.static(path.join(__dirname, "..", "uploads")));
 
+// Liveness: fast, never waits on the database (Render health check, keep-awake ping).
 app.get(["/", "/api", "/health", "/api/health"], async (_req, res) => {
-  try {
-    await sequelize.authenticate();
-    return res.json({
-      success: true,
-      message: "NSYU Business API is running",
-      status: "connected",
-    });
-  } catch (err: any) {
-    console.error("Database health check failed:", err.message);
-    return res.status(503).json({
-      success: false,
-      message: "Database service unavailable",
-      status: "disconnected",
-    });
-  }
+  res.setHeader("Cache-Control", "no-store");
+  return res.json(await liveness());
 });
+
+// Readiness: checks the database right now; 503 when it is unreachable.
+app.get(["/ready", "/api/ready"], async (_req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  const { ok, body } = await readiness();
+  return res.status(ok ? 200 : 503).json(body);
+});
+
+app.use("/api", apiCacheHeaders);
 
 app.use("/api/auth", authRoutes);
 app.use("/api/shops", shopRoutes);

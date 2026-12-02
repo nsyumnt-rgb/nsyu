@@ -194,7 +194,7 @@ export default function ShopBannerCard() {
           </div>
         ) : src ? (
           <>
-            <img src={src} alt="Store banner" className="w-full h-full object-cover group-hover:opacity-90 transition-opacity" />
+            <img decoding="async" src={src} alt="Store banner" className="w-full h-full object-cover group-hover:opacity-90 transition-opacity" />
             <div className="absolute inset-0 bg-slate-950/40 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col items-center justify-center gap-1.5 text-white text-xs font-semibold">
               <span className="w-9 h-9 rounded-full bg-white/20 backdrop-blur-sm flex items-center justify-center text-base">
                 📷

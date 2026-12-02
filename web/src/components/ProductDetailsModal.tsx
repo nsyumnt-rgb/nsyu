@@ -84,7 +84,7 @@ export default function ProductDetailsModal({
               className="w-full aspect-square rounded-2xl bg-gradient-to-b from-slate-50 to-slate-100 border border-slate-200/80 flex items-center justify-center p-6 relative overflow-hidden"
             >
               {activeSrc ? (
-                <img
+                <img decoding="async"
                   src={activeSrc}
                   alt={product.name}
                   style={{
@@ -135,7 +135,7 @@ export default function ProductDetailsModal({
                           : "border-slate-200 hover:border-slate-300 opacity-70 hover:opacity-100"
                       }`}
                     >
-                      <img src={url || ""} alt="" className="w-full h-full object-contain" />
+                      <img decoding="async" src={url || ""} alt="" className="w-full h-full object-contain" />
                     </button>
                   );
                 })}

@@ -124,7 +124,7 @@ export default function MarketCart() {
                       return (
                         <li key={key} className="px-4 sm:px-5 py-4 flex gap-3 sm:gap-4">
                           <Link to={`/market/p/${g.shop.id}/${it.productId}`} className="relative w-16 h-16 sm:w-20 sm:h-20 rounded-xl bg-[#F3F4F2] flex items-center justify-center shrink-0 overflow-hidden">
-                            {it.imageUrl ? <img src={resolveAssetUrl(it.imageUrl) ?? undefined} alt="" className="w-full h-full object-contain p-2 mix-blend-multiply" /> : <ProductPlaceholder name={it.name} compact />}
+                            {it.imageUrl ? <img loading="lazy" decoding="async" src={resolveAssetUrl(it.imageUrl) ?? undefined} alt="" className="w-full h-full object-contain p-2 mix-blend-multiply" /> : <ProductPlaceholder name={it.name} compact />}
                           </Link>
                           <div className="min-w-0 flex-1">
                             <div className="flex justify-between gap-3">

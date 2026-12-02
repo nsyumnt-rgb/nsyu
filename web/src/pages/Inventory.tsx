@@ -1721,7 +1721,7 @@ export default function Inventory({
                             title="Click to view full details"
                           >
                             {imgSrc ? (
-                              <img
+                              <img loading="lazy" decoding="async"
                                 src={imgSrc || undefined}
                                 alt=""
                                 className="w-full h-full object-contain p-0.5 hover:scale-110 transition-transform duration-200"
@@ -2176,7 +2176,7 @@ export default function Inventory({
                       className="w-14 h-14 rounded-xl bg-slate-50 border border-slate-200/80 flex items-center justify-center overflow-hidden shrink-0 cursor-pointer"
                     >
                       {imgSrc ? (
-                        <img src={imgSrc} alt="" className="w-full h-full object-contain p-1" loading="lazy" />
+                        <img decoding="async" src={imgSrc} alt="" className="w-full h-full object-contain p-1" loading="lazy" />
                       ) : (
                         <span className="text-slate-400 font-bold text-base">{p.name.charAt(0)}</span>
                       )}
@@ -2358,7 +2358,7 @@ export default function Inventory({
                     <div className="space-y-2">
                       <div className="w-full h-60 rounded-2xl bg-slate-50 border border-slate-200/80 flex items-center justify-center p-4 relative overflow-hidden group">
                         {activeDetailImage ? (
-                          <img
+                          <img loading="lazy" decoding="async"
                             src={resolveAssetUrl(activeDetailImage) || undefined}
                             alt={viewProduct.name}
                             className="max-h-full max-w-full object-contain transition-transform duration-300 group-hover:scale-110"
@@ -2397,7 +2397,7 @@ export default function Inventory({
                                   : "border-slate-200 hover:border-slate-300"
                               }`}
                             >
-                              <img
+                              <img loading="lazy" decoding="async"
                                 src={resolveAssetUrl(img.url) || undefined}
                                 alt=""
                                 className="w-full h-full object-contain"

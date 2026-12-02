@@ -47,7 +47,7 @@ export default function AdminLayout() {
     <>
       <div className="h-16 px-5 border-b border-white/10 flex items-center justify-between shrink-0">
         <Link to="/admin" className="flex items-center gap-3 min-w-0" onClick={() => setOpen(false)}>
-          <span className="w-10 h-10 rounded-xl bg-white p-1 shrink-0 shadow-lg shadow-black/20 ring-1 ring-white/20"><img src="/nsyu_logo.png" alt="" className="w-full h-full object-contain" /></span>
+          <span className="w-10 h-10 rounded-xl bg-white p-1 shrink-0 shadow-lg shadow-black/20 ring-1 ring-white/20"><img decoding="async" src="/nsyu_logo.png" alt="" className="w-full h-full object-contain" /></span>
           <span className="min-w-0">
             <span className="block text-[14px] font-bold tracking-tight text-white">NSYU Platform</span>
             <span className="block text-[10.5px] font-bold uppercase tracking-[0.14em] text-brand-300/90">Super admin</span>

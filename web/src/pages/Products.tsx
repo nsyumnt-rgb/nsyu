@@ -33,7 +33,7 @@ function coverOf(p: Product): string | null {
 function ProductThumbnail({ name, category, imageUrl }: { name: string; category?: string; imageUrl?: string | null }) {
   const src = resolveAssetUrl(imageUrl);
   if (src) {
-    return <img src={src} alt="" loading="lazy" className="w-10 h-10 rounded-xl object-cover ring-1 ring-border bg-slate-100 shrink-0" />;
+    return <img decoding="async" src={src} alt="" loading="lazy" className="w-10 h-10 rounded-xl object-cover ring-1 ring-border bg-slate-100 shrink-0" />;
   }
   const lower = (name + " " + (category || "")).toLowerCase();
 
@@ -966,7 +966,7 @@ function ProductsInner() {
                 <button type="button" className="text-left" onClick={() => openViewProductItem(p)}>
                   <div className="w-full aspect-square bg-white border-b border-slate-200 flex items-center justify-center overflow-hidden">
                     {coverImg ? (
-                      <img src={resolveAssetUrl(coverImg) || ""} alt={p.name} loading="lazy" className="w-full h-full object-contain p-2 group-hover:scale-105 transition-transform" />
+                      <img decoding="async" src={resolveAssetUrl(coverImg) || ""} alt={p.name} loading="lazy" className="w-full h-full object-contain p-2 group-hover:scale-105 transition-transform" />
                     ) : (
                       <ProductThumbnail name={p.name} category={p.category?.name} />
                     )}
@@ -1122,7 +1122,7 @@ function ProductsInner() {
                     title="Click to view product icon & photo"
                   >
                     {img ? (
-                      <img src={img} alt="" className="w-full h-full object-contain p-1" loading="lazy" />
+                      <img decoding="async" src={img} alt="" className="w-full h-full object-contain p-1" loading="lazy" />
                     ) : (
                       <ProductThumbnail name={p.name} category={p.category?.name} />
                     )}

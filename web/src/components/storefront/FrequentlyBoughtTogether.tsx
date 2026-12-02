@@ -134,7 +134,7 @@ export default function FrequentlyBoughtTogether({
                 >
                   <div className="relative aspect-square w-full rounded-xl bg-slate-100 overflow-hidden flex items-center justify-center">
                     {imgSrc ? (
-                      <img src={imgSrc} alt={item.name} className="w-full h-full object-cover" />
+                      <img loading="lazy" decoding="async" src={imgSrc} alt={item.name} className="w-full h-full object-cover" />
                     ) : (
                       <span className="text-2xl">📦</span>
                     )}

@@ -65,7 +65,7 @@ export default function ShopCard({
       <div className="bg-white rounded-2xl border border-slate-100 p-4 shadow-xs hover:shadow-md transition flex flex-col sm:flex-row items-center gap-4">
         {/* Cover Thumbnail */}
         <div className="w-full sm:w-44 h-28 rounded-xl overflow-hidden bg-slate-100 relative shrink-0">
-          <img
+          <img loading="lazy" decoding="async"
             src={coverUrl}
             alt={shop.name}
             className="w-full h-full object-cover"
@@ -140,7 +140,7 @@ export default function ShopCard({
     <div className="group bg-white rounded-2xl border border-slate-100 overflow-hidden shadow-xs hover:shadow-md hover:-translate-y-1 transition duration-200 flex flex-col">
       {/* Top Banner / Cover */}
       <div className="h-32 w-full bg-slate-100 relative overflow-hidden">
-        <img
+        <img loading="lazy" decoding="async"
           src={coverUrl}
           alt={shop.name}
           className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"

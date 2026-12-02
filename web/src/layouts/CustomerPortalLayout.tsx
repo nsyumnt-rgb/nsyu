@@ -129,7 +129,7 @@ export default function CustomerPortalLayout() {
   const Brand = (
     <Link to="/portal/home" className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1 lg:flex-none">
       <span className={`w-10 h-10 sm:w-11 sm:h-11 rounded-xl flex items-center justify-center overflow-hidden shrink-0 ${logo ? "bg-white" : "bg-white/10 ring-1 ring-inset ring-white/20 text-white font-bold text-[15px]"}`}>
-        {logo ? <img src={logo} alt="" className="w-full h-full object-contain p-1" onError={() => setLogo(null)} /> : <StoreIcon className="w-6 h-6" />}
+        {logo ? <img decoding="async" src={logo} alt="" className="w-full h-full object-contain p-1" onError={() => setLogo(null)} /> : <StoreIcon className="w-6 h-6" />}
       </span>
       <span className="min-w-0">
         <span className="block font-bold text-[15px] sm:text-[17px] text-white leading-tight tracking-tight truncate sm:max-w-[220px]">{shopName}</span>
@@ -330,7 +330,7 @@ export default function CustomerPortalLayout() {
           <div>
             <div className="flex items-center gap-3">
               <span className={`w-11 h-11 rounded-xl flex items-center justify-center overflow-hidden ${logo ? "bg-white" : "bg-white/10 text-white"}`}>
-                {logo ? <img src={logo} alt="" className="w-full h-full object-contain p-1" /> : <StoreIcon className="w-6 h-6" />}
+                {logo ? <img decoding="async" src={logo} alt="" className="w-full h-full object-contain p-1" /> : <StoreIcon className="w-6 h-6" />}
               </span>
               <div>
                 <div className="text-[16px] font-bold text-white leading-tight">{shopName}</div>

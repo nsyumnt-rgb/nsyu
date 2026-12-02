@@ -66,7 +66,7 @@ export default function RecentlyViewedShelf({
                 <div>
                   <Link to={link} className="block aspect-square w-full rounded-xl bg-slate-100 overflow-hidden mb-2">
                     {imgSrc ? (
-                      <img
+                      <img decoding="async"
                         src={imgSrc}
                         alt={item.name}
                         className="w-full h-full object-cover group-hover:scale-105 transition duration-300"

@@ -34,6 +34,34 @@ if (!isSqlite && !process.env.DATABASE_URL && (!DB_HOST || !DB_USER || !DB_PASS)
   );
 }
 
+/**
+ * Slow-query log: only queries slower than DB_SLOW_QUERY_MS (default 1000 ms)
+ * are printed, with quoted values replaced by ? so no customer data, amounts
+ * or passwords reach the logs. Set DB_SLOW_QUERY_MS=0 to turn it off.
+ */
+const SLOW_QUERY_MS = process.env.DB_SLOW_QUERY_MS === undefined ? 1000 : Number(process.env.DB_SLOW_QUERY_MS);
+const slowQueryLog =
+  SLOW_QUERY_MS > 0
+    ? (sql: string, ms?: number) => {
+        if (typeof ms !== "number" || ms < SLOW_QUERY_MS) return;
+        const shape = sql
+          .replace(/^Executed \([^)]*\):\s*/, "")
+          .replace(/'(?:[^'\\]|\\.)*'/g, "?")
+          .replace(/\d+(\.\d+)?/g, "?")
+          .slice(0, 200);
+        console.warn(`🐢 Slow query ${ms} ms: ${shape}`);
+      }
+    : false;
+
+/** Connection pool; DB_POOL_MAX lets you lower it if the MySQL host limits connections. */
+const POOL = {
+  max: Number(process.env.DB_POOL_MAX) || 10,
+  min: 0,
+  acquire: 30000,
+  idle: 10000,
+  evict: 10000,
+};
+
 export const sequelize = isSqlite
   ? new Sequelize({
       dialect: "sqlite",
@@ -45,7 +73,8 @@ export const sequelize = isSqlite
   : process.env.DATABASE_URL
   ? new Sequelize(process.env.DATABASE_URL, {
       dialect: "postgres",
-      logging: false,
+      logging: slowQueryLog,
+      benchmark: SLOW_QUERY_MS > 0,
       dialectOptions: {
         ssl: process.env.DB_SSL === "false"
           ? false
@@ -58,12 +87,7 @@ export const sequelize = isSqlite
         underscored: true,
         timestamps: true,
       },
-      pool: {
-        max: 10,
-        min: 0,
-        acquire: 30000,
-        idle: 10000,
-      },
+      pool: POOL,
     })
   : new Sequelize(
       DB_NAME,
@@ -73,7 +97,8 @@ export const sequelize = isSqlite
         host: DB_HOST,
         port: DB_PORT,
         dialect: isMysql ? "mysql" : "postgres",
-        logging: false,
+        logging: slowQueryLog,
+        benchmark: SLOW_QUERY_MS > 0,
         dialectOptions: isPostgres
           ? {
               ssl: process.env.DB_SSL === "false"
@@ -88,12 +113,7 @@ export const sequelize = isSqlite
           underscored: true, // created_at / updated_at, owner_id / shop_id etc.
           timestamps: true,
         },
-        pool: {
-          max: 10,
-          min: 0,
-          acquire: 30000,
-          idle: 10000,
-        },
+        pool: POOL,
       }
     );
 
