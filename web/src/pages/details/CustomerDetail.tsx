@@ -1,6 +1,9 @@
 import { useEffect, useState } from "react";
-import { useParams, useNavigate } from "react-router-dom";
-import { getCustomer } from "../../api/customers";
+import { useParams, useNavigate, useSearchParams } from "react-router-dom";
+import { getCustomer, updateCustomer } from "../../api/customers";
+import { apiErrorMessage } from "../../api/client";
+import { usePermission } from "../../hooks/usePermission";
+import { Icon, Modal } from "../../components/ui";
 import ReferenceLink from "../../components/ReferenceLink";
 import CustomerMessagingCard from "../messaging/CustomerMessagingCard";
 
@@ -12,6 +15,75 @@ export default function CustomerDetail() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<"sales" | "ledger" | "emi">("sales");
+  const { can } = usePermission();
+  const canEdit = can("customers", "edit");
+  const [searchParams, setSearchParams] = useSearchParams();
+
+  // Edit profile form. Balances are not edited here: they come from bills and payments.
+  const [editing, setEditing] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [editError, setEditError] = useState<string | null>(null);
+  const [saved, setSaved] = useState(false);
+  const [form, setForm] = useState({ name: "", shopName: "", phone: "", email: "", address: "", gstin: "", notes: "", status: "active" as "active" | "inactive" });
+
+  function openEdit() {
+    if (!customer) return;
+    setForm({
+      name: customer.name || "",
+      shopName: customer.shop_name || "",
+      phone: customer.phone || "",
+      email: customer.email || "",
+      address: customer.address || "",
+      gstin: customer.gstin || "",
+      notes: customer.notes || "",
+      status: customer.status === "inactive" ? "inactive" : "active",
+    });
+    setEditError(null);
+    setSaved(false);
+    setEditing(true);
+  }
+
+  // "Edit profile" from the customer list opens the form straight away.
+  useEffect(() => {
+    if (customer && canEdit && searchParams.get("edit") === "1") {
+      openEdit();
+      setSearchParams({}, { replace: true });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [customer, canEdit, searchParams]);
+
+  async function handleSave(e: React.FormEvent) {
+    e.preventDefault();
+    if (!customer) return;
+    const gstin = form.gstin.trim().toUpperCase();
+    if (gstin && !/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(gstin)) {
+      setEditError("GSTIN looks wrong. It should be 15 characters, e.g. 09ABCDE1234F1Z5.");
+      return;
+    }
+    setSaving(true);
+    setEditError(null);
+    try {
+      await updateCustomer(Number(customer.id), {
+        name: form.name.trim(),
+        shopName: form.shopName.trim(),
+        phone: form.phone.trim(),
+        email: form.email.trim(),
+        address: form.address.trim(),
+        gstin,
+        notes: form.notes.trim(),
+        status: form.status,
+      });
+      // Reload so the page shows exactly what the server saved.
+      const res = await getCustomer(customer.id);
+      if (res.data.data) setCustomer(res.data.data);
+      setEditing(false);
+      setSaved(true);
+    } catch (err) {
+      setEditError(apiErrorMessage(err, "Could not save the changes. Please try again."));
+    } finally {
+      setSaving(false);
+    }
+  }
 
   useEffect(() => {
     if (!id) return;
@@ -93,12 +165,18 @@ export default function CustomerDetail() {
               </span>
             </div>
             <p className="text-xs text-slate-500 mt-0.5">
+              {customer.shop_name ? `${customer.shop_name} • ` : ""}
               {customer.phone || "No phone"} • {customer.email || "No email"}
             </p>
           </div>
         </div>
 
         <div className="flex items-center gap-2">
+          {canEdit && (
+            <button type="button" onClick={openEdit} className="btn-secondary btn-sm">
+              <Icon name="edit" className="w-3.5 h-3.5" /> Edit profile
+            </button>
+          )}
           <button
             onClick={() => navigate("/app/billing")}
             className="px-3.5 py-2 text-xs font-medium text-white bg-blue-600 rounded-lg hover:bg-blue-700 shadow-2xs transition-colors flex items-center gap-1.5"
@@ -111,6 +189,13 @@ export default function CustomerDetail() {
           </button>
         </div>
       </div>
+
+      {saved && (
+        <div className="flex items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-[13px] text-emerald-800">
+          <span>✓ Customer profile updated.</span>
+          <button type="button" onClick={() => setSaved(false)} className="text-emerald-700 hover:text-emerald-900 font-semibold">Dismiss</button>
+        </div>
+      )}
 
       {/* Customer Financial Overview Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -136,8 +221,65 @@ export default function CustomerDetail() {
           <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block mb-1">Contact & GSTIN</span>
           <p className="text-xs text-slate-700 truncate">{customer.address || "Address not provided"}</p>
           <p className="text-xs font-mono text-slate-500 mt-1">GSTIN: {customer.gstin || "—"}</p>
+          {customer.notes && <p className="text-xs text-slate-500 mt-1 line-clamp-2">Note: {customer.notes}</p>}
         </div>
       </div>
+
+      {editing && (
+        <Modal
+          icon="users"
+          title="Edit customer profile"
+          subtitle="Balances are not changed here; they come from bills and payments."
+          onClose={() => !saving && setEditing(false)}
+          footer={
+            <>
+              <button type="button" className="btn-secondary" disabled={saving} onClick={() => setEditing(false)}>Cancel</button>
+              <button type="submit" form="edit-customer-form" disabled={saving} className="btn-primary">{saving ? "Saving…" : "Save changes"}</button>
+            </>
+          }
+        >
+          <form id="edit-customer-form" onSubmit={handleSave} className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label className="label">Customer name *</label>
+              <input required maxLength={150} className="input" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} autoFocus />
+            </div>
+            <div>
+              <label className="label">Mobile number * <span className="font-normal text-slate-400">(10 digits)</span></label>
+              <input required type="tel" inputMode="numeric" pattern="[0-9]{10}" maxLength={10} className="input tabular" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value.replace(/\D/g, "") })} />
+            </div>
+            <div className="sm:col-span-2">
+              <label className="label">Shop name <span className="font-normal text-slate-400">(optional)</span></label>
+              <input maxLength={150} className="input" value={form.shopName} onChange={(e) => setForm({ ...form, shopName: e.target.value })} />
+            </div>
+            <div>
+              <label className="label">Email <span className="font-normal text-slate-400">(optional)</span></label>
+              <input type="email" className="input" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
+            </div>
+            <div>
+              <label className="label">GSTIN <span className="font-normal text-slate-400">(optional)</span></label>
+              <input maxLength={15} className="input font-mono uppercase" value={form.gstin} onChange={(e) => setForm({ ...form, gstin: e.target.value.toUpperCase() })} placeholder="09ABCDE1234F1Z5" />
+            </div>
+            <div className="sm:col-span-2">
+              <label className="label">Address *</label>
+              <input required className="input" value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} />
+            </div>
+            <div className="sm:col-span-2">
+              <label className="label">Notes <span className="font-normal text-slate-400">(only your shop sees these)</span></label>
+              <textarea rows={2} className="input" value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} />
+            </div>
+            <div className="sm:col-span-2">
+              <label className="label">Status</label>
+              <select className="input" value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value as "active" | "inactive" })}>
+                <option value="active">Active</option>
+                <option value="inactive">Inactive</option>
+              </select>
+            </div>
+            {editError && (
+              <p className="sm:col-span-2 flex items-center gap-1.5 text-[12.5px] text-rose-600"><Icon name="alert" className="w-3.5 h-3.5" /> {editError}</p>
+            )}
+          </form>
+        </Modal>
+      )}
 
       <CustomerMessagingCard customerId={Number(customer.id)} />
 

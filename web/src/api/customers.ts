@@ -35,6 +35,8 @@ export function updateCustomer(
     address?: string;
     openingBalance?: number;
     password?: string;
+    gstin?: string;
+    notes?: string;
     status: "active" | "inactive";
   }>
 ) {

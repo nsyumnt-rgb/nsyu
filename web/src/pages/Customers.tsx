@@ -289,7 +289,8 @@ function CustomersInner() {
                             <Link to={ledgerUrl(c.id)} className="btn-soft btn-sm">
                               <Icon name="file" className="w-3.5 h-3.5" /> Ledger
                             </Link>
-                            <IconButton title="Open profile" icon="eye" to={`/app/customers/${c.id}`} />
+                            <IconButton title="View profile" icon="eye" to={`/app/customers/${c.id}`} />
+                            {can("customers", "edit") && <IconButton title="Edit profile" icon="edit" to={`/app/customers/${c.id}?edit=1`} />}
                             {can("customers", "edit") && <IconButton title="Set portal password" icon="sliders" onClick={() => openPasswordDialog(c)} />}
                           </div>
                         </td>
@@ -322,7 +323,8 @@ function CustomersInner() {
                       <button type="button" onClick={() => handleTogglePortal(c.id)} className="badge-brand">Portal</button>
                       <div className="flex-1" />
                       {can("customers", "edit") && <IconButton title="Set portal password" icon="sliders" onClick={() => openPasswordDialog(c)} />}
-                      <IconButton title="Open profile" icon="eye" to={`/app/customers/${c.id}`} />
+                      <IconButton title="View profile" icon="eye" to={`/app/customers/${c.id}`} />
+                      {can("customers", "edit") && <IconButton title="Edit profile" icon="edit" to={`/app/customers/${c.id}?edit=1`} />}
                       <Link to={ledgerUrl(c.id)} className="btn-soft btn-sm">Ledger</Link>
                     </div>
                   </li>
