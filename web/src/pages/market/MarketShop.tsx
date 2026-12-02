@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { getMarketShop, type MarketShopDetail } from "../../api/marketplace";
 import { resolveAssetUrl } from "../../api/client";
+import { hoursStatus, normalizeBusinessHours, upcomingHolidays, weekSummary, formatTime } from "../../utils/businessHours";
 import ListingBrowser from "./ListingBrowser";
 
 /* MultiShop wireframe 2 — one shop's storefront, using that shop's own categories. */
@@ -27,6 +28,10 @@ export default function MarketShop() {
   }
   if (!shop) return <div className="card h-40 animate-pulse" />;
 
+  // Timings only show once the owner has saved them.
+  const hours = shop.hours ? normalizeBusinessHours(shop.hours) : null;
+  const status = hours ? hoursStatus(hours) : null;
+  const holidays = hours ? upcomingHolidays(hours).slice(0, 3) : [];
   const logo = resolveAssetUrl(shop.logo);
   const banner = resolveAssetUrl(shop.banner);
   return (
@@ -48,6 +53,18 @@ export default function MarketShop() {
               {shop.categories.slice(0, 3).map((c) => c.name).join(" · ") || "Local shop"}
               {shop.address ? ` · ${shop.address}` : ""}
             </p>
+            {status && (
+              <p className="mt-2 inline-flex flex-wrap items-center gap-1.5 text-[13px]">
+                <span
+                  className={`badge ${
+                    status.state === "open" ? "bg-emerald-100 text-emerald-800" : status.state === "lunch" ? "bg-amber-100 text-amber-800" : "bg-rose-100 text-rose-800"
+                  }`}
+                >
+                  {status.label}
+                </span>
+                {status.detail && <span className="text-brand-100/90">{status.detail}</span>}
+              </p>
+            )}
             {!shop.acceptsOrders && <p className="mt-2 inline-block badge bg-amber-100 text-amber-800">Not taking online orders right now</p>}
           </div>
           {shop.phone && (
@@ -57,6 +74,38 @@ export default function MarketShop() {
           )}
         </div>
       </section>
+
+      {hours && (
+        <section className="card p-5 sm:p-6">
+          <h2 className="text-[15px] font-bold text-slate-900">Shop timings</h2>
+          <div className="mt-3 grid gap-x-10 gap-y-1 sm:grid-cols-2 text-[13.5px]">
+            <dl className="space-y-1">
+              {weekSummary(hours).map((r) => (
+                <div key={r.days} className="flex justify-between gap-6">
+                  <dt className="text-slate-500">{r.days}</dt>
+                  <dd className={`font-semibold tabular ${r.hours === "Closed" ? "text-rose-600" : "text-slate-800"}`}>{r.hours}</dd>
+                </div>
+              ))}
+            </dl>
+            <div className="space-y-1 text-slate-600">
+              {hours.lunch.enabled && (
+                <p>
+                  Lunch break: <span className="font-semibold text-slate-800">{formatTime(hours.lunch.from)} – {formatTime(hours.lunch.to)}</span>
+                </p>
+              )}
+              {holidays.map((h) => (
+                <p key={h.date}>
+                  Closed on{" "}
+                  <span className="font-semibold text-slate-800">
+                    {new Date(`${h.date}T00:00:00`).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" })}
+                  </span>
+                  {h.note ? ` (${h.note})` : ""}
+                </p>
+              ))}
+            </div>
+          </div>
+        </section>
+      )}
 
       <ListingBrowser
         fixedShopId={shop.id}

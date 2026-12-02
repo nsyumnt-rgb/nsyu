@@ -4,6 +4,7 @@ import RequireModule from "../components/RequireModule";
 import { useAuthStore } from "../store/authStore";
 import { api } from "../api/client";
 import ShopBannerCard from "../components/ShopBannerCard";
+import BusinessHoursCard from "../components/BusinessHoursCard";
 import ShopPortalSettingsCard from "../components/ShopPortalSettingsCard";
 import Inventory from "./Inventory";
 import StockTransfers from "./StockTransfers";
@@ -1261,7 +1262,7 @@ function SettingsInner() {
             </span>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
             <div>
               <label className="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1.5">Branch Name</label>
               <ShopNameReadOnly name={settings.shopName} />
@@ -1273,15 +1274,6 @@ function SettingsInner() {
                 value={settings.shopCode}
                 onChange={(e) => handleTextChange("shopCode", e.target.value)}
                 className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 font-mono font-bold uppercase text-blue-600"
-              />
-            </div>
-            <div>
-              <label className="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1.5">Working Days</label>
-              <input
-                type="text"
-                value={settings.workingDays}
-                onChange={(e) => handleTextChange("workingDays", e.target.value)}
-                className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200"
               />
             </div>
           </div>
@@ -1317,30 +1309,13 @@ function SettingsInner() {
                   />
                 </div>
               </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1.5">Opening Time</label>
-                  <input
-                    type="text"
-                    value={settings.openingTime}
-                    onChange={(e) => handleTextChange("openingTime", e.target.value)}
-                    className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 font-mono"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1.5">Closing Time</label>
-                  <input
-                    type="text"
-                    value={settings.closingTime}
-                    onChange={(e) => handleTextChange("closingTime", e.target.value)}
-                    className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 font-mono"
-                  />
-                </div>
-              </div>
             </div>
           </div>
         </div>
       )}
+
+      {/* Working days, timings, lunch break and holidays (saved on the server) */}
+      {activeTab === "shop" && <BusinessHoursCard />}
 
       {activeTab === "shop" && <ShopPortalSettingsCard />}
 

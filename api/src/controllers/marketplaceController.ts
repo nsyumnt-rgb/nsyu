@@ -262,6 +262,8 @@ export async function getMarketShop(req: Request, res: Response) {
         email: shop.email || null,
         logo: shop.logo || null,
         banner: (shop.settings as any)?.bannerUrl || null,
+        // Working days, timings, lunch break, holidays (Settings → Shop → Business Hours).
+        hours: (shop.settings as any)?.businessHours || null,
         acceptsOrders: settings ? Boolean(settings.allow_orders) : true,
         minOrderValue: Number(settings?.min_order_value || 0),
         policies: {

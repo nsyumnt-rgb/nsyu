@@ -68,6 +68,8 @@ export interface MarketShopDetail {
   logo: string | null;
   /** Storefront banner uploaded by the owner (Settings → Shop), if any. */
   banner?: string | null;
+  /** Business hours set by the owner; null when never set. */
+  hours?: unknown;
   acceptsOrders: boolean;
   minOrderValue: number;
   categories: { name: string; count: number }[];
