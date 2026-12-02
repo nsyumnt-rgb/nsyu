@@ -608,20 +608,6 @@ function BillingInner() {
                   inCart ? "border-emerald-400 ring-2 ring-emerald-500/15" : "border-slate-200/90"
                 }`}
               >
-                {/* Quick View Button at top-right */}
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setViewModalProduct(p);
-                  }}
-                  title="Quick View"
-                  className="absolute top-3 right-3 w-7 h-7 rounded-full bg-slate-50 hover:bg-slate-100 text-slate-500 hover:text-slate-800 flex items-center justify-center transition active:scale-95 z-10 cursor-pointer border border-slate-200/60"
-                  aria-label={`Quick view ${p.name}`}
-                >
-                  <span className="text-[12px]">👁️</span>
-                </button>
-
                 {/* Product Image: top of card, larger and centered */}
                 <div className="relative w-full aspect-square flex items-center justify-center overflow-hidden bg-white border-b border-slate-200 group/img">
                   <button
@@ -641,7 +627,7 @@ function BillingInner() {
                       <ProductItemIcon name={p.name} category={p.category?.name || p.brand} sku={p.sku} size="lg" />
                     )}
                   </button>
-                  {/* Hover Quick View Pill */}
+                  {/* Quick View: shows on hover with a mouse, always on touch screens */}
                   <button
                     type="button"
                     onClick={(e) => {
@@ -649,7 +635,8 @@ function BillingInner() {
                       e.stopPropagation();
                       setViewModalProduct(p);
                     }}
-                    className="absolute inset-x-2 bottom-1.5 py-1 px-2.5 rounded-lg bg-white/95 hover:bg-white text-slate-800 text-[11px] font-bold shadow-xs opacity-0 group-hover:opacity-100 transition-all duration-200 flex items-center justify-center gap-1 backdrop-blur-xs z-10 cursor-pointer"
+                    aria-label={`Quick view ${p.name}`}
+                    className="absolute inset-x-2 bottom-1.5 py-1 px-2.5 rounded-lg bg-white/95 hover:bg-white text-slate-800 text-[11px] font-bold shadow-xs opacity-100 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 focus-visible:opacity-100 transition-all duration-200 flex items-center justify-center gap-1 backdrop-blur-xs z-10 cursor-pointer"
                   >
                     <span>👁️</span>
                     <span>Quick View</span>

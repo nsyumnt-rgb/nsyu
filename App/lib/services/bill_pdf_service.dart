@@ -24,6 +24,7 @@ class BillPdfService {
 
   static final _money = NumberFormat('#,##0.00');
   static final _dateFmt = DateFormat('dd-MM-yyyy');
+  static final _timeFmt = DateFormat('hh:mm a');
 
   /// Opens the print/preview dialog (lets the user preview, print, or save
   /// the PDF locally).
@@ -202,7 +203,9 @@ class BillPdfService {
                     crossAxisAlignment: pw.CrossAxisAlignment.start,
                     children: [
                       _invoiceRow('Invoice No.', data.billNumber),
-                      _invoiceRow('Date', _dateFmt.format(data.date)),
+                      // Billing date and time, in the phone's local time.
+                      _invoiceRow('Date', _dateFmt.format(data.date.toLocal())),
+                      _invoiceRow('Time', _timeFmt.format(data.date.toLocal())),
                       _invoiceRow(
                         'Customer',
                         data.customerName.isEmpty

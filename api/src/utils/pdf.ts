@@ -2,6 +2,9 @@ import PDFDocument from "pdfkit";
 import { Response } from "express";
 import { Sale } from "../models/Sale";
 
+/** Indian time on PDFs (the server itself runs on UTC), e.g. "2/12/2026, 4:35:10 pm". */
+const IST: Intl.DateTimeFormatOptions = { timeZone: "Asia/Kolkata" };
+
 const INR = (n: number | string) => `Rs. ${Number(n).toFixed(2)}`;
 
 /**
@@ -20,7 +23,7 @@ export function renderBillPdf(doc: InstanceType<typeof PDFDocument>, sale: any) 
   doc.fontSize(14).text("TAX INVOICE", { align: "right" });
   doc.fontSize(10);
   doc.text(`Invoice #: ${sale.invoice_number}`, { align: "right" });
-  doc.text(`Date: ${new Date(sale.invoice_date).toLocaleString("en-IN")}`, { align: "right" });
+  doc.text(`Date: ${new Date(sale.invoice_date).toLocaleString("en-IN", IST)}`, { align: "right" });
   doc.text(`Status: ${sale.status.toUpperCase()}${sale.is_emi ? " (EMI)" : ""}`, { align: "right" });
 
   doc.moveDown(1);
@@ -88,7 +91,7 @@ export function renderBillPdf(doc: InstanceType<typeof PDFDocument>, sale: any) 
       const pDate = p.payment_date || p.entry_date;
       const pMethod = (p.method || p.payment_method || "cash").replace("_", " ");
       doc.text(
-        `${new Date(pDate).toLocaleDateString("en-IN")} — ${pMethod} — ${INR(p.amount)}${
+        `${new Date(pDate).toLocaleDateString("en-IN", IST)} — ${pMethod} — ${INR(p.amount)}${
           p.transaction_id ? ` (Txn: ${p.transaction_id})` : p.reference_code ? ` (Ref: ${p.reference_code})` : ""
         }`,
         40,
@@ -151,7 +154,7 @@ export function streamReceiptPdf(res: Response, payment: any) {
 
   doc.fontSize(10);
   doc.text(`Receipt #: PMT-${payment.id}`);
-  doc.text(`Date: ${new Date(payment.payment_date).toLocaleString("en-IN")}`);
+  doc.text(`Date: ${new Date(payment.payment_date).toLocaleString("en-IN", IST)}`);
   doc.text(`Customer: ${payment.customer?.name || "-"}`);
   if (payment.sale_id) doc.text(`Against Invoice: ${payment.sale?.invoice_number || payment.sale_id}`);
   if (payment.emi_installment_id) doc.text(`EMI Installment #: ${payment.installment?.installment_number ?? payment.emi_installment_id}`);
@@ -186,7 +189,7 @@ export function streamPurchasePdf(res: Response, purchase: any) {
   doc.fontSize(14).text("PURCHASE BILL", { align: "right" });
   doc.fontSize(10);
   doc.text(`Purchase #: ${purchase.purchase_number}`, { align: "right" });
-  doc.text(`Date: ${new Date(purchase.purchase_date).toLocaleString("en-IN")}`, { align: "right" });
+  doc.text(`Date: ${new Date(purchase.purchase_date).toLocaleString("en-IN", IST)}`, { align: "right" });
   doc.text(`Status: ${purchase.status.toUpperCase()}`, { align: "right" });
 
   doc.moveDown(1);
