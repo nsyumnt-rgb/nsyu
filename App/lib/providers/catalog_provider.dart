@@ -127,7 +127,7 @@ class CatalogProvider extends ChangeNotifier {
   void addProductWithQty(Product p, int qty, {bool isOrder = false}) {
     if (qty <= 0) return;
     if (isOrder) {
-      final existing = orderItemFor(p.code);
+      final existing = cartItemFor(p.code);
       if (existing != null) {
         existing.qty += qty;
       } else {
@@ -449,6 +449,55 @@ class CatalogProvider extends ChangeNotifier {
 
   bool isItemInCart(String code) => orderItemFor(code) != null || billItemFor(code) != null;
 
+  /// The cart line for a product, wherever it was added from (one line per product).
+  BillItem? cartItemFor(String code) => orderItemFor(code) ?? billItemFor(code);
+
+  /// Quantity of a product in the cart (0 when not added).
+  int cartQtyFor(String code) => cartItemFor(code)?.qty ?? 0;
+
+  /// Everything in the cart: products added from Catalog and from Billing,
+  /// one line per product, in the order they were added.
+  List<BillItem> get cartItems {
+    final seen = <String>{};
+    final all = <BillItem>[];
+    for (final i in [...orderItems, ...billItems]) {
+      if (seen.add(i.code)) all.add(i);
+    }
+    return all;
+  }
+
+  /// Most of [p] that can go in the cart; null when there is no stock limit
+  /// (stock not tracked or "Sell when stock is 0" shops with 0 stock).
+  int? maxCartQtyFor(Product p) => p.stock > 0 ? p.stock : null;
+
+  /// Sets [p]'s cart quantity exactly. 0 removes it from the cart.
+  /// Returns an error message when the quantity is not allowed.
+  String? setCartQty(Product p, int qty, {bool isOrder = true}) {
+    if (qty < 0) return 'Enter a valid quantity';
+    final max = maxCartQtyFor(p);
+    if (max != null && qty > max) return 'Only $max of ${p.desc} in stock';
+    final existing = cartItemFor(p.code);
+    if (qty == 0) {
+      if (existing == null) return null;
+      billItems.removeWhere((i) => i.code == p.code);
+      orderItems.removeWhere((i) => i.code == p.code);
+    } else if (existing != null) {
+      existing.qty = qty;
+    } else {
+      final item = BillItem.fromProduct(p)..qty = qty;
+      (isOrder ? orderItems : billItems).add(item);
+    }
+    notifyListeners();
+    return null;
+  }
+
+  /// Empties the whole cart (after a bill or order is saved, or "Clear cart").
+  void clearCart() {
+    orderItems.clear();
+    billItems.clear();
+    notifyListeners();
+  }
+
   BillItem? orderItemFor(String code) {
     for (final i in orderItems) {
       if (i.code == code) return i;
@@ -457,7 +506,7 @@ class CatalogProvider extends ChangeNotifier {
   }
 
   void addToOrder(Product p, {int qty = 1}) {
-    final existing = orderItemFor(p.code);
+    final existing = cartItemFor(p.code);
     if (existing != null) {
       existing.qty += qty;
     } else {

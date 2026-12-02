@@ -17,6 +17,7 @@ import '../widgets/bill_items_list.dart';
 import '../widgets/bill_summary_card.dart';
 import '../widgets/bill_payment_section.dart';
 import '../../../widgets/product_grid_card.dart';
+import '../../../widgets/cart_qty_dialog.dart';
 
 class BillScreen extends StatefulWidget {
   const BillScreen({super.key});
@@ -1131,13 +1132,24 @@ class _BillScreenState extends State<BillScreen> {
                         itemCount: prods.length,
                         itemBuilder: (context, i) {
                           final p = prods[i];
-                          final inBill = provider.billItemFor(p.code);
+                          final inBill = provider.billItemFor(p.code)?.qty ?? 0;
+                          final max = provider.maxCartQtyFor(p);
+                          void setQty(int q) {
+                            final error = provider.setCartQty(p, q, isOrder: false);
+                            if (error != null) showAppSnackBar(context, error, isError: true);
+                            setModalState(() {});
+                          }
+
                           return ProductGridCard.product(
                             p,
-                            actionLabel: inBill != null ? 'Add (${inBill.qty})' : 'Add',
-                            onAction: () {
-                              provider.addToBill(p);
-                              setModalState(() {});
+                            actionLabel: 'Add',
+                            onAction: () => setQty(1),
+                            cartQty: inBill,
+                            onDecrement: () => setQty(inBill - 1),
+                            onIncrement: max != null && inBill >= max ? null : () => setQty(inBill + 1),
+                            onQtyTap: () async {
+                              final q = await showCartQtyDialog(ctx, productName: p.desc, current: inBill, max: max);
+                              if (q != null) setQty(q);
                             },
                           );
                         },

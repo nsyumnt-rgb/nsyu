@@ -37,6 +37,14 @@ class ProductGridCard extends StatelessWidget {
   /// Optional small widget over the photo's top-left corner (e.g. "Show in").
   final Widget? topLeft;
 
+  /// When above 0 the button becomes a "[-] qty [+]" stepper.
+  final int cartQty;
+  final VoidCallback? onIncrement;
+  final VoidCallback? onDecrement;
+
+  /// Tapping the number, to type a quantity.
+  final VoidCallback? onQtyTap;
+
   const ProductGridCard({
     super.key,
     required this.name,
@@ -55,6 +63,10 @@ class ProductGridCard extends StatelessWidget {
     this.isFav,
     this.onToggleFav,
     this.topLeft,
+    this.cartQty = 0,
+    this.onIncrement,
+    this.onDecrement,
+    this.onQtyTap,
   });
 
   /// Card for a [Product] at its selling price.
@@ -68,6 +80,10 @@ class ProductGridCard extends StatelessWidget {
     String? doneLabel,
     bool? isFav,
     VoidCallback? onToggleFav,
+    int cartQty = 0,
+    VoidCallback? onIncrement,
+    VoidCallback? onDecrement,
+    VoidCallback? onQtyTap,
   }) =>
       ProductGridCard(
         key: key,
@@ -83,6 +99,10 @@ class ProductGridCard extends StatelessWidget {
         doneLabel: doneLabel,
         isFav: isFav,
         onToggleFav: onToggleFav,
+        cartQty: cartQty,
+        onIncrement: onIncrement,
+        onDecrement: onDecrement,
+        onQtyTap: onQtyTap,
       );
 
   /// Joins the non-empty parts with " · ".
@@ -248,6 +268,45 @@ class ProductGridCard extends StatelessWidget {
   }
 
   Widget _actionButton() {
+    if (cartQty > 0) {
+      Widget step(IconData icon, String tip, VoidCallback? onTap) => Tooltip(
+            message: tip,
+            child: InkWell(
+              onTap: onTap,
+              borderRadius: BorderRadius.circular(8),
+              child: SizedBox(
+                width: 34,
+                height: 30,
+                child: Icon(icon, size: 17, color: onTap == null ? Colors.white54 : Colors.white),
+              ),
+            ),
+          );
+      return Container(
+        decoration: BoxDecoration(color: AppColors.brand600, borderRadius: BorderRadius.circular(8)),
+        child: Row(
+          children: [
+            step(Icons.remove_rounded, 'Less', onDecrement),
+            Expanded(
+              child: InkWell(
+                onTap: onQtyTap,
+                child: Center(
+                  child: Text(
+                    '$cartQty',
+                    style: const TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w800,
+                      color: Colors.white,
+                      fontFeatures: [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            step(Icons.add_rounded, 'More', onIncrement),
+          ],
+        ),
+      );
+    }
     if (doneLabel != null) {
       return Container(
         alignment: Alignment.center,

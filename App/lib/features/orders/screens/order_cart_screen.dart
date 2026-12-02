@@ -55,8 +55,8 @@ class _OrderCartScreenState extends State<OrderCartScreen> {
               foregroundColor: Colors.white,
             ),
             onPressed: () {
-              provider.orderItems.clear();
               provider.clearBill();
+              provider.clearCart();
               Navigator.pop(ctx);
             },
             child: const Text('Clear Cart'),
@@ -82,9 +82,8 @@ class _OrderCartScreenState extends State<OrderCartScreen> {
     double grandTotal,
   ) async {
     final isOrder = _documentMode == 'Order';
-    final items = isOrder
-        ? (provider.orderItems.isNotEmpty ? provider.orderItems : provider.billItems)
-        : (provider.billItems.isNotEmpty ? provider.billItems : provider.orderItems);
+    // Every product in the cart goes on the bill/order (one line per product).
+    final items = provider.cartItems;
 
     if (items.isEmpty) {
       showAppSnackBar(context, 'Cart is empty. Add products first.', isError: true);
@@ -128,8 +127,7 @@ class _OrderCartScreenState extends State<OrderCartScreen> {
         await ordersProvider.addOrder(order);
 
         if (!mounted) return;
-        provider.orderItems.clear();
-        provider.billItems.clear();
+        provider.clearCart();
         setState(() => _saving = false);
         showAppSnackBar(context, 'Order ${order.displayOrderNumber} created successfully!');
         final finalOrder = ordersProvider.orders.cast<SavedOrder?>().firstWhere(
@@ -217,9 +215,8 @@ class _OrderCartScreenState extends State<OrderCartScreen> {
       );
 
       if (!mounted) return;
-      provider.orderItems.clear();
-      provider.billItems.clear();
       provider.clearBill();
+      provider.clearCart();
       context.read<CustomerProvider>().syncFromSupabase();
       context.read<BillsProvider>().syncFromSupabase();
       setState(() => _saving = false);
@@ -610,9 +607,7 @@ class _OrderCartScreenState extends State<OrderCartScreen> {
   Widget build(BuildContext context) {
     final provider = context.watch<CatalogProvider>();
     final isOrder = _documentMode == 'Order';
-    final items = isOrder
-        ? (provider.orderItems.isNotEmpty ? provider.orderItems : provider.billItems)
-        : (provider.billItems.isNotEmpty ? provider.billItems : provider.orderItems);
+    final items = provider.cartItems;
 
     final customer = provider.selectedCustomer;
     final customerName =

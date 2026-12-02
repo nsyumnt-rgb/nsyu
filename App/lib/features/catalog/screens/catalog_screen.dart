@@ -12,6 +12,7 @@ import '../../../widgets/app_bottom_nav.dart';
 import '../../../widgets/page_chrome.dart';
 import '../widgets/catalog_filter_sheet.dart';
 import '../../../widgets/product_grid_card.dart';
+import '../../../widgets/cart_qty_dialog.dart';
 
 class CatalogScreen extends StatefulWidget {
   final ValueChanged<int>? onNavigate;
@@ -69,18 +70,28 @@ class _CatalogScreenState extends State<CatalogScreen> {
   }
 
   void _addToCart(Product product, CatalogProvider provider, [int? customQty]) {
-    if (provider.isItemInCart(product.code)) {
-      showAppSnackBar(context, '${product.desc} is already in Cart');
-      return;
-    }
     final qty = customQty ?? (_quantities[product.code] ?? 1);
     if (qty <= 0) {
       showAppSnackBar(context, 'Please enter a valid quantity', isError: true);
       return;
     }
+    _setQty(product, provider, provider.cartQtyFor(product.code) + qty);
+  }
 
-    provider.addToOrder(product, qty: qty);
-    showAppSnackBar(context, 'Added ${qty}x ${product.desc} to Cart');
+  /// Sets the cart quantity (0 removes) and shows why when it is not allowed.
+  void _setQty(Product product, CatalogProvider provider, int qty) {
+    final error = provider.setCartQty(product, qty);
+    if (error != null) showAppSnackBar(context, error, isError: true);
+  }
+
+  Future<void> _typeQty(Product product, CatalogProvider provider) async {
+    final qty = await showCartQtyDialog(
+      context,
+      productName: product.desc,
+      current: provider.cartQtyFor(product.code),
+      max: provider.maxCartQtyFor(product),
+    );
+    if (qty != null && mounted) _setQty(product, provider, qty);
   }
 
   @override
@@ -256,6 +267,8 @@ class _CatalogScreenState extends State<CatalogScreen> {
                                 childCount: filtered.length,
                                 (ctx, i) {
                                   final item = filtered[i];
+                                  final inCart = provider.cartQtyFor(item.code);
+                                  final max = provider.maxCartQtyFor(item);
                                   return ProductGridCard.product(
                                     item,
                                     onTap: () => AppNavigation.openProductDetails(context, product: item),
@@ -264,8 +277,11 @@ class _CatalogScreenState extends State<CatalogScreen> {
                                       if (!_favorites.remove(item.code)) _favorites.add(item.code);
                                     }),
                                     actionLabel: 'Add',
-                                    doneLabel: provider.isItemInCart(item.code) ? 'In cart' : null,
-                                    onAction: () => _addToCart(item, provider),
+                                    onAction: () => _addToCart(item, provider, 1),
+                                    cartQty: inCart,
+                                    onDecrement: () => _setQty(item, provider, inCart - 1),
+                                    onIncrement: max != null && inCart >= max ? null : () => _setQty(item, provider, inCart + 1),
+                                    onQtyTap: () => _typeQty(item, provider),
                                   );
                                 },
                               ),

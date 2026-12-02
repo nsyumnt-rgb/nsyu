@@ -55,6 +55,7 @@ function BillingInner() {
   const [payingSale, setPayingSale] = useState<Sale | null>(null);
   const [cashClosingOpen, setCashClosingOpen] = useState(false);
   const [viewModalProduct, setViewModalProduct] = useState<Product | null>(null);
+  const [editingQtyId, setEditingQtyId] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
 
   // POS Store State
@@ -260,13 +261,36 @@ function BillingInner() {
     return 0;
   }
 
-  function addToCart(p: Product) {
+  /** Sets a product's cart quantity exactly (0 removes it). Respects stock. */
+  function setCartQty(p: Product, qty: number) {
+    const stock = getStock(p);
+    if (!Number.isFinite(qty) || qty < 0 || !Number.isInteger(qty)) {
+      setToast({ type: "error", title: "Enter a valid quantity", subtitle: "Use a whole number of 1 or more." });
+      return false;
+    }
+    if (stock > 0 && qty > stock) {
+      setToast({ type: "error", title: `Only ${stock} in stock`, subtitle: `${p.name} has ${stock} available.` });
+      return false;
+    }
+    if (qty === 0) usePosStore.getState().removeItem(p.id);
+    else if (qtyInCart(p.id) > 0) usePosStore.getState().updateQuantity(p.id, qty);
+    else addToCart(p, qty);
+    return true;
+  }
+
+  function addToCart(p: Product, qty = 1) {
+    const stock = getStock(p);
+    const already = qtyInCart(p.id);
+    if (stock > 0 && already + qty > stock) {
+      setToast({ type: "error", title: `Only ${stock} in stock`, subtitle: `${p.name}: ${already} already in the cart.` });
+      return;
+    }
     const rate =
       priceSource === "live" && p.live_price && Number(p.live_price) > 0
         ? Number(p.live_price)
         : Number(p.selling_price || 0);
 
-    addItem(p, 1, rate);
+    addItem(p, qty, rate);
     setToast({
       type: "success",
       title: `Added "${p.name}" to Cart`,
@@ -723,9 +747,46 @@ function BillingInner() {
                       >
                         −
                       </button>
-                      <span className="text-[12.5px] sm:text-[13px] font-bold tabular">
-                        {inCart} in cart
-                      </span>
+                      {editingQtyId === p.id ? (
+                        <input
+                          autoFocus
+                          type="number"
+                          inputMode="numeric"
+                          min={1}
+                          max={stock > 0 ? stock : undefined}
+                          defaultValue={inCart}
+                          aria-label={`Quantity of ${p.name}`}
+                          className="w-14 h-6 rounded-md text-center text-[13px] font-bold text-slate-900 tabular outline-none"
+                          onFocus={(e) => e.currentTarget.select()}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") e.currentTarget.blur();
+                            if (e.key === "Escape") setEditingQtyId(null);
+                          }}
+                          onBlur={(e) => {
+                            const raw = e.currentTarget.value.trim();
+                            setEditingQtyId(null);
+                            const n = Number(raw);
+                            if (raw === "" || n === inCart) return;
+                            if (n < 1) {
+                              setToast({ type: "error", title: "Enter a valid quantity", subtitle: "Use − to remove the product." });
+                              return;
+                            }
+                            setCartQty(p, n);
+                          }}
+                        />
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setEditingQtyId(p.id);
+                          }}
+                          title="Tap to type a quantity"
+                          className="min-w-10 h-6 px-2 rounded-md text-[13.5px] font-extrabold tabular hover:bg-black/10 cursor-text"
+                        >
+                          {inCart}
+                        </button>
+                      )}
                       <button
                         type="button"
                         disabled={stock > 0 && inCart >= stock}
