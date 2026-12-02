@@ -23,6 +23,9 @@ class AppSettings {
   bool allowStaffDiscount;
   double maxStaffDiscountPercent;
 
+  /// Minutes between automatic product refreshes (0 = off). Set by the owner.
+  int productRefreshMinutes;
+
   AppSettings({
     this.company = 'NSYU Traders',
     this.logo = '',
@@ -45,6 +48,7 @@ class AppSettings {
     this.enableCredit = true,
     this.allowStaffDiscount = true,
     this.maxStaffDiscountPercent = 10.0,
+    this.productRefreshMinutes = 5,
   });
 
   factory AppSettings.fromJson(Map<String, dynamic> json) {
@@ -82,6 +86,8 @@ class AppSettings {
       enableBank: s['enableBank'] != false,
       enableCredit: s['enableCredit'] != false,
       allowStaffDiscount: s['allowStaffDiscount'] != false,
+      productRefreshMinutes:
+          int.tryParse(s['productRefreshMinutes']?.toString() ?? '') ?? 5,
       maxStaffDiscountPercent:
           double.tryParse(s['maxStaffDiscountPercent']?.toString() ?? '') ??
               10.0,
@@ -110,5 +116,6 @@ class AppSettings {
         'enableCredit': enableCredit,
         'allowStaffDiscount': allowStaffDiscount,
         'maxStaffDiscountPercent': maxStaffDiscountPercent,
+        'productRefreshMinutes': productRefreshMinutes,
       };
 }

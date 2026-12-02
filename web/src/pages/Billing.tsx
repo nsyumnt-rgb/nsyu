@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { listProducts } from "../api/products";
+import { useProductAutoRefresh } from "../hooks/useProductAutoRefresh";
+import LastRefreshed from "../components/LastRefreshed";
 import { isPosVisible } from "../utils/productVisibility";
 import { listSales, downloadInvoicePdf, sendSaleEmail } from "../api/sales";
 import { apiErrorMessage, resolveAssetUrl } from "../api/client";
@@ -165,6 +167,7 @@ function BillingInner() {
         // POS billing only offers products whose SHOW is BOTH or POS.
         const visible = (p.data.data ?? []).filter(isPosVisible);
         setProducts(visible);
+        productRefresh.markRefreshed();
         try {
           localStorage.setItem(cacheKey, JSON.stringify(visible));
         } catch {}
@@ -194,6 +197,24 @@ function BillingInner() {
   useEffect(() => {
     loadData();
   }, [shopId, activeShop?.id]);
+
+  // Quietly fetch the latest product details on the shop's refresh timer
+  // (Settings → Shop → Product Auto-Refresh). The cart is not touched.
+  const productRefresh = useProductAutoRefresh(() => {
+    const targetShopId = shopId || activeShop?.id;
+    listProducts({ shopId: targetShopId || undefined } as any)
+      .then((p) => {
+        const visible = (p.data.data ?? []).filter(isPosVisible);
+        setProducts(visible);
+        productRefresh.markRefreshed();
+        try {
+          localStorage.setItem(`nsyu_pos_cached_products_${targetShopId || "default"}`, JSON.stringify(visible));
+        } catch {}
+      })
+      .catch(() => {
+        /* keep the current list */
+      });
+  });
 
   function handlePriceSourceChange(newMode: "selling" | "live") {
     setPriceSource(newMode);
@@ -479,6 +500,10 @@ function BillingInner() {
             <span>View Cart ({posCount})</span>
           </button>
         </div>
+      </div>
+
+      <div className="-mb-2 flex justify-end">
+        <LastRefreshed at={productRefresh.lastRefreshed} minutes={productRefresh.minutes} />
       </div>
 
       {/* Search, Category & Add Product Toolbar */}

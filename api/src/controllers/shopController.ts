@@ -405,6 +405,8 @@ export async function getShopSettings(req: Request, res: Response) {
       enableCredit: true,
       allowStaffDiscount: true,
       maxStaffDiscountPercent: 10,
+      // Minutes between automatic product refreshes on Billing/Products/Inventory (0 = off).
+      productRefreshMinutes: 5,
       invoiceTerms: "1. Warranty as per manufacturer terms.\n2. Goods once sold are subject to standard return policy.\n3. Original invoice required for all claims.",
       ...(shop.settings || {}),
     };
@@ -421,7 +423,14 @@ export async function updateShopSettings(req: Request, res: Response) {
     const shop = await Shop.findOne({ where: { id: shopId, owner_id: req.auth!.ownerId } });
     if (!shop) return res.status(404).json({ success: false, message: "Shop not found" });
 
-    const incoming = req.body.settings || req.body;
+    const incoming = { ...(req.body.settings || req.body) };
+    if (incoming.productRefreshMinutes !== undefined) {
+      const m = Number(incoming.productRefreshMinutes);
+      if (![0, 1, 2, 5, 10, 15, 30, 60].includes(m)) {
+        return res.status(400).json({ success: false, message: "Choose a refresh time from the list" });
+      }
+      incoming.productRefreshMinutes = m;
+    }
     shop.settings = { ...(shop.settings || {}), ...incoming };
     await shop.save();
 

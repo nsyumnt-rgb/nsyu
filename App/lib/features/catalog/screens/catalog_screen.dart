@@ -197,6 +197,23 @@ class _CatalogScreenState extends State<CatalogScreen> {
               ],
             ),
           ),
+          if (provider.productsLoadedAt != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+              child: Row(
+                children: [
+                  const Icon(Icons.sync_rounded, size: 14, color: AppColors.emerald),
+                  const SizedBox(width: 5),
+                  Expanded(
+                    child: Text(
+                      'Last refreshed: ${TimeOfDay.fromDateTime(provider.productsLoadedAt!).format(context)}'
+                      ' · ${provider.autoRefreshMinutes > 0 ? 'auto every ${provider.autoRefreshMinutes} min' : 'auto-refresh off'}',
+                      style: const TextStyle(fontSize: 11.5, color: Colors.black54),
+                    ),
+                  ),
+                ],
+              ),
+            ),
           if (categories.length > 1)
             Padding(
               padding: const EdgeInsets.only(top: 10, bottom: 2),

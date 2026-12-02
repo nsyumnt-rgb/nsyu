@@ -5,6 +5,7 @@ import { useAuthStore } from "../store/authStore";
 import { api } from "../api/client";
 import ShopBannerCard from "../components/ShopBannerCard";
 import BusinessHoursCard from "../components/BusinessHoursCard";
+import ProductRefreshCard from "../components/ProductRefreshCard";
 import ShopPortalSettingsCard from "../components/ShopPortalSettingsCard";
 import Inventory from "./Inventory";
 import StockTransfers from "./StockTransfers";
@@ -1316,6 +1317,9 @@ function SettingsInner() {
 
       {/* Working days, timings, lunch break and holidays (saved on the server) */}
       {activeTab === "shop" && <BusinessHoursCard />}
+
+      {/* How often product screens fetch the latest product details */}
+      {activeTab === "shop" && <ProductRefreshCard />}
 
       {activeTab === "shop" && <ShopPortalSettingsCard />}
 

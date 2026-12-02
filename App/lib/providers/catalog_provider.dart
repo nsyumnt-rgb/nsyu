@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -168,6 +170,62 @@ class CatalogProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  // ---- Automatic product refresh (owner sets the minutes in Shop Settings) ----
+  Timer? _autoRefreshTimer;
+  DateTime? _productsLoadedAt;
+  bool _quietRefreshing = false;
+
+  /// Minutes between automatic refreshes; 0 = off. Default 5.
+  int autoRefreshMinutes = 5;
+
+  /// When product details were last fetched (null until the first load).
+  DateTime? get productsLoadedAt => _productsLoadedAt;
+
+  void _startAutoRefresh() {
+    _autoRefreshTimer ??= Timer.periodic(const Duration(minutes: 1), (_) => _autoRefreshTick());
+    _loadAutoRefreshMinutes();
+  }
+
+  Future<void> _loadAutoRefreshMinutes() async {
+    try {
+      final s = await _supabaseService.fetchSettings();
+      if (autoRefreshMinutes != s.productRefreshMinutes) {
+        autoRefreshMinutes = s.productRefreshMinutes;
+        notifyListeners();
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _autoRefreshTick() async {
+    if (autoRefreshMinutes <= 0 || _quietRefreshing || status == LoadStatus.loading) return;
+    final last = _productsLoadedAt;
+    if (last != null && DateTime.now().difference(last) < Duration(minutes: autoRefreshMinutes)) return;
+    await refreshProductsQuietly();
+  }
+
+  /// Gets the latest product details without showing a loading screen.
+  Future<void> refreshProductsQuietly() async {
+    if (_quietRefreshing) return;
+    _quietRefreshing = true;
+    try {
+      final fresh = await _supabaseService.fetchProducts().timeout(const Duration(seconds: 45));
+      _allProducts = fresh;
+      _productsLoadedAt = DateTime.now();
+      notifyListeners();
+    } catch (e) {
+      debugPrint('Auto refresh of products failed: $e');
+    } finally {
+      _quietRefreshing = false;
+    }
+    _loadAutoRefreshMinutes();
+  }
+
+  @override
+  void dispose() {
+    _autoRefreshTimer?.cancel();
+    super.dispose();
+  }
+
   Future<void> loadProducts() async {
     status = LoadStatus.loading;
     notifyListeners();
@@ -176,6 +234,8 @@ class CatalogProvider extends ChangeNotifier {
       _allProducts = await _supabaseService.fetchProducts().timeout(const Duration(seconds: 45));
       debugPrint('✅ Loaded ${_allProducts.length} catalog products.');
       status = LoadStatus.loaded;
+      _productsLoadedAt = DateTime.now();
+      _startAutoRefresh();
     } catch (e) {
       errorMessage = e.toString();
       debugPrint('❌ Error loading products: $e');

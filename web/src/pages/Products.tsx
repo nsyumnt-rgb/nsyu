@@ -1,3 +1,5 @@
+import { useProductAutoRefresh } from "../hooks/useProductAutoRefresh";
+import LastRefreshed from "../components/LastRefreshed";
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import {
@@ -316,6 +318,7 @@ function ProductsInner() {
     Promise.all([listProducts(), listCategories()])
       .then(([pRes, cRes]) => {
         setProducts(pRes.data.data ?? []);
+        productRefresh.markRefreshed();
         setCategories(cRes.data.data ?? []);
       })
       .catch((err) => setError(apiErrorMessage(err, "Could not load products")))
@@ -325,6 +328,18 @@ function ProductsInner() {
   useEffect(() => {
     loadData();
   }, [shopId]);
+
+  // Quietly fetch the latest product details on the shop's refresh timer.
+  const productRefresh = useProductAutoRefresh(() => {
+    listProducts()
+      .then((r) => {
+        setProducts(r.data.data ?? []);
+        productRefresh.markRefreshed();
+      })
+      .catch(() => {
+        /* keep the current list */
+      });
+  });
 
   // View mode (grid vs list matching Image 2)
   const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
@@ -639,6 +654,7 @@ function ProductsInner() {
           <p className="text-xs text-slate-500 mt-1 font-medium">
             Manage your products, update prices and stock, and keep your catalog up to date.
           </p>
+          <LastRefreshed at={productRefresh.lastRefreshed} minutes={productRefresh.minutes} className="mt-1" />
         </div>
 
         <div className="flex items-center gap-2 flex-wrap">

@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 
 import '../../config/supabase_config.dart';
 import '../../providers/auth_provider.dart';
+import '../../providers/catalog_provider.dart';
 import '../../providers/settings_provider.dart';
 import '../../services/business_service.dart';
 import '../../theme/app_theme.dart';
@@ -29,6 +30,8 @@ class _ShopSettingsScreenState extends State<ShopSettingsScreen> {
   bool _pricesIncludeTax = false;
   bool _cash = true, _upi = true, _bank = true, _credit = true;
   bool _allowNegative = true;
+  int _refreshMinutes = 5;
+  static const _refreshOptions = [0, 1, 2, 5, 10, 15, 30, 60];
 
   bool _loading = true;
   bool _saving = false;
@@ -78,6 +81,8 @@ class _ShopSettingsScreenState extends State<ShopSettingsScreen> {
       _bank = _b(s['enableBank'], true);
       _credit = _b(s['enableCredit'], true);
       _allowNegative = _b(s['allowNegativeStock'], true);
+      final rm = int.tryParse('${s['productRefreshMinutes'] ?? 5}') ?? 5;
+      _refreshMinutes = _refreshOptions.contains(rm) ? rm : 5;
       if (mounted) setState(() => _dirty = false);
     } catch (e) {
       if (mounted) setState(() => _error = '$e');
@@ -104,8 +109,10 @@ class _ShopSettingsScreenState extends State<ShopSettingsScreen> {
         'enableBank': _bank,
         'enableCredit': _credit,
         'allowNegativeStock': _allowNegative,
+        'productRefreshMinutes': _refreshMinutes,
       });
       if (!mounted) return;
+      context.read<CatalogProvider>().autoRefreshMinutes = _refreshMinutes;
       // Billing screens read these from SettingsProvider
       context.read<SettingsProvider>().syncFromSupabase();
       setState(() => _dirty = false);
@@ -237,6 +244,34 @@ class _ShopSettingsScreenState extends State<ShopSettingsScreen> {
                       ]),
                       _section('STOCK', [
                         _switch('Sell when stock is 0', 'Allow billing below zero stock', _allowNegative, (v) => _allowNegative = v),
+                      ]),
+                      _section('PRODUCT AUTO-REFRESH', [
+                        Padding(
+                          padding: const EdgeInsets.only(right: 8, bottom: 6),
+                          child: DropdownButtonFormField<int>(
+                            initialValue: _refreshMinutes,
+                            decoration: const InputDecoration(
+                              labelText: 'Get latest product details',
+                              helperText: 'Billing, catalog and inventory update on their own',
+                            ),
+                            items: [
+                              for (final m in _refreshOptions)
+                                DropdownMenuItem(
+                                  value: m,
+                                  child: Text(m == 0
+                                      ? 'Off (refresh by hand)'
+                                      : 'Every $m minute${m == 1 ? '' : 's'}${m == 5 ? ' (default)' : ''}'),
+                                ),
+                            ],
+                            onChanged: (v) {
+                              if (v == null) return;
+                              setState(() {
+                                _refreshMinutes = v;
+                                _dirty = true;
+                              });
+                            },
+                          ),
+                        ),
                       ]),
                     ]),
                   ),

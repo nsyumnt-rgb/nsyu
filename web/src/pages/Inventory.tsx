@@ -1,3 +1,5 @@
+import { useProductAutoRefresh } from "../hooks/useProductAutoRefresh";
+import LastRefreshed from "../components/LastRefreshed";
 import { byRecentChange } from "../utils/productRecency";
 import { useCallback, useEffect, useMemo, useState, memo, startTransition } from "react";
 import { createPortal } from "react-dom";
@@ -279,6 +281,7 @@ export default function Inventory({
         getInventoryHistory({ limit: 120 }),
       ]);
       setProducts(prodRes.data?.data || []);
+      productRefresh.markRefreshed();
       setCategories(catRes.data?.data || []);
       setHistory(histRes.data?.data || []);
     } catch (err: any) {
@@ -291,6 +294,18 @@ export default function Inventory({
   useEffect(() => {
     loadData();
   }, [effectiveShopId, shopId]);
+
+  // Quietly fetch the latest product details on the shop's refresh timer.
+  const productRefresh = useProductAutoRefresh(() => {
+    listProducts({ shopId: effectiveShopId || undefined } as any)
+      .then((r) => {
+        setProducts(r.data?.data || []);
+        productRefresh.markRefreshed();
+      })
+      .catch(() => {
+        /* keep the current list */
+      });
+  });
 
   useEffect(() => {
     if (!toastMsg) return;
@@ -1075,6 +1090,7 @@ export default function Inventory({
             <p className="text-xs text-slate-500 mt-1 font-medium">
               Track stock levels, monitor low stock items, and audit inventory movements.
             </p>
+            <LastRefreshed at={productRefresh.lastRefreshed} minutes={productRefresh.minutes} className="mt-1" />
           </div>
 
           {/* Action Buttons: Import, Export, Add Product */}
@@ -1136,6 +1152,7 @@ export default function Inventory({
             <span className="text-[11px] text-slate-500 font-medium">
               {totalProducts} products listed • Click Eye icon to view details & upload photo
             </span>
+            <LastRefreshed at={productRefresh.lastRefreshed} minutes={productRefresh.minutes} className="mt-0.5" />
           </div>
           <div className="flex items-center gap-2 flex-wrap">
             <button
