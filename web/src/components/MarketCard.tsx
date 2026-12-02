@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { resolveAssetUrl } from "../api/client";
-import { addListingToMarketCart, type MarketListing } from "../api/marketplace";
+import { type MarketListing } from "../api/marketplace";
 import { useWishlistStore } from "../store/wishlistStore";
+import { useMarketCartQty, useMarketCartStore } from "../store/marketCartStore";
 import { ProductPlaceholder } from "./ProductArt";
 import ViewProductItemModal from "./ViewProductItemModal";
 
@@ -35,7 +36,13 @@ export default function MarketCard({
 
   const [failed, setFailed] = useState(false);
   const [adding, setAdding] = useState(false);
-  const [added, setAdded] = useState(false);
+  const [editingQty, setEditingQty] = useState<string | null>(null);
+  const [qtyError, setQtyError] = useState("");
+  // Quantity comes from the one shared cart, not from local card state, so the
+  // card stays selected after re-renders, category switches and refreshes.
+  const cartQty = useMarketCartQty(listing.shop.id, listing.productId);
+  const setCartQty = useMarketCartStore((s) => s.setQty);
+  const maxQty = listing.stock > 0 ? listing.stock : null;
   const [showViewModal, setShowViewModal] = useState(false);
 
   function handleOpenView(e: React.MouseEvent) {
@@ -67,12 +74,14 @@ export default function MarketCard({
   }
 
   async function handleAddToCartDirect() {
+    if (cartQty > 0) {
+      // already in the cart (e.g. "Add to cart" from Quick View): add one more
+      await changeQty(cartQty + 1);
+      return;
+    }
     setAdding(true);
     try {
-      await addListingToMarketCart(listing, 1);
-      window.dispatchEvent(new CustomEvent("market-cart-changed"));
-      setAdded(true);
-      setTimeout(() => setAdded(false), 2000);
+      await setCartQty(listing, 1);
       if (onAddedToCart) onAddedToCart();
     } catch (err: any) {
       console.error("Failed to add to cart:", err);
@@ -80,6 +89,38 @@ export default function MarketCard({
     } finally {
       setAdding(false);
     }
+  }
+
+  async function changeQty(next: number) {
+    setQtyError("");
+    if (!Number.isFinite(next) || next < 0) return;
+    if (maxQty !== null && next > maxQty) {
+      setQtyError(`Only ${maxQty} in stock`);
+      return;
+    }
+    try {
+      await setCartQty(listing, next);
+    } catch (err: any) {
+      console.error("Failed to update cart:", err);
+      setQtyError(err?.response?.data?.message || "Could not update cart");
+    }
+  }
+
+  function stop(e: React.SyntheticEvent) {
+    e.preventDefault();
+    e.stopPropagation();
+  }
+
+  function commitTypedQty() {
+    if (editingQty === null) return;
+    const raw = editingQty.trim();
+    setEditingQty(null);
+    if (raw === "") return;
+    if (!/^\d+$/.test(raw)) {
+      setQtyError("Enter a whole number");
+      return;
+    }
+    void changeQty(parseInt(raw, 10));
   }
 
   function handleToggleWishlist(e: React.MouseEvent) {
@@ -183,26 +224,86 @@ export default function MarketCard({
           </div>
         </div>
 
-        {/* Action Row: Add to Cart */}
-        <button
-          type="button"
-          onClick={handleAddToCart}
-          disabled={!listing.inStock || adding}
-          className={`w-full py-2 px-3 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition shadow-xs cursor-pointer ${
-            added
-              ? "bg-[#064E3B] text-white"
-              : listing.inStock
-              ? "bg-[#047857] hover:bg-[#064E3B] text-white active:scale-[0.98]"
-              : "bg-slate-100 text-slate-400 cursor-not-allowed"
-          }`}
-        >
+        {/* Action Row: Add to Cart, or [-] qty [+] once it is in the cart */}
+        {cartQty > 0 ? (
+          <div>
+            <div
+              className="w-full rounded-xl bg-[#047857] text-white flex items-center justify-between shadow-xs overflow-hidden"
+              onClick={stop}
+            >
+              <button
+                type="button"
+                aria-label={cartQty === 1 ? "Remove from cart" : "Decrease quantity"}
+                onClick={(e) => {
+                  stop(e);
+                  void changeQty(cartQty - 1);
+                }}
+                className="w-9 py-2 text-sm font-bold hover:bg-[#064E3B] active:scale-95 transition"
+              >
+                −
+              </button>
+              {editingQty !== null ? (
+                <input
+                  autoFocus
+                  inputMode="numeric"
+                  aria-label="Quantity"
+                  value={editingQty}
+                  onClick={stop}
+                  onChange={(e) => setEditingQty(e.target.value.replace(/[^\d]/g, ""))}
+                  onBlur={commitTypedQty}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      commitTypedQty();
+                    } else if (e.key === "Escape") {
+                      setEditingQty(null);
+                    }
+                  }}
+                  className="w-12 py-1 my-1 rounded-md text-center text-xs font-bold text-slate-900 bg-white outline-none tabular"
+                />
+              ) : (
+                <button
+                  type="button"
+                  title="Tap to type a quantity"
+                  aria-label={`${cartQty} in cart, tap to type a quantity`}
+                  onClick={(e) => {
+                    stop(e);
+                    setQtyError("");
+                    setEditingQty(String(cartQty));
+                  }}
+                  className="flex-1 py-2 text-xs font-bold tabular hover:bg-[#064E3B] transition"
+                >
+                  {cartQty}
+                </button>
+              )}
+              <button
+                type="button"
+                aria-label="Increase quantity"
+                disabled={maxQty !== null && cartQty >= maxQty}
+                onClick={(e) => {
+                  stop(e);
+                  void changeQty(cartQty + 1);
+                }}
+                className="w-9 py-2 text-sm font-bold hover:bg-[#064E3B] active:scale-95 transition disabled:opacity-40 disabled:cursor-not-allowed"
+              >
+                +
+              </button>
+            </div>
+            {qtyError && <p className="mt-1 text-[10.5px] font-semibold text-rose-600 text-center">{qtyError}</p>}
+          </div>
+        ) : (
+          <button
+            type="button"
+            onClick={handleAddToCart}
+            disabled={!listing.inStock || adding}
+            className={`w-full py-2 px-3 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition shadow-xs cursor-pointer ${
+              listing.inStock
+                ? "bg-[#047857] hover:bg-[#064E3B] text-white active:scale-[0.98]"
+                : "bg-slate-100 text-slate-400 cursor-not-allowed"
+            }`}
+          >
             {adding ? (
               <div className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
-            ) : added ? (
-              <>
-                <span>✓</span>
-                <span>Added to Cart</span>
-              </>
             ) : (
               <>
                 <svg
@@ -220,6 +321,7 @@ export default function MarketCard({
               </>
             )}
           </button>
+        )}
       </div>
 
       {/* 👁️ VIEW PRODUCT ITEM MODAL */}
