@@ -206,6 +206,8 @@ class BillPdfService {
                       // Billing date and time, in the phone's local time.
                       _invoiceRow('Date', _dateFmt.format(data.date.toLocal())),
                       _invoiceRow('Time', _timeFmt.format(data.date.toLocal())),
+                      if (data.customerShopName.trim().isNotEmpty)
+                        _invoiceRow('Shop Name', data.customerShopName.trim()),
                       _invoiceRow(
                         'Customer',
                         data.customerName.isEmpty
@@ -216,6 +218,12 @@ class BillPdfService {
                         'Mobile No.',
                         data.customerPhone.isNotEmpty
                             ? data.customerPhone
+                            : '________________',
+                      ),
+                      _invoiceRow(
+                        'Address',
+                        data.customerAddress.trim().isNotEmpty
+                            ? data.customerAddress.trim()
                             : '________________',
                       ),
                     ],

@@ -118,6 +118,8 @@ class SavedBill {
   final DateTime date;
   final String customerName;
   final String customerPhone;
+  final String customerShopName;
+  final String customerAddress;
   final List<SavedBillItem> items;
   BillStatus status;
 
@@ -149,6 +151,8 @@ class SavedBill {
     required this.date,
     required this.customerName,
     this.customerPhone = '',
+    this.customerShopName = '',
+    this.customerAddress = '',
     required this.items,
     this.status = BillStatus.unpaid,
     this.paidAmount = 0,
@@ -241,6 +245,8 @@ class SavedBill {
         date: date,
         customerName: customerName,
         customerPhone: customerPhone,
+        customerShopName: customerShopName,
+        customerAddress: customerAddress,
         items: items
             .map((i) => BillPdfLineData(desc: i.desc, qty: i.qty, price: i.price))
             .toList(),
@@ -256,6 +262,8 @@ class SavedBill {
         'date': date.toIso8601String(),
         'customerName': customerName,
         'customerPhone': customerPhone,
+        'customerShopName': customerShopName,
+        'customerAddress': customerAddress,
         'items': items.map((i) => i.toJson()).toList(),
         'status': status.label,
         'paidAmount': paidAmount,
@@ -281,6 +289,8 @@ class SavedBill {
       date: localDate,
       customerName: j['customerName'] ?? '',
       customerPhone: j['customerPhone']?.toString() ?? '',
+      customerShopName: j['customerShopName']?.toString() ?? '',
+      customerAddress: j['customerAddress']?.toString() ?? '',
       items: ((j['items'] ?? []) as List)
           .map((e) => SavedBillItem.fromJson(e as Map<String, dynamic>))
           .toList(),
@@ -299,12 +309,16 @@ class SavedBill {
   factory SavedBill.fromSupabase(Map<String, dynamic> j) {
     String custName = 'Walk-in Customer';
     String custPhone = '';
+    String custShopName = '';
+    String custAddress = '';
     if (j['customer'] is Map) {
       final name = j['customer']['name']?.toString().trim();
       if (name != null && name.isNotEmpty) {
         custName = name;
       }
       custPhone = j['customer']['phone']?.toString().trim() ?? '';
+      custShopName = j['customer']['shop_name']?.toString().trim() ?? '';
+      custAddress = j['customer']['address']?.toString().trim() ?? '';
     } else if (j['customer_name'] != null && j['customer_name'].toString().trim().isNotEmpty) {
       custName = j['customer_name'].toString().trim();
     } else if (j['customerName'] != null && j['customerName'].toString().trim().isNotEmpty) {
@@ -384,6 +398,8 @@ class SavedBill {
       date: localDate,
       customerName: custName,
       customerPhone: custPhone,
+      customerShopName: custShopName,
+      customerAddress: custAddress,
       items: itemsList,
       status: st,
       paidAmount: paid,

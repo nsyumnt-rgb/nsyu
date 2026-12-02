@@ -16,6 +16,10 @@ class BillPdfData {
   final DateTime date;
   final String customerName;
   final String customerPhone;
+
+  /// The customer's own business name, shown on the invoice only when set.
+  final String customerShopName;
+  final String customerAddress;
   final List<BillPdfLineData> items;
   final double discount;
   final double tax;
@@ -27,6 +31,8 @@ class BillPdfData {
     required this.date,
     required this.customerName,
     this.customerPhone = '',
+    this.customerShopName = '',
+    this.customerAddress = '',
     required this.items,
     this.discount = 0.0,
     this.tax = 0.0,

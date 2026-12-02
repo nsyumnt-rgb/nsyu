@@ -588,6 +588,8 @@ class CatalogProvider extends ChangeNotifier {
         date: billDate,
         customerName: customerName,
         customerPhone: customerPhone,
+        customerShopName: selectedCustomer?.shopName ?? '',
+        customerAddress: selectedCustomer?.address ?? '',
         items: billItems
             .map((i) => BillPdfLineData(desc: i.desc, qty: i.qty, price: i.price))
             .toList(),
@@ -604,6 +606,8 @@ class CatalogProvider extends ChangeNotifier {
         date: billDate,
         customerName: customerName,
         customerPhone: customerPhone,
+        customerShopName: selectedCustomer?.shopName ?? '',
+        customerAddress: selectedCustomer?.address ?? '',
         items: billItems
             .map((i) => SavedBillItem(
                   productId: i.productId,

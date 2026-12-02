@@ -190,7 +190,7 @@ export default function PortalBillDetail() {
               <BillStatusBadge status={bill.payment_status} />
             </div>
             <div className="text-xs text-slate-600">
-              Date: <span className="font-semibold">{new Date(bill.createdAt || bill.date).toLocaleDateString("en-IN")}</span>
+              Date: <span className="font-semibold">{new Date(bill.invoice_date || bill.createdAt || bill.date).toLocaleString("en-IN", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })}</span>
             </div>
             {bill.due_date && (
               <div className="text-xs text-slate-600">
@@ -207,7 +207,8 @@ export default function PortalBillDetail() {
         <div className="p-4 bg-slate-50 rounded-xl border border-slate-100 flex flex-col sm:flex-row justify-between gap-4 text-xs">
           <div>
             <div className="font-bold text-slate-500 uppercase tracking-wider text-[10px] mb-1">Billed To</div>
-            <div className="font-bold text-sm text-slate-900 uppercase">{bill.customer?.name}</div>
+            {bill.customer?.shop_name && <div className="font-bold text-sm text-slate-900 uppercase">{bill.customer.shop_name}</div>}
+            <div className={bill.customer?.shop_name ? "font-semibold text-slate-800" : "font-bold text-sm text-slate-900 uppercase"}>{bill.customer?.name}</div>
             <div className="text-slate-600 mt-0.5">Mobile: +91 {bill.customer?.phone}</div>
             {bill.customer?.address && <div className="text-slate-600">{bill.customer.address}</div>}
             {bill.customer?.gstin && <div className="text-slate-600 font-mono mt-0.5">GSTIN: {bill.customer.gstin}</div>}

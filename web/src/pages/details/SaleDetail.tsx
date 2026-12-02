@@ -344,6 +344,9 @@ export default function SaleDetail() {
           </div>
           {sale.customer ? (
             <div className="space-y-1">
+              {sale.customer.shop_name && (
+                <p className="text-xs font-semibold uppercase tracking-wide text-slate-500 [overflow-wrap:anywhere]">{sale.customer.shop_name}</p>
+              )}
               <p className="font-semibold text-slate-800 text-sm">
                 <ReferenceLink type="customer" id={sale.customer.id}>
                   {sale.customer.name}

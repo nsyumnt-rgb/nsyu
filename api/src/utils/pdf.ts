@@ -23,14 +23,15 @@ export function renderBillPdf(doc: InstanceType<typeof PDFDocument>, sale: any) 
   doc.fontSize(14).text("TAX INVOICE", { align: "right" });
   doc.fontSize(10);
   doc.text(`Invoice #: ${sale.invoice_number}`, { align: "right" });
-  doc.text(`Date: ${new Date(sale.invoice_date).toLocaleString("en-IN", IST)}`, { align: "right" });
+  doc.text(`Date & Time: ${new Date(sale.invoice_date).toLocaleString("en-IN", IST)}`, { align: "right" });
   doc.text(`Status: ${sale.status.toUpperCase()}${sale.is_emi ? " (EMI)" : ""}`, { align: "right" });
 
   doc.moveDown(1);
   doc.fontSize(11).text("Bill To:");
   doc.fontSize(10);
+  if (sale.customer?.shop_name) doc.text(sale.customer.shop_name);
   doc.text(sale.customer?.name || "Walk-in Customer");
-  if (sale.customer?.phone) doc.text(sale.customer.phone);
+  if (sale.customer?.phone) doc.text(`Mobile: ${sale.customer.phone}`);
   if (sale.customer?.address) doc.text(sale.customer.address);
 
   doc.moveDown(1);

@@ -52,6 +52,8 @@ class _PortalBillDetailScreenState extends State<PortalBillDetailScreen> {
       date: dt != null ? DateTime.tryParse(dt) ?? DateTime.now() : DateTime.now(),
       customerName: cust['name']?.toString() ?? 'Customer',
       customerPhone: cust['phone']?.toString() ?? '',
+      customerShopName: cust['shop_name']?.toString() ?? '',
+      customerAddress: cust['address']?.toString() ?? '',
       items: items.map((it) {
         return BillPdfLineData(
           desc: it['product_name']?.toString() ?? 'Item',

@@ -630,7 +630,7 @@ export async function listSales(req: Request, res: Response) {
   const sales = await Sale.findAll({
     where,
     include: [
-      { model: Customer, as: "customer", attributes: ["id", "name", "phone"] },
+      { model: Customer, as: "customer", attributes: ["id", "name", "phone", "shop_name", "address"] },
       { model: Shop, as: "shop", attributes: ["id", "name", "code"] },
       { model: SaleItem, as: "items" },
     ],
