@@ -97,7 +97,7 @@ export default function CompareDrawer() {
                         >
                           ✕
                         </button>
-                        <div className="aspect-square w-28 h-28 mx-auto rounded-2xl bg-[#F3F4F2] p-2 flex items-center justify-center mb-3">
+                        <div className="relative overflow-hidden aspect-square w-28 h-28 mx-auto rounded-2xl bg-[#F3F4F2] p-2 flex items-center justify-center mb-3">
                           {item.imageUrl ? (
                             <img src={resolveAssetUrl(item.imageUrl) || ""} alt="" className="w-full h-full object-contain mix-blend-multiply" />
                           ) : (

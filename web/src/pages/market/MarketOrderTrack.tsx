@@ -367,7 +367,7 @@ export default function MarketOrderTrack() {
           {order.items?.map((it: any, idx: number) => (
             <li key={it.id || idx} className="p-4 sm:p-5 flex items-center justify-between gap-4">
               <div className="flex items-center gap-3.5 min-w-0">
-                <div className="w-12 h-12 rounded-xl bg-slate-100 flex items-center justify-center shrink-0 border border-slate-200/60 overflow-hidden">
+                <div className="relative w-12 h-12 rounded-xl bg-slate-100 flex items-center justify-center shrink-0 border border-slate-200/60 overflow-hidden">
                   <ProductPlaceholder name={it.product_name} compact />
                 </div>
                 <div className="min-w-0">

@@ -268,7 +268,7 @@ export default function CartDrawer() {
                               <Link
                                 to={`/market/p/${group.shop.id}/${it.productId}`}
                                 onClick={closeDrawer}
-                                className="w-16 h-16 rounded-xl bg-slate-100 flex items-center justify-center shrink-0 overflow-hidden border border-slate-200/50"
+                                className="relative w-16 h-16 rounded-xl bg-slate-100 flex items-center justify-center shrink-0 overflow-hidden border border-slate-200/50"
                               >
                                 {it.imageUrl ? (
                                   <img
