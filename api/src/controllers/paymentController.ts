@@ -29,7 +29,7 @@ function formatPaymentResponse(entry: any) {
     customer: entry.customer,
     sale: entry.sale,
     shop: entry.shop,
-    created_at: entry.created_at,
+    created_at: entry.created_at ?? (entry as any).createdAt,
   };
 }
 

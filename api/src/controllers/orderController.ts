@@ -23,6 +23,7 @@ import { nextPaymentCode, recordLedgerEntry } from "../utils/ledger";
 import { nextOrderNumber } from "../utils/orderNumber";
 import { nextInvoiceNumber } from "../utils/invoice";
 import { sendBillEmail, sendPaymentReceiptEmail } from "../utils/mailer";
+import { ILIKE } from "../utils/dbLike";
 
 /**
  * Sales channel of an order, derived from who placed it (persisted as orders.placed_by):
@@ -105,10 +106,10 @@ export async function getOrderStats(req: Request, res: Response) {
   try {
     const [total, pending, processing, delivered, cancelled] = await Promise.all([
       Order.count({ where: baseWhere }),
-      Order.count({ where: { ...baseWhere, status: { [Op.iLike]: "pending" } } }),
-      Order.count({ where: { ...baseWhere, status: { [Op.iLike]: "processing" } } }),
-      Order.count({ where: { ...baseWhere, status: { [Op.iLike]: "delivered" } } }),
-      Order.count({ where: { ...baseWhere, status: { [Op.iLike]: "cancelled" } } }),
+      Order.count({ where: { ...baseWhere, status: { [ILIKE]: "pending" } } }),
+      Order.count({ where: { ...baseWhere, status: { [ILIKE]: "processing" } } }),
+      Order.count({ where: { ...baseWhere, status: { [ILIKE]: "delivered" } } }),
+      Order.count({ where: { ...baseWhere, status: { [ILIKE]: "cancelled" } } }),
     ]);
 
     return res.json({
@@ -157,7 +158,7 @@ export async function getOrders(req: Request, res: Response) {
     if (cleanFilter === "billed" || cleanFilter === "converted_to_bill") {
       where.status = { [Op.in]: ["BILLED", "billed", "converted_to_bill"] };
     } else {
-      where.status = { [Op.iLike]: cleanFilter };
+      where.status = { [ILIKE]: cleanFilter };
     }
   }
 
@@ -189,12 +190,12 @@ export async function getOrders(req: Request, res: Response) {
   if (search) {
     const q = `%${String(search).trim()}%`;
     where[Op.or] = [
-      { order_number: { [Op.iLike]: q } },
-      { remarks: { [Op.iLike]: q } },
-      { payment_method: { [Op.iLike]: q } },
-      { "$customer.name$": { [Op.iLike]: q } },
-      { "$customer.phone$": { [Op.iLike]: q } },
-      { "$customer.email$": { [Op.iLike]: q } },
+      { order_number: { [ILIKE]: q } },
+      { remarks: { [ILIKE]: q } },
+      { payment_method: { [ILIKE]: q } },
+      { "$customer.name$": { [ILIKE]: q } },
+      { "$customer.phone$": { [ILIKE]: q } },
+      { "$customer.email$": { [ILIKE]: q } },
     ];
   }
   if (andConditions.length) where[Op.and] = andConditions;

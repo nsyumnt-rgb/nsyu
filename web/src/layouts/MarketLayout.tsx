@@ -147,14 +147,14 @@ export default function MarketLayout() {
           {/* Right Header Navigation & Actions */}
           <div className="flex items-center justify-end gap-1.5 sm:gap-4 min-w-0">
             {/* Desktop Nav Links */}
-            <nav className="hidden lg:flex items-center gap-0.5 text-[12.5px] font-semibold text-slate-600">
+            <nav className="hidden xl:flex items-center gap-0.5 text-[12.5px] font-semibold text-slate-600">
               {navLinks.map((l) => (
                 <NavLink
                   key={l.to}
                   to={l.to}
                   end={l.exact}
                   className={({ isActive }) =>
-                    `inline-flex items-center gap-1.5 px-3 h-9 rounded-xl transition-all duration-200 ${
+                    `inline-flex items-center gap-1.5 px-3 h-9 rounded-xl whitespace-nowrap transition-all duration-200 ${
                       isActive
                         ? "bg-brand-50 text-brand-800 font-bold ring-1 ring-inset ring-brand-600/10"
                         : "hover:bg-slate-100 hover:text-navy-950"
@@ -234,7 +234,7 @@ export default function MarketLayout() {
                   setLoginModalTab("customer");
                   setLoginModalOpen(true);
                 }}
-                className="flex items-center gap-1.5 px-4 h-10 rounded-xl bg-brand-600 hover:bg-brand-700 text-white transition-all duration-200 text-xs font-bold shadow-brand hover:-translate-y-px active:scale-95 cursor-pointer"
+                className="flex items-center gap-1.5 px-4 h-10 rounded-xl whitespace-nowrap shrink-0 bg-brand-600 hover:bg-brand-700 text-white transition-all duration-200 text-xs font-bold shadow-brand hover:-translate-y-px active:scale-95 cursor-pointer"
               >
                 <span>Sign In</span>
               </button>
@@ -244,7 +244,7 @@ export default function MarketLayout() {
             <button
               type="button"
               onClick={() => setMobileMenuOpen((v) => !v)}
-              className="lg:hidden shrink-0 w-10 h-10 flex items-center justify-center rounded-xl border border-border bg-white hover:bg-slate-50 text-slate-700 transition"
+              className="xl:hidden shrink-0 w-10 h-10 flex items-center justify-center rounded-xl border border-border bg-white hover:bg-slate-50 text-slate-700 transition"
               aria-label="Toggle navigation menu"
               aria-expanded={mobileMenuOpen}
             >
@@ -281,7 +281,7 @@ export default function MarketLayout() {
 
         {/* Mobile Slide-down Menu */}
         {mobileMenuOpen && (
-          <div className="lg:hidden bg-white border-t border-border px-3 py-3 grid grid-cols-2 gap-1.5 shadow-lg animate-fade-in">
+          <div className="xl:hidden bg-white border-t border-border px-3 py-3 grid grid-cols-2 md:grid-cols-4 gap-1.5 shadow-lg animate-fade-in">
             {navLinks.map((l) => (
               <Link
                 key={l.to}

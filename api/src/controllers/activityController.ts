@@ -72,7 +72,7 @@ export async function listActivityLogs(req: Request, res: Response) {
         newValue: log.new_value ? safeParse(log.new_value) : null,
         details: log.details ? safeParse(log.details) : null,
         outcome: "Success",
-        createdAt: log.created_at,
+        createdAt: log.created_at ?? (log as any).createdAt,
       };
     });
 

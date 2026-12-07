@@ -4,6 +4,7 @@ import { sequelize, Customer, CustomerLedger, Sale } from "../models";
 import { LedgerEntryType } from "../models/CustomerLedger";
 import { computeBillPaymentStatus, computeSaleStatus } from "../models/Sale";
 import { nextStampNumber } from "./referenceCode";
+import { ILIKE } from "./dbLike";
 
 /**
  * How one customer-ledger row moves the balance: +1 the customer owes more,
@@ -304,7 +305,7 @@ export async function recordCustomerPaymentTransaction(params: ProcessPaymentPar
         targetSale = await Sale.findOne({
           where: {
             owner_id: params.ownerId,
-            [Op.or]: [{ invoice_number: cleanInv }, { invoice_number: { [Op.iLike]: cleanInv } }],
+            [Op.or]: [{ invoice_number: cleanInv }, { invoice_number: { [ILIKE]: cleanInv } }],
           },
           transaction: t,
           lock: t.LOCK.UPDATE,

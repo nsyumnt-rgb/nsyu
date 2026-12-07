@@ -37,7 +37,7 @@ function present(purchase: Purchase) {
       transaction_id: e.transaction_id,
       payment_date: e.entry_date,
       notes: e.notes,
-      created_at: e.created_at,
+      created_at: e.created_at ?? e.createdAt,
     }));
   json.returns = entries
     .filter((e) => e.reference_type === "PurchaseReturn")

@@ -1,5 +1,6 @@
 import { Request, Response } from "express";
 import { CustomerSupportTicket, Customer, Order, Shop } from "../models";
+import { portalCustomer } from "../utils/portalCustomer";
 
 function generateTicketNumber(): string {
   const year = new Date().getFullYear();
@@ -13,7 +14,7 @@ function generateTicketNumber(): string {
  */
 export async function createCustomerTicket(req: Request, res: Response) {
   try {
-    const customer = (req as any).customer;
+    const customer = await portalCustomer(req);
     if (!customer?.id) {
       return res.status(401).json({ success: false, message: "Customer authentication required" });
     }
@@ -79,7 +80,7 @@ export async function createCustomerTicket(req: Request, res: Response) {
  */
 export async function listCustomerTickets(req: Request, res: Response) {
   try {
-    const customer = (req as any).customer;
+    const customer = await portalCustomer(req);
     if (!customer?.id) {
       return res.status(401).json({ success: false, message: "Customer authentication required" });
     }
@@ -104,7 +105,7 @@ export async function listCustomerTickets(req: Request, res: Response) {
  */
 export async function getCustomerTicketDetail(req: Request, res: Response) {
   try {
-    const customer = (req as any).customer;
+    const customer = await portalCustomer(req);
     const { id } = req.params;
 
     const ticket = await CustomerSupportTicket.findOne({
@@ -133,7 +134,7 @@ export async function getCustomerTicketDetail(req: Request, res: Response) {
  */
 export async function replyCustomerTicket(req: Request, res: Response) {
   try {
-    const customer = (req as any).customer;
+    const customer = await portalCustomer(req);
     const { id } = req.params;
     const { text } = req.body;
 

@@ -26,6 +26,7 @@ import { nextInvoiceNumber } from "../utils/invoice";
 import { logAudit } from "../utils/audit";
 import { streamBillPdf, generateBillPdfBuffer } from "../utils/pdf";
 import { sendBillEmail, sendPaymentReceiptEmail } from "../utils/mailer";
+import { ILIKE } from "../utils/dbLike";
 
 function round2(n: number): number {
   return Math.round(n * 100) / 100;
@@ -659,9 +660,9 @@ export function buildSaleLookupConditions(param: string | number): any[] {
     variants.add(`INV-${numPart.padStart(6, "0")}`);
   }
 
-  const orList: any[] = Array.from(variants).map((v) => ({ invoice_number: { [Op.iLike]: v } }));
+  const orList: any[] = Array.from(variants).map((v) => ({ invoice_number: { [ILIKE]: v } }));
   if (numPart) {
-    orList.push({ invoice_number: { [Op.iLike]: `%${numPart}%` } });
+    orList.push({ invoice_number: { [ILIKE]: `%${numPart}%` } });
   }
   if (isNumeric && Number(cleanParam) < 1000000000) {
     orList.push({ id: Number(cleanParam) });

@@ -5,6 +5,7 @@ import { recordStockMovement } from "../utils/inventory";
 import { logAudit } from "../utils/audit";
 import { nextDateReferenceCode } from "../utils/referenceCode";
 import { MovementType } from "../models/InventoryTransaction";
+import { ILIKE } from "../utils/dbLike";
 
 const DIRECT_ENTRY_TYPES: MovementType[] = ["purchase", "sale", "customer_return", "damage", "adjustment"];
 
@@ -125,8 +126,8 @@ export async function listTransfers(req: Request, res: Response) {
         ...(where[Op.and] || []),
         {
           [Op.or]: [
-            { transfer_no: { [Op.iLike]: s } },
-            { notes: { [Op.iLike]: s } },
+            { transfer_no: { [ILIKE]: s } },
+            { notes: { [ILIKE]: s } },
           ],
         },
       ];
@@ -184,7 +185,7 @@ export async function listTransfers(req: Request, res: Response) {
       if (t.status === "pending") pendingTransfers++;
       if (t.status === "completed") completedTransfers++;
 
-      const createdAt = new Date(t.created_at);
+      const createdAt = new Date(t.created_at ?? (t as any).createdAt);
       if (createdAt.getFullYear() === currentYear) {
         const mName = months[createdAt.getMonth()];
         if (trendBuckets[mName]) {

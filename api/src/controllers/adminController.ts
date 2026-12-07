@@ -21,6 +21,7 @@ import {
 import { seedOwnerDefaults } from "../utils/seed";
 import { saveImage, removeImage } from "../utils/mediaStorage";
 import { getCategoryAlias } from "../utils/categoryAlias";
+import { ILIKE } from "../utils/dbLike";
 
 /**
  * Helper to record Super Admin actions in the platform audit log.
@@ -593,10 +594,10 @@ export async function getAdminAuditLogs(req: Request, res: Response) {
     if (search && String(search).trim()) {
       const q = `%${String(search).trim()}%`;
       where[Op.or] = [
-        { super_admin_email: { [Op.iLike]: q } },
-        { target_name: { [Op.iLike]: q } },
-        { action: { [Op.iLike]: q } },
-        { ip_address: { [Op.iLike]: q } },
+        { super_admin_email: { [ILIKE]: q } },
+        { target_name: { [ILIKE]: q } },
+        { action: { [ILIKE]: q } },
+        { ip_address: { [ILIKE]: q } },
       ];
     }
 

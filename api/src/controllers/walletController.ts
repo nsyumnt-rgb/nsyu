@@ -64,7 +64,7 @@ export async function getCustomerWallet(req: Request, res: Response) {
           balanceAfter: Number(t.balance_after || 0),
           pointsAfter: Number(t.points_after || 0),
           description: t.description,
-          createdAt: t.created_at,
+          createdAt: t.created_at ?? (t as any).createdAt,
         })),
       },
     });

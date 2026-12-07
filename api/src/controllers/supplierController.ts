@@ -5,6 +5,7 @@ import { sequelize, Supplier, Purchase, SupplierLedger, Shop } from "../models";
 import { logAudit } from "../utils/audit";
 import { nextEntityReferenceCode } from "../utils/referenceCode";
 import { actorFromReq, postSupplierLedgerEntry, resolveShopScope, round2 } from "../utils/supplierLedger";
+import { ILIKE } from "../utils/dbLike";
 
 function cleanPhone(raw: unknown): string | null {
   const digits = String(raw ?? "").replace(/[^0-9]/g, "").slice(-10);
@@ -43,10 +44,10 @@ export async function listSuppliers(req: Request, res: Response) {
   const q = String(req.query.search || "").trim();
   if (q) {
     where[Op.or] = [
-      { name: { [Op.iLike]: `%${q}%` } },
-      { phone: { [Op.iLike]: `%${q}%` } },
-      { email: { [Op.iLike]: `%${q}%` } },
-      { gstin: { [Op.iLike]: `%${q}%` } },
+      { name: { [ILIKE]: `%${q}%` } },
+      { phone: { [ILIKE]: `%${q}%` } },
+      { email: { [ILIKE]: `%${q}%` } },
+      { gstin: { [ILIKE]: `%${q}%` } },
     ];
   }
   const suppliers = await Supplier.findAll({ where, order: [["name", "ASC"]] });

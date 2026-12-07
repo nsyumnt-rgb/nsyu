@@ -1,5 +1,6 @@
 import { Request, Response } from "express";
 import { ProductQuestion, Product, Shop } from "../models";
+import { portalCustomer } from "../utils/portalCustomer";
 
 /**
  * Public: Get approved questions and answers for a product.
@@ -50,7 +51,7 @@ export async function askProductQuestion(req: Request, res: Response) {
   try {
     const { productId } = req.params;
     const { question, customerName, shopId } = req.body;
-    const customer = (req as any).customer;
+    const customer = await portalCustomer(req);
 
     if (!productId) {
       return res.status(400).json({ success: false, message: "productId is required" });

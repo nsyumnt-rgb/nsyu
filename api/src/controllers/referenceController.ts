@@ -11,6 +11,7 @@ import {
 } from "../models";
 import { buildOrderLookupConditions } from "./orderController";
 import { buildSaleLookupConditions } from "./saleController";
+import { ILIKE } from "../utils/dbLike";
 
 /**
  * Universal Reference Resolver:
@@ -101,9 +102,9 @@ export async function resolveReference(req: Request, res: Response) {
     const numId = digits && !stamp ? Number(digits[0]) : null;
     const ledgerWhere: any = { owner_id: ownerId, entry_type: "credit" };
     if (numId) {
-      ledgerWhere[Op.or] = [{ id: numId }, { reference_code: { [Op.iLike]: cleanRef } }];
+      ledgerWhere[Op.or] = [{ id: numId }, { reference_code: { [ILIKE]: cleanRef } }];
     } else {
-      ledgerWhere.reference_code = { [Op.iLike]: cleanRef };
+      ledgerWhere.reference_code = { [ILIKE]: cleanRef };
     }
     const entry = await CustomerLedger.findOne({ where: ledgerWhere });
     if (entry) {
@@ -123,7 +124,7 @@ export async function resolveReference(req: Request, res: Response) {
 
   // 3. Product SKU lookup
   const product = await Product.findOne({
-    where: { owner_id: ownerId, sku: { [Op.iLike]: ref } },
+    where: { owner_id: ownerId, sku: { [ILIKE]: ref } },
     attributes: ["id", "name", "sku", "selling_price"],
   });
   if (product) {
@@ -149,7 +150,7 @@ export async function resolveReference(req: Request, res: Response) {
       [Op.or]: [
         ...(custId ? [{ id: custId }] : []),
         { phone: ref },
-        { name: { [Op.iLike]: ref } },
+        { name: { [ILIKE]: ref } },
       ],
     },
     attributes: ["id", "name", "phone"],
@@ -170,7 +171,7 @@ export async function resolveReference(req: Request, res: Response) {
 
   // 5. Fallback: check Sale by partial match
   const fallbackSale = await Sale.findOne({
-    where: { owner_id: ownerId, invoice_number: { [Op.iLike]: `%${ref}%` } },
+    where: { owner_id: ownerId, invoice_number: { [ILIKE]: `%${ref}%` } },
   });
   if (fallbackSale) {
     return res.json({

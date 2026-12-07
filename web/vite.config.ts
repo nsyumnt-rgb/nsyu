@@ -22,7 +22,10 @@ function versionFile(): Plugin {
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [react(), versionFile()],
-  base: './',
+  // nsyu.in serves the app at the domain root. Absolute '/assets/...' paths
+  // keep deep links like nsyu.in/market/search working; './' made them load
+  // /market/assets/... (an HTML page) and the page stayed blank.
+  base: '/',
   define: {
     __APP_VERSION__: JSON.stringify(BUILD_ID),
   },

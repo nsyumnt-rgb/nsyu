@@ -23,6 +23,7 @@ import {
   sendWhatsAppText,
   type WhatsAppCredentials,
 } from "./whatsapp";
+import { ILIKE } from "../dbLike";
 
 export const WEB_URL = () => (process.env.PUBLIC_WEB_URL || "https://nsyu.in").replace(/\/+$/, "");
 const DAY = 86400000;
@@ -462,9 +463,9 @@ export async function resolveAudience(ownerId: number, shopId: number, audience:
   const and: any[] = [];
   if (f.search?.trim()) {
     const q = `%${f.search.trim()}%`;
-    and.push({ [Op.or]: [{ name: { [Op.iLike]: q } }, { phone: { [Op.iLike]: q } }, { email: { [Op.iLike]: q } }] });
+    and.push({ [Op.or]: [{ name: { [ILIKE]: q } }, { phone: { [ILIKE]: q } }, { email: { [ILIKE]: q } }] });
   }
-  if (f.location?.trim()) and.push({ address: { [Op.iLike]: `%${f.location.trim()}%` } });
+  if (f.location?.trim()) and.push({ address: { [ILIKE]: `%${f.location.trim()}%` } });
   if (f.dues === "with_dues") and.push({ current_balance: { [Op.gt]: 0 } });
   if (f.dues === "no_dues") and.push({ current_balance: { [Op.lte]: 0 } });
   if (f.minDue) and.push({ current_balance: { [Op.gte]: Number(f.minDue) } });

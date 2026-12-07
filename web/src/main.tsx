@@ -14,7 +14,7 @@ installVersionCheck()
 if ('serviceWorker' in navigator && !window.location.hostname.includes('localhost')) {
   window.addEventListener('load', () => {
     // updateViaCache 'none': always fetch sw.js fresh, so a new worker is found right away
-    navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then(
+    navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' }).then(
       (reg) => {
         console.log('PWA ServiceWorker active:', reg.scope);
       },

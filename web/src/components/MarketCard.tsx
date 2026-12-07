@@ -296,7 +296,7 @@ export default function MarketCard({
             type="button"
             onClick={handleAddToCart}
             disabled={!listing.inStock || adding}
-            className={`w-full py-2 px-3 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition shadow-xs cursor-pointer ${
+            className={`w-full py-2 px-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 whitespace-nowrap min-w-0 transition shadow-xs cursor-pointer ${
               listing.inStock
                 ? "bg-[#047857] hover:bg-[#064E3B] text-white active:scale-[0.98]"
                 : "bg-slate-100 text-slate-400 cursor-not-allowed"
@@ -307,7 +307,7 @@ export default function MarketCard({
             ) : (
               <>
                 <svg
-                  className="w-3.5 h-3.5"
+                  className="w-3.5 h-3.5 shrink-0"
                   viewBox="0 0 24 24"
                   fill="none"
                   stroke="currentColor"
@@ -317,7 +317,7 @@ export default function MarketCard({
                   <line x1="3" y1="6" x2="21" y2="6" />
                   <path d="M16 10a4 4 0 0 1-8 0" />
                 </svg>
-                <span>{listing.inStock ? "Add to Cart" : "Out of Stock"}</span>
+                <span className="truncate">{listing.inStock ? "Add to Cart" : "Out of Stock"}</span>
               </>
             )}
           </button>

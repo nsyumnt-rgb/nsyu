@@ -35,6 +35,7 @@ import {
 } from "../utils/messaging/engine";
 import { getTransporterForShop, relayEnabled, retryEmailNotification } from "../utils/mailer";
 import { decryptSecret } from "../utils/messaging/secrets";
+import { ILIKE } from "../utils/dbLike";
 
 const ctx = (req: Request) => ({ ownerId: req.auth!.ownerId, shopId: Number(req.auth!.shopId) });
 const fail = (res: Response, status: number, message: string) => res.status(status).json({ success: false, message });
@@ -467,7 +468,7 @@ export async function searchCustomers(req: Request, res: Response) {
   const { ownerId, shopId } = ctx(req);
   const q = String(req.query.search || "").trim();
   const where: any = { owner_id: ownerId, status: "active" };
-  if (q) where[Op.or] = [{ name: { [Op.iLike]: `%${q}%` } }, { phone: { [Op.iLike]: `%${q}%` } }, { email: { [Op.iLike]: `%${q}%` } }];
+  if (q) where[Op.or] = [{ name: { [ILIKE]: `%${q}%` } }, { phone: { [ILIKE]: `%${q}%` } }, { email: { [ILIKE]: `%${q}%` } }];
   const ids = String(req.query.ids || "")
     .split(",")
     .map(Number)
@@ -739,7 +740,7 @@ export async function getHistory(req: Request, res: Response) {
   if (channel === "whatsapp" || channel === "email") where.channel = channel;
   if (status) where.status = status === "queued" ? { [Op.in]: ["queued", "sending"] } : status;
   if (customerId) where.customer_id = customerId;
-  if (q) where[Op.or] = [{ recipient_name: { [Op.iLike]: `%${q}%` } }, { subject: { [Op.iLike]: `%${q}%` } }, { body: { [Op.iLike]: `%${q}%` } }];
+  if (q) where[Op.or] = [{ recipient_name: { [ILIKE]: `%${q}%` } }, { subject: { [ILIKE]: `%${q}%` } }, { body: { [ILIKE]: `%${q}%` } }];
 
   const [deliveries, total] = await Promise.all([
     MessageDelivery.findAll({
@@ -758,7 +759,7 @@ export async function getHistory(req: Request, res: Response) {
     const lw: any = { owner_id: ownerId, shop_id: shopId };
     if (status) lw.status = status === "sent" || status === "delivered" ? "delivered" : status === "queued" ? "pending" : status;
     if (customerId) lw.customer_id = customerId;
-    if (q) lw[Op.or] = [{ recipient_name: { [Op.iLike]: `%${q}%` } }, { subject: { [Op.iLike]: `%${q}%` } }];
+    if (q) lw[Op.or] = [{ recipient_name: { [ILIKE]: `%${q}%` } }, { subject: { [ILIKE]: `%${q}%` } }];
     try {
       const [legacy, lt] = await Promise.all([
         EmailNotification.findAll({ where: lw, order: [["created_at", "DESC"]], limit: take }),

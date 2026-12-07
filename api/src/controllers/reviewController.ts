@@ -1,5 +1,6 @@
 import { Request, Response } from "express";
 import { ProductReview, ProductAlert, Product, Shop, Order, OrderItem } from "../models";
+import { portalCustomer } from "../utils/portalCustomer";
 
 export async function getProductReviews(req: Request, res: Response) {
   try {
@@ -66,7 +67,7 @@ export async function submitProductReview(req: Request, res: Response) {
       return res.status(400).json({ success: false, message: "Rating must be between 1 and 5" });
     }
 
-    const customer = (req as any).customer;
+    const customer = await portalCustomer(req);
     let customerId = customer ? customer.id : null;
     let displayName = (customerName || (customer && customer.name) || "Verified Shopper").trim();
 
@@ -128,7 +129,7 @@ export async function subscribeProductAlert(req: Request, res: Response) {
     }
 
     const type = alertType === "price_drop" ? "price_drop" : "back_in_stock";
-    const customer = (req as any).customer;
+    const customer = await portalCustomer(req);
 
     const alert = await ProductAlert.create({
       product_id: Number(productId),

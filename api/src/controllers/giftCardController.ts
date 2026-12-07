@@ -1,5 +1,6 @@
 import { Request, Response } from "express";
 import { GiftCard, Customer, Shop } from "../models";
+import { portalCustomer } from "../utils/portalCustomer";
 import { Op } from "sequelize";
 
 function generateCode(type: "gift_card" | "store_credit"): string {
@@ -71,7 +72,7 @@ export async function validateGiftCard(req: Request, res: Response) {
  */
 export async function listCustomerGiftCards(req: Request, res: Response) {
   try {
-    const customer = (req as any).customer;
+    const customer = await portalCustomer(req);
     if (!customer?.id) {
       return res.status(401).json({ success: false, message: "Customer authentication required" });
     }
