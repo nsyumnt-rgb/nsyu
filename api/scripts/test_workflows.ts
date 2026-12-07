@@ -171,7 +171,7 @@ async function main() {
     console.log("\nWorkflow B — order to bill");
     const early = await call("POST", `/orders/${order.id}/convert`, tokA, { paidAmount: 0, paymentMethod: "cash" });
     ok(early.status === 400 && (await Sale.count({ where: { customer_id: cust.id } })) === 0, "cannot bill an order before it is delivered", early.status);
-    const dlv = await call("PUT", `/orders/${order.id}/status`, tokA, { status: "delivered" });
+    const dlv = await call("PUT", `/orders/${order.id}/status`, tokA, { status: "delivered", overrideReason: "Counter Verification" } /* shipped orders need the handover OTP or a counter override */);
     ok(dlv.status === 200, "owner marks order delivered", dlv.text);
     // Payment label typed on the order before billing (no money received yet).
     const mark = await call("PUT", `/orders/${order.id}/status`, tokA, { payment_status: "Paid" });

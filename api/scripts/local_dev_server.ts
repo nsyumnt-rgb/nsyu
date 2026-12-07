@@ -12,8 +12,8 @@ import path from "path";
 const dbFile = process.argv[2] || path.join(__dirname, "..", ".local-test.sqlite");
 process.env.TEST_DIALECT = "sqlite";
 process.env.DB_STORAGE = dbFile;
-process.env.JWT_ACCESS_SECRET = process.env.JWT_ACCESS_SECRET || "local-test-access-secret";
-process.env.JWT_REFRESH_SECRET = process.env.JWT_REFRESH_SECRET || "local-test-refresh-secret";
+process.env.JWT_ACCESS_SECRET = process.env.JWT_ACCESS_SECRET || "local-test-access-secret-0123456789abcdef"; // 32+ chars, or jwt.ts picks a random one per run and every restart signs everyone out
+process.env.JWT_REFRESH_SECRET = process.env.JWT_REFRESH_SECRET || "local-test-refresh-secret-0123456789abcdef";
 
 export const TEST_OWNER = { name: "Test Owner", email: "owner@nsyu.test", password: "Owner@12345", shopName: "Test Mobile Shop", phone: "9000000001" };
 export const TEST_CUSTOMER = { name: "Test Customer", phone: "9000000002", email: "customer@nsyu.test", password: "Customer@12345" };

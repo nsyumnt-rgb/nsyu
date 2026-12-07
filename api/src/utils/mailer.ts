@@ -28,9 +28,11 @@ const DEFAULT_RELAY_URL = "https://nsyu-email-relay.nsyu-email-relay.workers.dev
 const DEFAULT_RELAY_SECRET = "8fedfb27bab2081336f54f98405474fc34c59de74000c2d52c34399ede0fdc5d";
 
 export function getRelayConfig(): { url: string; secret: string } {
+  // Unset → built-in default. Set to "" → relay off (direct SMTP), as tests
+  // and local setups need; `||` used to send them to the live relay anyway.
   return {
-    url: process.env.EMAIL_RELAY_URL || DEFAULT_RELAY_URL,
-    secret: process.env.EMAIL_RELAY_SECRET || DEFAULT_RELAY_SECRET,
+    url: process.env.EMAIL_RELAY_URL ?? DEFAULT_RELAY_URL,
+    secret: process.env.EMAIL_RELAY_SECRET ?? DEFAULT_RELAY_SECRET,
   };
 }
 

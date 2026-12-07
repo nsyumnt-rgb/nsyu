@@ -83,7 +83,8 @@ async function main() {
     const p1 = r.json.data;
     check("total 1000 / paid 300 / due 700", near(p1.total_amount, 1000) && near(p1.paid_amount, 300) && near(p1.due_amount, 700), p1);
     check("status partially_paid", p1.status === "partially_paid", p1.status);
-    check("number format PUR000001", p1.purchase_number === "PUR000001", p1.purchase_number);
+    // Numbers are "PU" + YYMMDDHHmmss (older purchases keep PUR000001).
+    check("number format PU + 12 digits", /^PU[0-9]{12}$/.test(p1.purchase_number), p1.purchase_number);
     check("'bank' normalized to bank_transfer", p1.payment_method === "bank_transfer", p1.payment_method);
     check("payments[] derived from ledger", p1.payments?.length === 1 && near(p1.payments[0].amount, 300), p1.payments);
     check("stock-in +10", (await stock()) === 10);
@@ -123,7 +124,7 @@ async function main() {
 
     r = await call("POST", "/purchases", { supplierId: sup.id, items: [{ productId: prod.id, quantity: 3, rate: 40 }] });
     const p2 = r.json.data;
-    check("unpaid bill → status unpaid, PUR000002", p2.status === "unpaid" && p2.purchase_number === "PUR000002", p2);
+    check("unpaid bill → status unpaid, own PU number", p2.status === "unpaid" && /^PU[0-9]{12}$/.test(p2.purchase_number) && p2.purchase_number !== p1.purchase_number, p2);
     check("payable 920", near(await supBal(sup.id), 920));
     r = await call("POST", `/purchases/${p2.id}/cancel`, { reason: "Wrong supplier" });
     check("cancel unpaid bill → cancelled", r.status === 200 && r.json.data.status === "cancelled", r.json);
@@ -174,7 +175,7 @@ async function main() {
       actor_type: "owner", actor_id: ownerA.id,
     });
     r = await call("POST", "/purchases", { supplierId: sup.id, items: [{ productId: prod.id, quantity: 1, rate: 10 }] });
-    check("taken number skipped → PUR000004", r.status === 201 && r.json.data.purchase_number === "PUR000004", r.json);
+    check("older PUR number in use does not block a new purchase", r.status === 201 && /^PU[0-9]{12}$/.test(r.json.data.purchase_number), r.json);
     check("payable continues from legacy balance (700 + 10)", near(await supBal(sup.id), 710));
 
     console.log("PDF");

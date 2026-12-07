@@ -680,10 +680,10 @@ export default function Cart({ onClose }: { onClose?: () => void } = {}) {
                           <Icon name="trash" className="w-4 h-4" />
                         </button>
                       </div>
-                      <div className="flex items-center justify-between gap-2 pl-[60px]">
+                      <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5 pl-[60px]">
                         {priceInput(p.id, item.unitPrice, "-ml-1.5")}
                         {qtyStepper(p.id, item.quantity)}
-                        <span className="text-[14px] font-semibold text-navy-900 tabular min-w-[64px] text-right">{formatINR(lineTotal, 0)}</span>
+                        <span className="text-[14px] font-semibold text-navy-900 tabular min-w-[64px] text-right ml-auto">{formatINR(lineTotal, 0)}</span>
                       </div>
                     </li>
                   );

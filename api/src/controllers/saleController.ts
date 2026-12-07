@@ -428,6 +428,7 @@ export async function createSale(req: Request, res: Response) {
         entityType: "Sale",
         entityId: sale.id,
         details: { invoiceNumber, totalAmount, paidAmount: initialPaid, isEmi: Boolean(isEmi) },
+        transaction: t,
       });
 
       // In-app notifications: bill created & low stock alerts
