@@ -265,8 +265,9 @@ class Period {
 class PeriodPill extends StatelessWidget {
   final String value;
   final ValueChanged<String> onChanged;
+  final double height;
 
-  const PeriodPill({super.key, required this.value, required this.onChanged});
+  const PeriodPill({super.key, required this.value, required this.onChanged, this.height = 36});
 
   @override
   Widget build(BuildContext context) {
@@ -276,7 +277,7 @@ class PeriodPill extends StatelessWidget {
       onSelected: onChanged,
       itemBuilder: (_) => [for (final p in Period.values) PopupMenuItem(value: p, child: Text(p))],
       child: Container(
-        height: 36,
+        height: height,
         padding: const EdgeInsets.symmetric(horizontal: 12),
         decoration: BoxDecoration(
           color: AppColors.surface,

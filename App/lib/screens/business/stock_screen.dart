@@ -65,13 +65,13 @@ class _StockScreenState extends State<StockScreen> {
     return Scaffold(
       backgroundColor: AppColors.bg,
       appBar: bizAppBar('Stock movements'),
-      floatingActionButton: FloatingActionButton.extended(
+      floatingActionButton: KeyboardHiddenFab(child: FloatingActionButton.extended(
         backgroundColor: AppColors.emerald,
         foregroundColor: Colors.white,
         icon: const Icon(Icons.swap_vert_rounded),
         label: const Text('Stock in / out'),
         onPressed: _record,
-      ),
+      )),
       body: BizListBody<Map<String, dynamic>>(
         future: _future,
         onRefresh: _reload,

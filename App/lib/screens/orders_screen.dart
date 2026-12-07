@@ -118,10 +118,19 @@ class _OrdersScreenState extends State<OrdersScreen> {
               TopBarIconButton(icon: Icons.ios_share_rounded, tooltip: 'Share summary', onTap: () => _share(shown)),
               const NotificationBellButton(),
             ],
-            bottom: AppSearchField(
-              controller: _searchCtrl,
-              hint: 'Search order number or customer',
-              onChanged: (_) => setState(() {}),
+            // Date filter sits next to search so it never covers the status chips.
+            bottom: Row(
+              children: [
+                Expanded(
+                  child: AppSearchField(
+                    controller: _searchCtrl,
+                    hint: 'Search orders',
+                    onChanged: (_) => setState(() {}),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                PeriodPill(value: _period, height: 44, onChanged: (p) => setState(() => _period = p)),
+              ],
             ),
           ),
           Expanded(
@@ -162,22 +171,12 @@ class _OrdersScreenState extends State<OrdersScreen> {
                   SliverToBoxAdapter(
                     child: Padding(
                       padding: const EdgeInsets.only(top: 10, bottom: 6),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: FilterChipsRow<String>(
-                              values: _statuses,
-                              selected: _status,
-                              label: (s) => s,
-                              onSelected: (s) => setState(() => _status = s),
-                              padding: const EdgeInsets.only(left: 16, right: 8),
-                            ),
-                          ),
-                          Padding(
-                            padding: const EdgeInsets.only(right: 16),
-                            child: PeriodPill(value: _period, onChanged: (p) => setState(() => _period = p)),
-                          ),
-                        ],
+                      child: FilterChipsRow<String>(
+                        values: _statuses,
+                        selected: _status,
+                        label: (s) => s,
+                        onSelected: (s) => setState(() => _status = s),
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
                       ),
                     ),
                   ),
@@ -213,14 +212,14 @@ class _OrdersScreenState extends State<OrdersScreen> {
           ),
         ],
       ),
-      floatingActionButton: FloatingActionButton.extended(
+      floatingActionButton: KeyboardHiddenFab(child: FloatingActionButton(
         heroTag: 'new-order',
         onPressed: _newOrder,
+        tooltip: 'New order',
         backgroundColor: AppColors.brand600,
         foregroundColor: Colors.white,
-        icon: const Icon(Icons.add_rounded),
-        label: const Text('New order', style: TextStyle(fontWeight: FontWeight.w800)),
-      ),
+        child: const Icon(Icons.add_shopping_cart_rounded, size: 26),
+      )),
       bottomNavigationBar: AppBottomNav(currentIndex: 3, onTap: widget.onNavigate),
     );
   }

@@ -63,13 +63,13 @@ class _RolesScreenState extends State<RolesScreen> {
     return Scaffold(
       backgroundColor: AppColors.bg,
       appBar: bizAppBar('Roles & permissions'),
-      floatingActionButton: FloatingActionButton.extended(
+      floatingActionButton: KeyboardHiddenFab(child: FloatingActionButton.extended(
         backgroundColor: AppColors.emerald,
         foregroundColor: Colors.white,
         onPressed: _create,
         icon: const Icon(Icons.add_rounded),
         label: const Text('Role'),
-      ),
+      )),
       body: BizListBody<Map<String, dynamic>>(
         future: _future,
         onRefresh: _reload,

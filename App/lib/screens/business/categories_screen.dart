@@ -201,13 +201,13 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
     return Scaffold(
       backgroundColor: AppColors.bg,
       appBar: bizAppBar('Categories'),
-      floatingActionButton: FloatingActionButton.extended(
+      floatingActionButton: KeyboardHiddenFab(child: FloatingActionButton.extended(
         backgroundColor: AppColors.emerald,
         foregroundColor: Colors.white,
         onPressed: () => _edit(),
         icon: const Icon(Icons.add_rounded),
         label: const Text('Category'),
-      ),
+      )),
       body: Column(children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),

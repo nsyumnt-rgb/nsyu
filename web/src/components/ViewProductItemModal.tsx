@@ -37,6 +37,8 @@ interface ViewProductItemModalProps {
   onEdit?: (product: any) => void;
   onAddToCart?: (product: any) => void;
   viewPageHref?: string;
+  /** POS billing sells even at 0 stock: hide "Out of stock" and keep Add enabled. */
+  ignoreStock?: boolean;
 }
 
 const inr = (n: number) => {
@@ -82,6 +84,7 @@ export default function ViewProductItemModal({
   onEdit,
   onAddToCart,
   viewPageHref,
+  ignoreStock = false,
 }: ViewProductItemModalProps) {
   const [selectedPhotoIndex, setSelectedPhotoIndex] = useState(0);
 
@@ -105,7 +108,8 @@ export default function ViewProductItemModal({
   const activeUrl = active ? resolveAssetUrl(active.url) : null;
 
   const { price, mrp, off } = priceOf(p);
-  const stock = stockOf(p);
+  const rawStock = stockOf(p);
+  const stock = ignoreStock && rawStock?.tone === "out" ? null : rawStock;
   const outOfStock = stock?.tone === "out";
   const gst = Number(p?.pricing?.gstPercent ?? p?.gst_percent ?? p?.gstPercent ?? 0);
   const description = (p.description || "").trim();

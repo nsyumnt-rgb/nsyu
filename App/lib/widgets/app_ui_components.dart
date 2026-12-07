@@ -437,6 +437,66 @@ class SectionHeader extends StatelessWidget {
   }
 }
 
+/// Gives [child] (usually an [EmptyState]) the whole height of an
+/// [Expanded] area, centred, and lets it scroll when the space gets short
+/// (e.g. the keyboard is open) instead of overflowing. Only use it where the
+/// height is bounded (inside Expanded), not inside slivers or lists.
+class FillScrollArea extends StatelessWidget {
+  final Widget child;
+  const FillScrollArea({super.key, required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, box) => SingleChildScrollView(
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minHeight: box.maxHeight),
+          child: Center(child: child),
+        ),
+      ),
+    );
+  }
+}
+
+/// Hides a floating action button while the keyboard is open, so it does not
+/// jump up and cover search fields.
+class KeyboardHiddenFab extends StatefulWidget {
+  final Widget? child;
+  const KeyboardHiddenFab({super.key, required this.child});
+
+  @override
+  State<KeyboardHiddenFab> createState() => _KeyboardHiddenFabState();
+}
+
+class _KeyboardHiddenFabState extends State<KeyboardHiddenFab> with WidgetsBindingObserver {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  // Keyboard opened/closed. Read the device directly: tab shells remove the
+  // keyboard inset from MediaQuery for their pages.
+  @override
+  void didChangeMetrics() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final keyboardOpen = View.of(context).viewInsets.bottom > 0;
+    if (widget.child == null || keyboardOpen) return const SizedBox.shrink();
+    return widget.child!;
+  }
+}
+
 /// 7. EmptyState — Clean illustration/icon with message and optional CTA
 class EmptyState extends StatelessWidget {
   final IconData icon;
@@ -458,27 +518,9 @@ class EmptyState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Scrolls when space is short (e.g. the keyboard is open) instead of
-    // overflowing at the bottom.
-    return LayoutBuilder(
-      builder: (context, box) {
-        final content = _content();
-        if (!box.hasBoundedHeight) return content;
-        return SingleChildScrollView(
-          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-          child: ConstrainedBox(
-            constraints: BoxConstraints(minHeight: box.maxHeight),
-            child: content,
-          ),
-        );
-      },
-    );
-  }
-
-  Widget _content() {
     return Center(
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 24),
+        padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 40),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -677,7 +719,7 @@ class AppScaffold extends StatelessWidget {
       ),
       body: scaffoldBody,
       bottomNavigationBar: bottomNavigationBar,
-      floatingActionButton: floatingActionButton,
+      floatingActionButton: floatingActionButton == null ? null : KeyboardHiddenFab(child: floatingActionButton),
     );
   }
 }

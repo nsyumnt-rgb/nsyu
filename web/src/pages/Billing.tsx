@@ -717,14 +717,17 @@ function BillingInner() {
                       {off}% off
                     </span>
                   )}
-                  <span
-                    className={`ml-auto shrink-0 text-[11px] font-bold px-1.5 py-0.5 rounded-md tabular-nums ${
-                      stock <= 5 ? "bg-rose-100 text-rose-700" : "bg-emerald-100 text-emerald-800"
-                    }`}
-                    title={`Available stock: ${stock}`}
-                  >
-                    {stock <= 0 ? "Out" : stock <= 5 ? `Low ${stock}` : stock}
-                  </span>
+                  {/* POS bills even at 0 stock, so no "Out" label here. */}
+                  {stock > 0 && (
+                    <span
+                      className={`ml-auto shrink-0 text-[11px] font-bold px-1.5 py-0.5 rounded-md tabular-nums ${
+                        stock <= 5 ? "bg-rose-100 text-rose-700" : "bg-emerald-100 text-emerald-800"
+                      }`}
+                      title={`Available stock: ${stock}`}
+                    >
+                      {stock <= 5 ? `Low ${stock}` : stock}
+                    </span>
+                  )}
                 </div>
 
                 {/* Consistent green Add to Cart button at bottom */}
@@ -803,13 +806,12 @@ function BillingInner() {
                   ) : (
                     <button
                       type="button"
-                      disabled={stock <= 0}
                       onClick={() => addToCart(p)}
                       aria-label={`Add ${p.name} to cart`}
                       className="h-8 rounded-lg bg-[#047857] hover:bg-[#064E3B] text-white text-xs font-bold inline-flex items-center justify-center gap-2 shadow-xs transition active:scale-[0.98] disabled:bg-slate-200 disabled:text-slate-400 disabled:shadow-none w-full cursor-pointer"
                     >
                       <Icon name="cart" className="w-4 h-4" />
-                      <span>{stock <= 0 ? "Out of stock" : "Add"}</span>
+                      <span>Add</span>
                     </button>
                   )}
                 </div>
@@ -1063,6 +1065,7 @@ function BillingInner() {
         <ViewProductItemModal
           product={viewModalProduct}
           onClose={() => setViewModalProduct(null)}
+          ignoreStock
           onAddToCart={(prod) => {
             addToCart(prod);
             setViewModalProduct(null);

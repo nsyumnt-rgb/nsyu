@@ -353,6 +353,9 @@ function ProductsInner() {
   const [categoryError, setCategoryError] = useState<string | null>(null);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const addItemToCart = usePosStore((s) => s.addItem);
+  // How many of a product are already in the POS cart (shows "✓ Added (n)").
+  const posItems = usePosStore((s) => s.items);
+  const qtyInPos = (id: any) => posItems.find((i) => Number(i.product?.id) === Number(id))?.quantity || 0;
 
   useEffect(() => {
     if (!toastMsg) return;
@@ -1085,9 +1088,10 @@ function ProductsInner() {
                       <button
                         type="button"
                         onClick={() => handleAddToCart(p)}
-                        className="px-2.5 py-1 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 rounded-lg text-xs font-bold transition"
+                        className={`px-2.5 py-1 rounded-lg text-xs font-bold transition whitespace-nowrap ${qtyInPos(p.id) > 0 ? "bg-emerald-600 text-white hover:bg-emerald-700" : "bg-emerald-50 text-emerald-800 hover:bg-emerald-100"}`}
+                        title={qtyInPos(p.id) > 0 ? "In POS cart — click to add one more" : "Add to POS cart"}
                       >
-                        Add to Cart
+                        {qtyInPos(p.id) > 0 ? `✓ Added (${qtyInPos(p.id)})` : "Add to Cart"}
                       </button>
                       <button
                         type="button"

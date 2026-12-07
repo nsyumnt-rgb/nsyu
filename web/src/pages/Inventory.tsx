@@ -166,6 +166,9 @@ export default function Inventory({
   const shopId = useAuthStore((s) => s.shopId);
   const activeShop = useAuthStore((s) => s.activeShop);
   const addItemToPos = usePosStore((s) => s.addItem);
+  // How many of a product are already in the POS cart (shows "✓ Added (n)").
+  const posItems = usePosStore((s) => s.items);
+  const qtyInPos = (id: any) => posItems.find((i) => Number(i.product?.id) === Number(id))?.quantity || 0;
 
   const [products, setProducts] = useState<Product[]>([]);
   const effectiveShopId = shopId || activeShop?.id || (products[0]?.stocks?.[0]?.shop_id ?? undefined);
@@ -2608,7 +2611,7 @@ export default function Inventory({
                           <circle cx="20" cy="21" r="1" />
                           <path d="M1 1h4l2.7 13.4a2 2 0 0 0 2 1.6h9.7a2 2 0 0 0 2-1.6L23 6H6" />
                         </svg>
-                        <span>Add to Cart</span>
+                        <span>{qtyInPos(viewProduct.id) > 0 ? `✓ Added (${qtyInPos(viewProduct.id)})` : "Add to Cart"}</span>
                       </button>
                       <button
                         type="button"

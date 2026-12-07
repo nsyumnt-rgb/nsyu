@@ -242,7 +242,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
             ),
           Expanded(
             child: totalItems == 0
-                ? _buildEmptyState(provider, allProducts.isEmpty)
+                ? FillScrollArea(child: _buildEmptyState(provider, allProducts.isEmpty))
                 : RefreshIndicator(
                     color: AppColors.brand600,
                     onRefresh: provider.loadProducts,

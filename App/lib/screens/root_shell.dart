@@ -88,6 +88,11 @@ class _RootShellState extends State<RootShell> {
               child: MediaQuery.removePadding(
                 context: context,
                 removeTop: showNotice,
+                // This Scaffold already shrinks for the keyboard; stop the
+                // tabs' own Scaffolds from shrinking a second time.
+                child: MediaQuery.removeViewInsets(
+                context: context,
+                removeBottom: true,
                 child: ShellScope(
                 goTo: _goTo,
                 currentIndex: index,
@@ -101,6 +106,7 @@ class _RootShellState extends State<RootShell> {
                     LedgerScreen(onNavigate: _goTo),
                   ],
                 ),
+              ),
               ),
               ),
             ),

@@ -52,13 +52,13 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
           onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PurchasesScreen())),
         ),
       ]),
-      floatingActionButton: FloatingActionButton.extended(
+      floatingActionButton: KeyboardHiddenFab(child: FloatingActionButton.extended(
         backgroundColor: AppColors.emerald,
         foregroundColor: Colors.white,
         onPressed: () => _openForm(),
         icon: const Icon(Icons.add_rounded),
         label: const Text('Supplier'),
-      ),
+      )),
       body: Column(children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
@@ -282,7 +282,7 @@ class _SupplierDetailScreenState extends State<SupplierDetailScreen> {
             },
           ),
       ]),
-      floatingActionButton: s == null
+      floatingActionButton: KeyboardHiddenFab(child: s == null
           ? null
           : FloatingActionButton.extended(
               backgroundColor: AppColors.emerald,
@@ -293,7 +293,7 @@ class _SupplierDetailScreenState extends State<SupplierDetailScreen> {
                 await Navigator.push(context, MaterialPageRoute(builder: (_) => NewPurchaseScreen(supplierId: widget.supplierId)));
                 _load();
               },
-            ),
+            )),
       body: _error != null
           ? BizState(icon: Icons.cloud_off_rounded, title: 'Could not load', text: _error, action: 'Try again', onAction: _load, error: true)
           : s == null

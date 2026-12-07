@@ -44,7 +44,7 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
     return Scaffold(
       backgroundColor: AppColors.bg,
       appBar: bizAppBar('Purchases'),
-      floatingActionButton: FloatingActionButton.extended(
+      floatingActionButton: KeyboardHiddenFab(child: FloatingActionButton.extended(
         backgroundColor: AppColors.emerald,
         foregroundColor: Colors.white,
         icon: const Icon(Icons.add_shopping_cart_rounded),
@@ -53,7 +53,7 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
           await Navigator.push(context, MaterialPageRoute(builder: (_) => const NewPurchaseScreen()));
           _reload();
         },
-      ),
+      )),
       body: Column(children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),

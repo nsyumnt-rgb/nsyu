@@ -117,10 +117,19 @@ class _BillsListScreenState extends State<BillsListScreen> {
               TopBarIconButton(icon: Icons.ios_share_rounded, tooltip: 'Share summary', onTap: () => _share(shown)),
               const NotificationBellButton(),
             ],
-            bottom: AppSearchField(
-              controller: _searchCtrl,
-              hint: 'Search bill number or customer',
-              onChanged: (_) => setState(() {}),
+            // Date filter sits next to search so it never covers the status chips.
+            bottom: Row(
+              children: [
+                Expanded(
+                  child: AppSearchField(
+                    controller: _searchCtrl,
+                    hint: 'Search bills',
+                    onChanged: (_) => setState(() {}),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                PeriodPill(value: _period, height: 44, onChanged: (p) => setState(() => _period = p)),
+              ],
             ),
           ),
           Expanded(
@@ -161,22 +170,12 @@ class _BillsListScreenState extends State<BillsListScreen> {
                   SliverToBoxAdapter(
                     child: Padding(
                       padding: const EdgeInsets.only(top: 10, bottom: 6),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: FilterChipsRow<String>(
-                              values: _statuses,
-                              selected: _status,
-                              label: (s) => s,
-                              onSelected: (s) => setState(() => _status = s),
-                              padding: const EdgeInsets.only(left: 16, right: 8),
-                            ),
-                          ),
-                          Padding(
-                            padding: const EdgeInsets.only(right: 16),
-                            child: PeriodPill(value: _period, onChanged: (p) => setState(() => _period = p)),
-                          ),
-                        ],
+                      child: FilterChipsRow<String>(
+                        values: _statuses,
+                        selected: _status,
+                        label: (s) => s,
+                        onSelected: (s) => setState(() => _status = s),
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
                       ),
                     ),
                   ),
@@ -214,14 +213,14 @@ class _BillsListScreenState extends State<BillsListScreen> {
           ),
         ],
       ),
-      floatingActionButton: FloatingActionButton.extended(
+      floatingActionButton: KeyboardHiddenFab(child: FloatingActionButton(
         heroTag: 'new-bill',
         onPressed: _newBill,
+        tooltip: 'New bill',
         backgroundColor: AppColors.brand600,
         foregroundColor: Colors.white,
-        icon: const Icon(Icons.add_rounded),
-        label: const Text('New bill', style: TextStyle(fontWeight: FontWeight.w800)),
-      ),
+        child: const Icon(Icons.post_add_rounded, size: 28),
+      )),
       bottomNavigationBar: AppBottomNav(currentIndex: 1, onTap: widget.onNavigate),
     );
   }

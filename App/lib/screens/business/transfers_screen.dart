@@ -124,13 +124,13 @@ class _TransfersScreenState extends State<TransfersScreen> {
     return Scaffold(
       backgroundColor: AppColors.bg,
       appBar: bizAppBar('Stock transfers'),
-      floatingActionButton: FloatingActionButton.extended(
+      floatingActionButton: KeyboardHiddenFab(child: FloatingActionButton.extended(
         backgroundColor: AppColors.emerald,
         foregroundColor: Colors.white,
         icon: const Icon(Icons.swap_horiz_rounded),
         label: const Text('New transfer'),
         onPressed: _new,
-      ),
+      )),
       body: RefreshIndicator(
         onRefresh: () => _load(),
         child: ListView(

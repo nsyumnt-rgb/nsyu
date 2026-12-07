@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../../../core/utils/debouncer.dart';
@@ -187,15 +188,12 @@ class _InventoryScreenState extends State<InventoryScreen> {
     }
   }
 
+  /// The category chips shown on the page (real categories from the
+  /// products), kept so the Filter sheet offers the same ones.
+  List<String> _categories = const [];
+
   void _openFilterSheet() {
-    final categories = [
-      'All (125)',
-      'Mobile Accessories',
-      'Chargers',
-      'Cables',
-      'Stationery',
-      'Others',
-    ];
+    final categories = _categories;
 
     showModalBottomSheet(
       context: context,
@@ -361,18 +359,17 @@ class _InventoryScreenState extends State<InventoryScreen> {
         dynamicCategories.add(c);
       }
     }
-    final categories = dynamicCategories.length > 1
-        ? dynamicCategories
-        : [
-            'All (125)',
-            'Mobile Accessories',
-            'Chargers',
-            'Cables',
-            'Stationery',
-            'Others',
-          ];
+    final categories = dynamicCategories;
+    _categories = categories;
+    // "All (n)" changes as products load; keep the selection on "All".
+    if (_selectedCategory.startsWith('All') && _selectedCategory != categories.first) {
+      _selectedCategory = categories.first;
+    }
 
-    return Scaffold(
+    // White status-bar icons on the dark blue header.
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.light,
+      child: Scaffold(
       backgroundColor: const Color(0xFFF8FAFC),
       body: SafeArea(
         top: false,
@@ -699,7 +696,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
                       },
                     )
                   : (totalItems == 0
-                      ? _buildEmptyState()
+                      ? FillScrollArea(child: _buildEmptyState())
                       : LayoutBuilder(
                           builder: (ctx, box) => GridView.builder(
                             padding: const EdgeInsets.fromLTRB(12, 10, 12, 80),
@@ -744,6 +741,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
         currentIndex: -1,
         onTap: widget.onNavigate ?? (tab) => AppNavigation.toTab(context, tab),
       ),
+    ),
     );
   }
 }

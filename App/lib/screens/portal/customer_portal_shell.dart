@@ -39,9 +39,15 @@ class _CustomerPortalShellState extends State<CustomerPortalShell> {
     final currentIndex = portal.selectedTabIndex.clamp(0, _pages.length - 1);
 
     return Scaffold(
-      body: IndexedStack(
-        index: currentIndex,
-        children: _pages,
+      // This Scaffold already shrinks for the keyboard; stop the pages' own
+      // Scaffolds from shrinking a second time.
+      body: MediaQuery.removeViewInsets(
+        context: context,
+        removeBottom: true,
+        child: IndexedStack(
+          index: currentIndex,
+          children: _pages,
+        ),
       ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: currentIndex,

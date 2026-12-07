@@ -47,7 +47,10 @@ class NsyuApp extends StatelessWidget {
         debugShowCheckedModeBanner: false,
         theme: buildAppTheme(),
         darkTheme: buildAppDarkTheme(),
-        themeMode: ThemeMode.system,
+        // The screens are designed in light colours only. Following the
+        // phone's dark mode made search fields, filters, dropdowns and
+        // buttons dark/invisible on light pages, so always use light.
+        themeMode: ThemeMode.light,
         home: const AuthGate(),
       ),
     );

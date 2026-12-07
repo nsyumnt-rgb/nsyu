@@ -622,7 +622,6 @@ export default function Cart({ onClose }: { onClose?: () => void } = {}) {
                   {items.map((item) => {
                     const p = item.product || {};
                     const stock = getStock(p);
-                    const out = stock <= 0;
                     const lineTotal = Number(item.unitPrice || 0) * item.quantity;
                     return (
                       <li key={p.id} className="grid grid-cols-[minmax(0,1fr)_96px_112px_96px_40px] items-center gap-3 py-3.5">
@@ -631,14 +630,9 @@ export default function Cart({ onClose }: { onClose?: () => void } = {}) {
                           <div className="min-w-0">
                             <div className="flex items-center gap-2 min-w-0">
                               <span className="text-[14.5px] font-medium text-navy-900 truncate" title={p.name}>{p.name}</span>
-                              {out && (
-                                <span className="inline-flex items-center gap-1 shrink-0 text-[12px] font-medium text-rose-600">
-                                  <Icon name="alert" className="w-3.5 h-3.5" /> Out of stock
-                                </span>
-                              )}
                             </div>
                             <div className="mt-0.5 text-[12.5px] text-slate-500 truncate">
-                              {p.sku || "No SKU"} · <span className={out ? "text-rose-600" : undefined}>{stock} in stock</span>
+                              {p.sku || "No SKU"} · <span>{Math.max(stock, 0)} in stock</span>
                               {priceSource === "live" && p.live_price && Number(p.live_price) === Number(item.unitPrice) ? " · Live rate" : ""}
                             </div>
                           </div>
@@ -666,7 +660,6 @@ export default function Cart({ onClose }: { onClose?: () => void } = {}) {
                 {items.map((item) => {
                   const p = item.product || {};
                   const stock = getStock(p);
-                  const out = stock <= 0;
                   const lineTotal = Number(item.unitPrice || 0) * item.quantity;
                   return (
                     <li key={p.id} className="py-3 space-y-2.5">
@@ -675,7 +668,7 @@ export default function Cart({ onClose }: { onClose?: () => void } = {}) {
                         <div className="min-w-0 flex-1">
                           <div className="text-[13.5px] font-medium text-navy-900 line-clamp-2 [overflow-wrap:anywhere]">{p.name}</div>
                           <div className="mt-0.5 text-[12px] text-slate-500 truncate">
-                            {p.sku || "No SKU"} · <span className={out ? "text-rose-600 font-medium" : undefined}>{out ? "Out of stock" : `${stock} in stock`}</span>
+                            {p.sku || "No SKU"} · <span>{Math.max(stock, 0)} in stock</span>
                           </div>
                         </div>
                         <button

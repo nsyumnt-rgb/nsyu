@@ -249,14 +249,14 @@ class _LedgerScreenState extends State<LedgerScreen> {
           ),
         ],
       ),
-      floatingActionButton: FloatingActionButton(
+      floatingActionButton: KeyboardHiddenFab(child: FloatingActionButton(
         heroTag: 'add-customer',
         onPressed: _addCustomer,
         tooltip: 'Add customer',
         backgroundColor: AppColors.brand600,
         foregroundColor: Colors.white,
         child: const Icon(Icons.person_add_alt_1_rounded),
-      ),
+      )),
       bottomNavigationBar: AppBottomNav(
         currentIndex: -1,
         navMode: BottomNavMode.ledger,
