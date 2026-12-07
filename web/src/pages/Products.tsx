@@ -356,6 +356,7 @@ function ProductsInner() {
   // How many of a product are already in the POS cart (shows "✓ Added (n)").
   const posItems = usePosStore((s) => s.items);
   const qtyInPos = (id: any) => posItems.find((i) => Number(i.product?.id) === Number(id))?.quantity || 0;
+  const setPosQty = usePosStore((s) => s.updateQuantity);
 
   useEffect(() => {
     if (!toastMsg) return;
@@ -960,11 +961,14 @@ function ProductsInner() {
             const coverImg = coverOf(p);
             const isOutOfStock = stock <= 0;
             const isLowStock = stock > 0 && stock <= (Number(p.min_stock ?? 5) || 5);
+            const inCart = qtyInPos(p.id);
 
             return (
               <div
                 key={p.id}
-                className="bg-white rounded-xl border border-slate-200 hover:border-emerald-300 hover:shadow-md transition overflow-hidden flex flex-col group"
+                className={`bg-white rounded-xl border hover:shadow-md transition overflow-hidden flex flex-col group ${
+                  inCart > 0 ? "border-emerald-400 ring-2 ring-emerald-500/15" : "border-slate-200 hover:border-emerald-300"
+                }`}
               >
                 <button type="button" className="text-left" onClick={() => openViewProductItem(p)}>
                   <div className="w-full aspect-square bg-white border-b border-slate-200 flex items-center justify-center overflow-hidden">
@@ -996,13 +1000,36 @@ function ProductsInner() {
                   </div>
                 </button>
                 <div className="p-2.5 pt-2 mt-auto">
-                  <button
-                    type="button"
-                    onClick={() => handleAddToCart(p)}
-                    className="w-full py-1.5 bg-[#047857] hover:bg-emerald-700 active:scale-95 text-white font-bold rounded-lg text-xs transition"
-                  >
-                    + Add
-                  </button>
+                  {inCart > 0 ? (
+                    /* In the POS cart: show how many, with [-] qty [+] */
+                    <div className="flex items-center justify-between rounded-lg bg-[#047857] text-white overflow-hidden" title={`${inCart} in POS cart`}>
+                      <button
+                        type="button"
+                        onClick={() => setPosQty(p.id, inCart - 1)}
+                        className="w-9 py-1.5 text-sm font-bold hover:bg-emerald-800 active:scale-95 transition"
+                        aria-label={`Remove one ${p.name} from cart`}
+                      >
+                        −
+                      </button>
+                      <span className="text-xs font-extrabold tabular-nums">{inCart} in cart</span>
+                      <button
+                        type="button"
+                        onClick={() => setPosQty(p.id, inCart + 1)}
+                        className="w-9 py-1.5 text-sm font-bold hover:bg-emerald-800 active:scale-95 transition"
+                        aria-label={`Add one more ${p.name} to cart`}
+                      >
+                        +
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => handleAddToCart(p)}
+                      className="w-full py-1.5 bg-[#047857] hover:bg-emerald-700 active:scale-95 text-white font-bold rounded-lg text-xs transition"
+                    >
+                      + Add
+                    </button>
+                  )}
                 </div>
               </div>
             );
@@ -1223,6 +1250,7 @@ function ProductsInner() {
       {quickViewProduct && (
         <ViewProductItemModal
           product={quickViewProduct}
+          cartQty={quickViewProduct ? qtyInPos(quickViewProduct.id) : 0}
           onClose={() => setQuickViewProduct(null)}
           onEdit={(p) => openEdit(p)}
           onAddToCart={(p) => handleAddToCart(p)}
@@ -1611,6 +1639,7 @@ function ProductsInner() {
       {showViewModal && activeProduct && (
         <ViewProductItemModal
           product={activeProduct}
+          cartQty={activeProduct ? qtyInPos(activeProduct.id) : 0}
           onClose={() => {
             setShowViewModal(false);
             setActiveProduct(null);

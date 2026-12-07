@@ -39,6 +39,8 @@ interface ViewProductItemModalProps {
   viewPageHref?: string;
   /** POS billing sells even at 0 stock: hide "Out of stock" and keep Add enabled. */
   ignoreStock?: boolean;
+  /** How many of this product are already in the cart (shown on the button). */
+  cartQty?: number;
 }
 
 const inr = (n: number) => {
@@ -85,6 +87,7 @@ export default function ViewProductItemModal({
   onAddToCart,
   viewPageHref,
   ignoreStock = false,
+  cartQty = 0,
 }: ViewProductItemModalProps) {
   const [selectedPhotoIndex, setSelectedPhotoIndex] = useState(0);
 
@@ -271,7 +274,7 @@ export default function ViewProductItemModal({
                     <circle cx="18" cy="20" r="1.5" />
                     <path d="M3 4h2l2.5 11h11L21 7H6.2" />
                   </svg>
-                  {outOfStock ? "Out of stock" : "Add to Cart"}
+                  {outOfStock ? "Out of stock" : cartQty > 0 ? `✓ ${cartQty} in cart · Add 1 more` : "Add to Cart"}
                 </button>
               )}
               {viewPageHref && (

@@ -1753,6 +1753,11 @@ export default function Inventory({
                             >
                               {p.brand || "—"}
                             </div>
+                            {qtyInPos(p.id) > 0 && (
+                              <span className="mt-0.5 inline-flex items-center rounded-md bg-emerald-100 text-emerald-800 px-1.5 py-px text-[10px] font-bold" title="Quantity in the POS cart">
+                                🛒 {qtyInPos(p.id)} in cart
+                              </span>
+                            )}
                           </div>
                         </div>
                       </td>

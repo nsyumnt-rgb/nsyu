@@ -1066,6 +1066,7 @@ function BillingInner() {
           product={viewModalProduct}
           onClose={() => setViewModalProduct(null)}
           ignoreStock
+          cartQty={viewModalProduct ? qtyInCart(viewModalProduct.id) : 0}
           onAddToCart={(prod) => {
             addToCart(prod);
             setViewModalProduct(null);
