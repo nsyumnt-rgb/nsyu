@@ -14,6 +14,7 @@ import '../widgets/charger_illustration.dart';
 import '../widgets/inventory_spreadsheet_table.dart';
 import '../widgets/show_in_picker.dart';
 import '../../../widgets/product_grid_card.dart';
+import '../../../widgets/offline_products_banner.dart';
 
 class InventoryScreen extends StatefulWidget {
   final ValueChanged<int>? onNavigate;
@@ -501,13 +502,22 @@ class _InventoryScreenState extends State<InventoryScreen> {
                                           }
                                         });
                                       },
+                                      textInputAction: TextInputAction.search,
+                                      cursorColor: const Color(0xFF2563EB),
                                       style: const TextStyle(
                                           fontSize: 12.5, color: Color(0xFF0F172A)),
+                                      // Ignore the app theme's filled/bordered
+                                      // style (dark fill in dark mode) — this
+                                      // box is always white.
                                       decoration: const InputDecoration(
                                         hintText: 'Search product name, code or barcode...',
                                         hintStyle:
                                             TextStyle(fontSize: 11.5, color: Color(0xFF94A3B8)),
+                                        filled: false,
                                         border: InputBorder.none,
+                                        enabledBorder: InputBorder.none,
+                                        focusedBorder: InputBorder.none,
+                                        disabledBorder: InputBorder.none,
                                         isDense: true,
                                         contentPadding: EdgeInsets.symmetric(vertical: 8),
                                       ),
@@ -674,6 +684,8 @@ class _InventoryScreenState extends State<InventoryScreen> {
               ),
             ),
             const Divider(height: 1, color: AppColors.border),
+            if (catalogProvider.productsOffline && liveProducts.isNotEmpty)
+              const OfflineProductsBanner(),
 
             // 3. MAIN BODY (CARD VIEW OR TABLE VIEW)
             Expanded(

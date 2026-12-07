@@ -234,6 +234,27 @@ class Product {
     );
   }
 
+  /// Saves the product for the offline cache. Read it back with
+  /// `Product.fromSupabase(json, index: json['sno'])`.
+  Map<String, dynamic> toCacheJson() => {
+        'sno': sno,
+        'id': id,
+        'sku': code,
+        'reference_code': referenceCode,
+        'name': desc,
+        'description': spec,
+        'min_stock': pkg,
+        'category': category,
+        'brand': brand,
+        'barcode': barcode,
+        'purchase_price': purchase,
+        'selling_price': sellingPrice,
+        'current_stock': stock,
+        'imageUrl': imageUrl,
+        'visibility': visibility,
+        'status': status,
+      };
+
   /// First photo from the API's `images` list (already sorted primary-first),
   /// made absolute when the server returns a path like /uploads/….
   static String? _coverImage(Map<String, dynamic> json) {

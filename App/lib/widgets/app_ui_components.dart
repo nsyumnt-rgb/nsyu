@@ -458,9 +458,27 @@ class EmptyState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Scrolls when space is short (e.g. the keyboard is open) instead of
+    // overflowing at the bottom.
+    return LayoutBuilder(
+      builder: (context, box) {
+        final content = _content();
+        if (!box.hasBoundedHeight) return content;
+        return SingleChildScrollView(
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: box.maxHeight),
+            child: content,
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _content() {
     return Center(
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 40),
+        padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 24),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [

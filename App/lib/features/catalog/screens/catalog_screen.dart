@@ -10,6 +10,7 @@ import '../../../screens/edit_product_screen.dart';
 import '../../../screens/order_cart_screen.dart';
 import '../../../widgets/app_bottom_nav.dart';
 import '../../../widgets/page_chrome.dart';
+import '../../../widgets/offline_products_banner.dart';
 import '../widgets/catalog_filter_sheet.dart';
 import '../../../widgets/product_grid_card.dart';
 import '../../../widgets/cart_qty_dialog.dart';
@@ -99,9 +100,11 @@ class _CatalogScreenState extends State<CatalogScreen> {
     final provider = context.watch<CatalogProvider>();
     final allProducts = provider.products;
 
-    if (allProducts.isEmpty && provider.status != LoadStatus.loading) {
+    // Offline with nothing saved: wait for the minute retry or the Reload
+    // button instead of re-fetching on every rebuild.
+    if (allProducts.isEmpty && provider.status != LoadStatus.loading && !provider.productsOffline) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && provider.products.isEmpty && provider.status != LoadStatus.loading) {
+        if (mounted && provider.products.isEmpty && provider.status != LoadStatus.loading && !provider.productsOffline) {
           provider.loadProducts();
         }
       });
@@ -208,7 +211,9 @@ class _CatalogScreenState extends State<CatalogScreen> {
               ],
             ),
           ),
-          if (provider.productsLoadedAt != null)
+          if (provider.productsOffline && allProducts.isNotEmpty)
+            const OfflineProductsBanner()
+          else if (provider.productsLoadedAt != null)
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
               child: Row(

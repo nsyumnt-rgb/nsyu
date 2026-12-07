@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -197,7 +198,14 @@ class CatalogProvider extends ChangeNotifier {
   }
 
   Future<void> _autoRefreshTick() async {
-    if (autoRefreshMinutes <= 0 || _quietRefreshing || status == LoadStatus.loading) return;
+    if (_quietRefreshing || status == LoadStatus.loading) return;
+    // Offline: try again every minute so the list updates as soon as the
+    // network is back, even when auto-refresh is off.
+    if (productsOffline) {
+      await refreshProductsQuietly();
+      return;
+    }
+    if (autoRefreshMinutes <= 0) return;
     final last = _productsLoadedAt;
     if (last != null && DateTime.now().difference(last) < Duration(minutes: autoRefreshMinutes)) return;
     await refreshProductsQuietly();
@@ -211,9 +219,15 @@ class CatalogProvider extends ChangeNotifier {
       final fresh = await _supabaseService.fetchProducts().timeout(const Duration(seconds: 45));
       _allProducts = fresh;
       _productsLoadedAt = DateTime.now();
+      productsOffline = false;
       notifyListeners();
+      _saveProductsCache(fresh);
     } catch (e) {
       debugPrint('Auto refresh of products failed: $e');
+      if (!productsOffline) {
+        productsOffline = true;
+        notifyListeners();
+      }
     } finally {
       _quietRefreshing = false;
     }
@@ -226,21 +240,82 @@ class CatalogProvider extends ChangeNotifier {
     super.dispose();
   }
 
+  // ---- Offline product cache ----
+  static const _productsCacheKey = 'nsyu_products_cache_v1';
+  static const _productsCacheTimeKey = 'nsyu_products_cache_time_v1';
+  bool _triedProductsCache = false;
+
+  /// True when the last fetch failed and the list shown is the saved copy.
+  bool productsOffline = false;
+
+  /// Shows the products saved on this device (if any) without waiting for
+  /// the network. Returns true when cached products were loaded.
+  Future<bool> _loadProductsCache() async {
+    if (_triedProductsCache || _allProducts.isNotEmpty) return false;
+    _triedProductsCache = true;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_productsCacheKey);
+      if (raw == null || raw.isEmpty) return false;
+      final list = (jsonDecode(raw) as List)
+          .whereType<Map>()
+          .map((m) {
+            final json = Map<String, dynamic>.from(m);
+            return Product.fromSupabase(json, index: json['sno'] is int ? json['sno'] as int : null);
+          })
+          .toList();
+      if (list.isEmpty || _allProducts.isNotEmpty) return false;
+      _allProducts = list;
+      final ms = prefs.getInt(_productsCacheTimeKey);
+      _productsLoadedAt = ms == null ? null : DateTime.fromMillisecondsSinceEpoch(ms);
+      debugPrint('📦 Loaded ${list.length} products from the offline cache.');
+      return true;
+    } catch (e) {
+      debugPrint('Could not read the product cache: $e');
+      return false;
+    }
+  }
+
+  Future<void> _saveProductsCache(List<Product> products) async {
+    if (products.isEmpty) return;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_productsCacheKey, jsonEncode(products.map((p) => p.toCacheJson()).toList()));
+      await prefs.setInt(_productsCacheTimeKey, DateTime.now().millisecondsSinceEpoch);
+    } catch (e) {
+      debugPrint('Could not save the product cache: $e');
+    }
+  }
+
   Future<void> loadProducts() async {
-    status = LoadStatus.loading;
+    if (status == LoadStatus.loading) return; // a load is already running
+    if (_allProducts.isEmpty) {
+      status = LoadStatus.loading;
+      notifyListeners();
+    }
+    // Show the saved copy first, so the screens work offline and open fast.
+    final fromCache = await _loadProductsCache();
+    final hadProducts = _allProducts.isNotEmpty;
+    status = hadProducts ? LoadStatus.loaded : LoadStatus.loading;
     notifyListeners();
+    if (fromCache) _startAutoRefresh();
     try {
       debugPrint('🔄 Fetching catalog products from backend...');
-      _allProducts = await _supabaseService.fetchProducts().timeout(const Duration(seconds: 45));
+      final fresh = await _supabaseService.fetchProducts().timeout(const Duration(seconds: 45));
+      _allProducts = fresh;
       debugPrint('✅ Loaded ${_allProducts.length} catalog products.');
       status = LoadStatus.loaded;
       _productsLoadedAt = DateTime.now();
-      _startAutoRefresh();
+      productsOffline = false;
+      _saveProductsCache(fresh);
     } catch (e) {
       errorMessage = e.toString();
       debugPrint('❌ Error loading products: $e');
       status = LoadStatus.loaded;
+      productsOffline = true;
     }
+    // Also retries every minute while offline.
+    _startAutoRefresh();
     notifyListeners();
   }
 
@@ -262,6 +337,7 @@ class CatalogProvider extends ChangeNotifier {
           status: (saved['status'] ?? '').isEmpty ? null : saved['status'],
         );
         notifyListeners();
+        _saveProductsCache(_allProducts);
       }
       return null;
     } catch (e) {
@@ -289,6 +365,7 @@ class CatalogProvider extends ChangeNotifier {
           marginPrice: newMarginPrice,
           sellingPrice: newSelling,
         );
+        _saveProductsCache(_allProducts);
       }
       savingMargin = false;
       notifyListeners();
@@ -343,6 +420,7 @@ class CatalogProvider extends ChangeNotifier {
         sellingPrice: sellingPrice,
         stock: stock,
       ));
+      _saveProductsCache(_allProducts);
       savingProduct = false;
       notifyListeners();
       return null;
@@ -360,6 +438,7 @@ class CatalogProvider extends ChangeNotifier {
     if (idx == -1) return;
     _allProducts[idx] = _allProducts[idx].copyWith(stock: stock);
     notifyListeners();
+    _saveProductsCache(_allProducts);
   }
 
   void setSearch(String q) {
