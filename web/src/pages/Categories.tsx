@@ -6,6 +6,8 @@ import {
   updateCategory,
   uploadCategoryImage,
   deleteCategory,
+  setCategoryStatus,
+  seedMobileCategories,
 } from "../api/categories";
 import { apiErrorMessage, resolveAssetUrl } from "../api/client";
 import { getCategoryAlias } from "../utils/categoryAlias";
@@ -258,17 +260,34 @@ export default function Categories() {
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={openAddModal}
-          className="px-4 py-2.5 bg-emerald-700 hover:bg-emerald-800 active:scale-[0.99] text-white font-bold rounded-xl text-xs transition flex items-center gap-2 shadow-xs shrink-0 self-start sm:self-auto"
-        >
-          <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-            <line x1="12" y1="5" x2="12" y2="19" />
-            <line x1="5" y1="12" x2="19" y2="12" />
-          </svg>
-          <span>Add Category</span>
-        </button>
+        <div className="flex items-center gap-2 shrink-0 self-start sm:self-auto">
+          <button
+            type="button"
+            onClick={async () => {
+              try {
+                const res = await seedMobileCategories();
+                showToast(res.data?.message || "Mobile categories loaded");
+                loadCategories();
+              } catch (err: any) {
+                alert(apiErrorMessage(err, "Failed to load mobile categories"));
+              }
+            }}
+            className="px-3.5 py-2.5 bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 text-emerald-900 font-bold rounded-xl text-xs transition cursor-pointer"
+          >
+            📱 Load 11 Mobile Categories
+          </button>
+          <button
+            type="button"
+            onClick={openAddModal}
+            className="px-4 py-2.5 bg-emerald-700 hover:bg-emerald-800 active:scale-[0.99] text-white font-bold rounded-xl text-xs transition flex items-center gap-2 shadow-xs cursor-pointer"
+          >
+            <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+              <line x1="12" y1="5" x2="12" y2="19" />
+              <line x1="5" y1="12" x2="19" y2="12" />
+            </svg>
+            <span>Add Category</span>
+          </button>
+        </div>
       </div>
 
       {/* Summary KPI Cards */}
@@ -439,17 +458,29 @@ export default function Categories() {
                         </span>
                       </td>
 
-                      {/* Status */}
+                      {/* Status (Click to Activate / Deactivate) */}
                       <td className="py-3 px-4 text-center">
-                        <span
-                          className={`inline-block px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            const next = c.status === "active" ? "inactive" : "active";
+                            try {
+                              await setCategoryStatus(c.id, next);
+                              setCategories((prev) => prev.map((x) => (x.id === c.id ? { ...x, status: next } : x)));
+                              showToast(`✓ Category "${c.name}" ${next === "active" ? "activated" : "deactivated"}`);
+                            } catch (err: any) {
+                              alert(apiErrorMessage(err, "Failed to update status"));
+                            }
+                          }}
+                          title="Click to activate or deactivate category"
+                          className={`inline-block px-2.5 py-0.5 rounded-full text-[11px] font-bold cursor-pointer transition ${
                             c.status === "active"
-                              ? "bg-emerald-50 text-emerald-800 border border-emerald-200/60"
-                              : "bg-slate-100 text-slate-600 border border-slate-200"
+                              ? "bg-emerald-50 text-emerald-800 border border-emerald-200/60 hover:bg-emerald-100"
+                              : "bg-slate-100 text-slate-600 border border-slate-200 hover:bg-slate-200"
                           }`}
                         >
                           {c.status === "active" ? "Active" : "Inactive"}
-                        </span>
+                        </button>
                       </td>
 
                       {/* Actions */}

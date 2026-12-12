@@ -50,3 +50,7 @@ export function createSubcategory(categoryId: number, name: string) {
 export function setSubcategoryStatus(subcategoryId: number, status: "active" | "inactive") {
   return api.patch<ApiEnvelope<Subcategory>>(`/categories/subcategories/${subcategoryId}/status`, { status });
 }
+
+export function seedMobileCategories() {
+  return api.post<ApiEnvelope<{ total: number; createdCount: number; created: Category[] }>>("/categories/seed-mobile-defaults");
+}

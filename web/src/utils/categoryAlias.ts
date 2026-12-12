@@ -31,6 +31,24 @@ export function getCategoryAlias(
   if (norm.includes("neck band") || norm.includes("neckband") || norm.includes("neck-band")) {
     return "NB";
   }
+  if (norm.includes("mobile phone") || norm === "mobile" || norm === "phones" || norm === "smartphone") {
+    return "MP";
+  }
+  if (norm.includes("privacy")) {
+    return "PG";
+  }
+  if (norm.includes("camera glass") || norm.includes("camera lens")) {
+    return "CG";
+  }
+  if (norm.includes("folder") || norm.includes("back cover")) {
+    return "FB";
+  }
+  if (norm.includes("mobile accessor")) {
+    return "MA";
+  }
+  if (norm.includes("other product") || norm === "others") {
+    return "OP";
+  }
   // "charger -> CH"
   if (
     norm === "charger" ||
@@ -52,7 +70,10 @@ export function getCategoryAlias(
   if (norm.includes("smart watch") || norm.includes("smartwatch") || norm.includes("watch")) {
     return "SW";
   }
-  if (norm.includes("cable") || norm.includes("data cable") || norm.includes("wire")) {
+  if (norm.includes("data cable")) {
+    return "DC";
+  }
+  if (norm.includes("cable") || norm.includes("wire")) {
     return "CB";
   }
   if (norm.includes("tempered") || norm.includes("glass") || norm.includes("screen protector")) {

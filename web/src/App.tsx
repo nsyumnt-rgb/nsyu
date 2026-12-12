@@ -34,6 +34,7 @@ const SelectShop = lazy(() => import("./pages/SelectShop"));
 const Dashboard = lazy(() => import("./pages/Dashboard"));
 const ProductsHub = lazy(() => import("./pages/ProductsHub"));
 const ProductDetail = lazy(() => import("./pages/details/ProductDetail"));
+const Inventory = lazy(() => import("./pages/Inventory"));
 const InventoryOverview = lazy(() => import("./pages/InventoryOverview"));
 const Billing = lazy(() => import("./pages/Billing"));
 const Sales = lazy(() => import("./pages/Sales"));
@@ -205,10 +206,10 @@ export default function App() {
               <Route path="payments/:id" element={<Navigate to="/app/customers?tab=ledger" replace />} />
               <Route path="expenses" element={<Navigate to="/app/customers?tab=ledger" replace />} />
               <Route path="cart" element={<Navigate to="/app/billing?cart=1" replace />} />
-              <Route path="inventory" element={<Navigate to="/app/settings/inventory" replace />} />
-              <Route path="inventory/manage" element={<Navigate to="/app/settings/inventory" replace />} />
-              <Route path="low-stock" element={<Navigate to="/app/settings/inventory" replace />} />
-              <Route path="purchase" element={<Navigate to="/app/settings/inventory" replace />} />
+              <Route path="inventory" element={<Inventory />} />
+              <Route path="inventory/manage" element={<Navigate to="/app/inventory" replace />} />
+              <Route path="low-stock" element={<Navigate to="/app/inventory" replace />} />
+              <Route path="purchase" element={<Navigate to="/app/inventory" replace />} />
               <Route path="purchase/:id" element={<Navigate to="/app/settings/inventory" replace />} />
               <Route path="suppliers" element={<Navigate to="/app/settings/inventory" replace />} />
               <Route path="suppliers/:id" element={<Navigate to="/app/settings/inventory" replace />} />

@@ -20,6 +20,18 @@ import {
   getInventoryHistory,
   getProductStockOverview,
 } from "../controllers/inventoryController";
+import {
+  getMobileInventoryConfig,
+  listMobileModels,
+  createMobileModel,
+  updateMobileModel,
+  deleteMobileModel,
+  getCompatibleProductsForModel,
+  listBoxes,
+  allocateBoxStock,
+  transferBoxStockController,
+  listBoxMovements,
+} from "../controllers/mobileInventoryController";
 
 const router = Router();
 
@@ -69,5 +81,18 @@ router.put("/transfer/:id/receive", requirePermission("inventory", "edit"), rece
 router.put("/transfers/:id/receive", requirePermission("inventory", "edit"), receiveTransfer);
 router.put("/transfer/:id/cancel", requirePermission("inventory", "edit"), cancelTransfer);
 router.put("/transfers/:id/cancel", requirePermission("inventory", "edit"), cancelTransfer);
+
+// Unified Mobile Inventory Config, Mobile Model Master & Compatibility, Box Management
+router.get("/mobile-config", requirePermission("products", "view"), getMobileInventoryConfig);
+router.get("/mobile-models", requirePermission("products", "view"), listMobileModels);
+router.post("/mobile-models", requirePermission("products", "create"), createMobileModel);
+router.put("/mobile-models/:id", requirePermission("products", "edit"), updateMobileModel);
+router.delete("/mobile-models/:id", requirePermission("products", "delete"), deleteMobileModel);
+router.get("/mobile-models/:id/compatible-products", requirePermission("products", "view"), getCompatibleProductsForModel);
+
+router.get("/boxes", requirePermission("inventory", "view"), listBoxes);
+router.post("/boxes/allocate", requirePermission("inventory", "edit"), allocateBoxStock);
+router.post("/boxes/transfer", requirePermission("inventory", "edit"), transferBoxStockController);
+router.get("/boxes/movements", requirePermission("inventory", "view"), listBoxMovements);
 
 export default router;

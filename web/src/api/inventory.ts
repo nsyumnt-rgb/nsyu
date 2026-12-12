@@ -1,5 +1,15 @@
 import { api } from "./client";
-import type { ApiEnvelope, InventoryTransaction, MovementType, ProductStockEntry, StockTransfer } from "../types";
+import type {
+  ApiEnvelope,
+  BoxMovement,
+  InventoryTransaction,
+  MobileModel,
+  MovementType,
+  Product,
+  ProductBoxStock,
+  ProductStockEntry,
+  StockTransfer,
+} from "../types";
 
 export type DirectMovementType = Exclude<MovementType, "opening" | "transfer_in" | "transfer_out">;
 
@@ -11,6 +21,8 @@ export function recordMovement(payload: {
   shopId?: number;
   /** Stock shown on screen; the server refuses (409) if the real stock differs. */
   expectedStock?: number;
+  boxNumber?: string;
+  rackNumber?: string;
 }) {
   return api.post<ApiEnvelope<{ currentStock?: number; stock?: { current_stock: number }; transaction: InventoryTransaction }>>("/inventory/movement", payload);
 }
@@ -84,5 +96,65 @@ export function listTransfers(params?: {
 
 export function getMovement(movementId: number | string) {
   return api.get<ApiEnvelope<InventoryTransaction>>(`/inventory/movement/${movementId}`);
+}
+
+/* ---------------- Mobile Models & Compatibility ---------------- */
+
+export function getMobileConfig() {
+  return api.get<ApiEnvelope<{ categories: any[]; units: string[]; unitPrecision: Record<string, number> }>>("/inventory/mobile-config");
+}
+
+export function listMobileModels(params?: { status?: string; brand?: string; search?: string }) {
+  return api.get<ApiEnvelope<MobileModel[]>>("/inventory/mobile-models", { params });
+}
+
+export function createMobileModel(payload: { brand: string; name: string; model_code?: string; status?: "active" | "inactive" }) {
+  return api.post<ApiEnvelope<MobileModel>>("/inventory/mobile-models", payload);
+}
+
+export function updateMobileModel(id: number, payload: Partial<MobileModel>) {
+  return api.put<ApiEnvelope<MobileModel>>(`/inventory/mobile-models/${id}`, payload);
+}
+
+export function deleteMobileModel(id: number, force = false) {
+  return api.delete<ApiEnvelope<any>>(`/inventory/mobile-models/${id}`, { params: force ? { force: "true" } : undefined });
+}
+
+export function getCompatibleProductsForModel(modelId: number, shopId?: number) {
+  return api.get<ApiEnvelope<{ model: MobileModel; products: Product[] }>>(
+    `/inventory/mobile-models/${modelId}/compatible-products`,
+    { params: shopId ? { shopId } : undefined }
+  );
+}
+
+/* ---------------- Box & Rack Management ---------------- */
+
+export function listBoxes(params?: { shopId?: number; productId?: number; boxNumber?: string; rackNumber?: string }) {
+  return api.get<ApiEnvelope<{ items: ProductBoxStock[]; boxes: Array<{ box_number: string; rack_number: string; productCount: number; totalUnits: number }> }>>("/inventory/boxes", { params });
+}
+
+export function allocateBoxStock(payload: {
+  shopId?: number;
+  productId: number;
+  allocations: Array<{ boxNumber: string; rackNumber?: string; quantity: number }>;
+}) {
+  return api.post<ApiEnvelope<ProductBoxStock[]>>("/inventory/boxes/allocate", payload);
+}
+
+export function transferBoxStock(payload: {
+  shopId?: number;
+  productId: number;
+  fromBox: string;
+  fromRack?: string;
+  toBox: string;
+  toRack?: string;
+  quantity: number;
+  notes?: string;
+}) {
+  return api.post<ApiEnvelope<any>>("/inventory/boxes/transfer", payload);
+}
+
+export function listBoxMovements(params?: { shopId?: number; productId?: number; boxNumber?: string; limit?: number }) {
+  return api.get<ApiEnvelope<BoxMovement[]>>("/inventory/boxes/movements", { params });
 }
 

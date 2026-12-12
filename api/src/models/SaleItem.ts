@@ -24,9 +24,13 @@ interface SaleItemAttributes {
   tax_amount: number;
   total_amount: number;
   returned_quantity: number;
+  box_number?: string | null;
+  rack_number?: string | null;
+  mobile_model_id?: number | null;
+  mobile_model_name?: string | null;
 }
 
-interface SaleItemCreationAttributes extends Optional<SaleItemAttributes, "id" | "returned_quantity"> {}
+interface SaleItemCreationAttributes extends Optional<SaleItemAttributes, "id" | "returned_quantity" | "box_number" | "rack_number" | "mobile_model_id" | "mobile_model_name"> {}
 
 export class SaleItem
   extends Model<SaleItemAttributes, SaleItemCreationAttributes>
@@ -45,6 +49,10 @@ export class SaleItem
   public tax_amount!: number;
   public total_amount!: number;
   public returned_quantity!: number;
+  public box_number?: string | null;
+  public rack_number?: string | null;
+  public mobile_model_id?: number | null;
+  public mobile_model_name?: string | null;
 }
 
 SaleItem.init(
@@ -62,6 +70,10 @@ SaleItem.init(
     tax_amount: { type: DataTypes.DECIMAL(12, 2), allowNull: false, defaultValue: 0 },
     total_amount: { type: DataTypes.DECIMAL(12, 2), allowNull: false, defaultValue: 0 },
     returned_quantity: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
+    box_number: { type: DataTypes.STRING(60), allowNull: true },
+    rack_number: { type: DataTypes.STRING(60), allowNull: true },
+    mobile_model_id: { type: DataTypes.INTEGER, allowNull: true },
+    mobile_model_name: { type: DataTypes.STRING(120), allowNull: true },
   },
   {
     sequelize,

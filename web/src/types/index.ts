@@ -161,7 +161,81 @@ export interface Category {
   icon?: string | null;
   alias?: string | null;
   product_count?: number;
+  supports_compatibility?: boolean;
+  attributes_schema?: CategoryAttributeField[];
   subcategories?: Subcategory[];
+}
+
+export interface CategoryAttributeField {
+  key: string;
+  label: string;
+  type: "text" | "number" | "select" | "boolean";
+  required?: boolean;
+  options?: string[];
+  placeholder?: string;
+}
+
+export interface MobileModel {
+  id: number;
+  owner_id: number;
+  brand: string;
+  name: string;
+  model_code?: string | null;
+  status: "active" | "inactive";
+  compatible_product_count?: number;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface ProductBoxStock {
+  id: number;
+  owner_id: number;
+  shop_id: number;
+  product_id: number;
+  box_number: string;
+  rack_number: string;
+  quantity: number;
+  product?: Product;
+  shop?: Shop;
+}
+
+export interface BoxMovement {
+  id: number;
+  owner_id: number;
+  shop_id: number;
+  product_id: number;
+  box_number: string;
+  rack_number: string;
+  type: string;
+  signed_quantity: number;
+  balance_after: number;
+  notes?: string | null;
+  product?: { id: number; name: string; sku: string };
+  shop?: { id: number; name: string; code: string };
+  created_at: string;
+}
+
+export interface ProductImportHistory {
+  id: number;
+  owner_id: number;
+  shop_id: number;
+  actor_type: string;
+  actor_id: number;
+  actor_name?: string | null;
+  filename: string;
+  file_format: string;
+  import_mode: string;
+  target_category?: string | null;
+  total_rows: number;
+  valid_rows: number;
+  inserted_count: number;
+  updated_count: number;
+  failed_count: number;
+  duplicate_count: number;
+  status: string;
+  error_report?: any[];
+  summary_data?: Record<string, any>;
+  created_at: string;
 }
 
 export interface Subcategory {
@@ -228,6 +302,7 @@ export interface Product {
   id: number;
   owner_id: number;
   name: string;
+  product_code?: string | null;
   sku: string;
   barcode?: string;
   category_id?: number | null;
@@ -235,6 +310,7 @@ export interface Product {
   category?: Category;
   subcategory?: Subcategory;
   brand?: string;
+  unit?: string;
   description?: string;
   purchase_price?: number; // omitted from response entirely if role can't view it
   selling_price: number;
@@ -242,14 +318,22 @@ export interface Product {
   mrp: number;
   discount: number;
   tax_percent: number;
+  opening_stock?: number;
   min_stock: number;
+  max_stock?: number | null;
   supplier_id?: number | null;
   supplier?: Supplier; // omitted entirely if role can't view it
   profit?: number; // present only if role can view it
+  margin_percent?: number;
+  stock_value?: number;
+  current_stock?: number;
   status: "active" | "inactive";
   /** Where the product is offered: BOTH / MKT / POS / HIDE. Missing on older APIs = "both". */
   visibility?: ProductVisibility;
   video_url?: string | null;
+  category_attributes?: Record<string, any> | null;
+  compatibleModels?: MobileModel[];
+  boxStocks?: ProductBoxStock[];
   images?: ProductImage[];
   variants?: ProductVariant[];
   stocks?: ProductStockEntry[]; // filtered to the active shop when browsing normally

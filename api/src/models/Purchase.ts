@@ -101,6 +101,8 @@ export class PurchaseItem extends Model<InferAttributes<PurchaseItem>, InferCrea
   declare tax_percent: CreationOptional<number>;
   declare tax_amount: CreationOptional<number>;
   declare total_amount: CreationOptional<number>;
+  declare box_number: CreationOptional<string | null>;
+  declare rack_number: CreationOptional<string | null>;
 }
 
 PurchaseItem.init(
@@ -117,6 +119,8 @@ PurchaseItem.init(
     tax_percent: { type: DataTypes.DECIMAL(5, 2), allowNull: false, defaultValue: 0 },
     tax_amount: { type: DataTypes.DECIMAL(12, 2), allowNull: false, defaultValue: 0 },
     total_amount: { type: DataTypes.DECIMAL(12, 2), allowNull: false, defaultValue: 0 },
+    box_number: { type: DataTypes.STRING(60), allowNull: true },
+    rack_number: { type: DataTypes.STRING(60), allowNull: true },
   },
   // Legacy table has no created_at/updated_at columns.
   { sequelize, modelName: "PurchaseItem", tableName: "purchase_items", timestamps: false }

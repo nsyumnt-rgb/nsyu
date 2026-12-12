@@ -11,6 +11,7 @@ import {
   setCategoryStatus,
   createSubcategory,
   setSubcategoryStatus,
+  seedMobileCategories,
 } from "../controllers/categoryController";
 
 const router = Router();
@@ -18,6 +19,7 @@ const router = Router();
 router.use(authenticate);
 
 router.get("/", requirePermission("products", "view"), listCategories);
+router.post("/seed-mobile-defaults", requirePermission("products", "create"), seedMobileCategories);
 router.post("/", requirePermission("products", "create"), createCategory);
 router.put("/:categoryId", requirePermission("products", "edit"), updateCategory);
 router.post("/:categoryId/image", requirePermission("products", "edit"), productImageUpload.single("image"), uploadCategoryImage);

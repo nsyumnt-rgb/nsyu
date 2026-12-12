@@ -79,6 +79,7 @@ app.use(compression({ threshold: 1024 }));
 app.use(serverTiming);
 app.use(
   express.json({
+    limit: "15mb",
     // The WhatsApp webhook signature (X-Hub-Signature-256) is computed over the raw body
     verify: (req: any, _res, buf) => {
       if (req.originalUrl?.startsWith("/api/messaging/webhooks")) req.rawBody = buf;

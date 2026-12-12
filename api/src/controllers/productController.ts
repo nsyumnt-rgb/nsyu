@@ -17,7 +17,13 @@ import {
   Subcategory,
   Shop,
   ProductVariant,
+  Supplier,
+  MobileModel,
+  ProductMobileModel,
+  ProductBoxStock,
 } from "../models";
+import { Transaction } from "sequelize";
+import { ALLOWED_UNITS } from "../utils/mobileInventoryConfig";
 import { getAllowedFields, stripFields } from "../middleware/permission";
 import { removeImage, saveImage } from "../utils/mediaStorage";
 
@@ -33,6 +39,53 @@ import {
 } from "../utils/productImporter";
 import { orderedImagesInclude, PRODUCT_IMAGE_ORDER } from "../utils/productImageOrder";
 
+/** Syncs many-to-many mobile model compatibility links for a product inside a DB transaction. */
+async function syncProductCompatibility(params: {
+  ownerId: number;
+  productId: number;
+  modelIds?: number[];
+  modelNames?: string[];
+  transaction: Transaction;
+}) {
+  const { ownerId, productId, modelIds, modelNames, transaction } = params;
+  if (modelIds === undefined && modelNames === undefined) return;
+
+  const resolvedIds = new Set<number>();
+  if (Array.isArray(modelIds) && modelIds.length > 0) {
+    const valid = await MobileModel.findAll({
+      where: { id: modelIds.map(Number).filter((n) => Number.isFinite(n) && n > 0), owner_id: ownerId },
+      transaction,
+    });
+    valid.forEach((m) => resolvedIds.add(m.id));
+  }
+  if (Array.isArray(modelNames) && modelNames.length > 0) {
+    const cleanNames = modelNames.map((n) => String(n || "").trim()).filter(Boolean);
+    if (cleanNames.length > 0) {
+      const allOwnerModels = await MobileModel.findAll({ where: { owner_id: ownerId }, transaction });
+      const byLower = new Map(allOwnerModels.map((m) => [m.name.trim().toLowerCase(), m]));
+      for (const nm of cleanNames) {
+        let found = byLower.get(nm.toLowerCase());
+        if (!found) {
+          throw Object.assign(new Error(`Unknown mobile model: "${nm}"`), { status: 400 });
+        }
+        resolvedIds.add(found.id);
+      }
+    }
+  }
+
+  await ProductMobileModel.destroy({ where: { owner_id: ownerId, product_id: productId }, transaction });
+  if (resolvedIds.size > 0) {
+    await ProductMobileModel.bulkCreate(
+      Array.from(resolvedIds).map((mobile_model_id) => ({
+        owner_id: ownerId,
+        product_id: productId,
+        mobile_model_id,
+      })),
+      { transaction }
+    );
+  }
+}
+
 /**
  * OWNER-SIDE product create. Product itself is owner-level (see
  * models/Product.ts for why); an optional opening_stock + shop_id
@@ -44,11 +97,13 @@ import { orderedImagesInclude, PRODUCT_IMAGE_ORDER } from "../utils/productImage
 export async function createProduct(req: Request, res: Response) {
   const {
     name,
+    product_code,
     sku,
     barcode,
     category_id,
     subcategory_id,
     brand,
+    unit,
     description,
     purchase_price,
     selling_price,
@@ -56,10 +111,18 @@ export async function createProduct(req: Request, res: Response) {
     mrp,
     discount,
     tax_percent,
+    opening_stock, // optional: { shopId, quantity } or number
     min_stock,
+    max_stock,
     supplier_id,
     video_url,
-    opening_stock, // optional: { shopId, quantity }
+    status,
+    visibility,
+    category_attributes,
+    compatible_model_ids,
+    compatible_models,
+    box_number,
+    rack_number,
   } = req.body;
 
   if (!name || !sku) {
@@ -76,56 +139,113 @@ export async function createProduct(req: Request, res: Response) {
   if (discount !== undefined && (discount < 0 || discount > 100)) {
     return res.status(400).json({ success: false, message: "discount must be between 0 and 100" });
   }
+  const normUnit = unit ? String(unit).trim().toUpperCase() : "PCS";
+  if (!ALLOWED_UNITS.includes(normUnit)) {
+    return res.status(400).json({ success: false, message: `Invalid unit '${unit}'. Allowed: ${ALLOWED_UNITS.join(", ")}` });
+  }
+  if (min_stock !== undefined && min_stock !== null && Number(min_stock) < 0) {
+    return res.status(400).json({ success: false, message: "Minimum stock cannot be negative" });
+  }
+  if (max_stock !== undefined && max_stock !== null && max_stock !== "" && Number(max_stock) < 0) {
+    return res.status(400).json({ success: false, message: "Maximum stock cannot be negative" });
+  }
 
-  const existingSku = await Product.findOne({ where: { owner_id: req.auth!.ownerId, sku } });
+  if (category_id) {
+    const cat = await Category.findOne({ where: { id: Number(category_id), owner_id: req.auth!.ownerId } });
+    if (!cat) return res.status(400).json({ success: false, message: "Selected category not found" });
+    if (cat.status !== "active") {
+      return res.status(400).json({ success: false, message: `Category "${cat.name}" is inactive` });
+    }
+  }
+
+  const existingSku = await Product.findOne({ where: { owner_id: req.auth!.ownerId, sku: String(sku).trim() } });
   if (existingSku) {
     return res.status(409).json({ success: false, message: "A product with this SKU already exists" });
   }
 
-  const result = await sequelize.transaction(async (t) => {
-    const product = await Product.create(
-      {
-        owner_id: req.auth!.ownerId,
-        name,
-        sku,
-        barcode,
-        category_id: category_id || null,
-        subcategory_id: subcategory_id || null,
-        brand,
-        description,
-        purchase_price: purchase_price || 0,
-        selling_price: selling_price || 0,
-        live_price: live_price !== undefined && live_price !== null && live_price !== "" ? Number(live_price) : null,
-        mrp: mrp || 0,
-        discount: discount || 0,
-        tax_percent: tax_percent || 0,
-        min_stock: min_stock || 0,
-        supplier_id: supplier_id || null,
-        video_url: video_url || null,
-      },
-      { transaction: t }
-    );
+  const openingQty =
+    opening_stock && typeof opening_stock === "object"
+      ? Number(opening_stock.quantity || 0)
+      : Number(opening_stock || 0);
+  const openingShopId =
+    opening_stock && typeof opening_stock === "object" && opening_stock.shopId
+      ? Number(opening_stock.shopId)
+      : req.auth!.shopId || Number(req.body.shopId || 0);
 
-    if (opening_stock?.shopId && Number(opening_stock.quantity) > 0) {
-      await recordStockMovement({
+  if (openingQty < 0 || !Number.isFinite(openingQty)) {
+    return res.status(400).json({ success: false, message: "Opening stock cannot be negative" });
+  }
+
+  try {
+    const result = await sequelize.transaction(async (t) => {
+      const product = await Product.create(
+        {
+          owner_id: req.auth!.ownerId,
+          name: String(name).trim(),
+          product_code: product_code ? String(product_code).trim() : null,
+          sku: String(sku).trim(),
+          barcode: barcode ? String(barcode).trim() : undefined,
+          category_id: category_id || null,
+          subcategory_id: subcategory_id || null,
+          brand: brand ? String(brand).trim() : undefined,
+          unit: normUnit,
+          description: description ? String(description).trim() : undefined,
+          purchase_price: purchase_price || 0,
+          selling_price: selling_price || 0,
+          live_price: live_price !== undefined && live_price !== null && live_price !== "" ? Number(live_price) : null,
+          mrp: mrp || 0,
+          discount: discount || 0,
+          tax_percent: tax_percent || 0,
+          opening_stock: Math.max(0, Math.trunc(openingQty)),
+          min_stock: min_stock || 0,
+          max_stock: max_stock !== undefined && max_stock !== null && max_stock !== "" ? Number(max_stock) : null,
+          supplier_id: supplier_id || null,
+          status: status === "inactive" ? "inactive" : "active",
+          visibility: visibility && isProductVisibility(visibility) ? visibility : "both",
+          video_url: video_url || null,
+          category_attributes: category_attributes && typeof category_attributes === "object" ? category_attributes : null,
+        },
+        { transaction: t }
+      );
+
+      if (!product.product_code) {
+        product.product_code = `PRD-${String(product.id).padStart(6, "0")}`;
+        await product.save({ transaction: t });
+      }
+
+      if (openingShopId && openingQty > 0) {
+        await recordStockMovement({
+          ownerId: req.auth!.ownerId,
+          shopId: openingShopId,
+          productId: product.id,
+          type: "opening",
+          quantity: Math.trunc(openingQty),
+          actorType: req.auth!.isOwner ? "owner" : "employee",
+          actorId: req.auth!.isOwner ? req.auth!.ownerId : req.auth!.employeeId!,
+          notes: "Opening stock on product creation",
+          boxNumber: box_number || null,
+          rackNumber: rack_number || null,
+          externalTransaction: t,
+        });
+      }
+
+      await syncProductCompatibility({
         ownerId: req.auth!.ownerId,
-        shopId: opening_stock.shopId,
         productId: product.id,
-        type: "opening",
-        quantity: Number(opening_stock.quantity),
-        actorType: req.auth!.isOwner ? "owner" : "employee",
-        actorId: req.auth!.isOwner ? req.auth!.ownerId : req.auth!.employeeId!,
-        notes: "Opening stock on product creation",
-        externalTransaction: t,
+        modelIds: compatible_model_ids,
+        modelNames: compatible_models,
+        transaction: t,
       });
-    }
 
-    return product;
-  });
+      return product;
+    });
 
-  await logAudit({ req, module: "products", action: "create", entityType: "Product", entityId: result.id });
+    await logAudit({ req, module: "products", action: "create", entityType: "Product", entityId: result.id });
 
-  return res.status(201).json({ success: true, data: result });
+    return res.status(201).json({ success: true, data: result });
+  } catch (err: any) {
+    return res.status(err.status || 500).json({ success: false, message: err.message || "Failed to create product" });
+  }
 }
 
 export async function updateProduct(req: Request, res: Response) {
@@ -134,10 +254,36 @@ export async function updateProduct(req: Request, res: Response) {
   if (!product) return res.status(404).json({ success: false, message: "Product not found" });
 
   const fields = [
-    "name", "barcode", "category_id", "subcategory_id", "brand", "description",
-    "purchase_price", "selling_price", "live_price", "mrp", "discount", "tax_percent", "min_stock",
-    "supplier_id", "status", "video_url",
+    "name", "product_code", "barcode", "category_id", "subcategory_id", "brand", "unit", "description",
+    "purchase_price", "selling_price", "live_price", "mrp", "discount", "tax_percent",
+    "min_stock", "max_stock", "supplier_id", "status", "video_url", "category_attributes",
   ] as const;
+
+  if (req.body.sku !== undefined && String(req.body.sku).trim() !== product.sku) {
+    const newSku = String(req.body.sku).trim();
+    if (!newSku) return res.status(400).json({ success: false, message: "SKU cannot be empty" });
+    const clash = await Product.findOne({ where: { owner_id: req.auth!.ownerId, sku: newSku } });
+    if (clash && clash.id !== product.id) {
+      return res.status(409).json({ success: false, message: "A product with this SKU already exists" });
+    }
+    product.sku = newSku;
+  }
+
+  if (req.body.category_id !== undefined && req.body.category_id !== null && req.body.category_id !== "") {
+    const cat = await Category.findOne({ where: { id: Number(req.body.category_id), owner_id: req.auth!.ownerId } });
+    if (!cat) return res.status(400).json({ success: false, message: "Selected category not found" });
+    if (cat.status !== "active" && Number(req.body.category_id) !== Number(product.category_id)) {
+      return res.status(400).json({ success: false, message: `Category "${cat.name}" is inactive` });
+    }
+  }
+
+  if (req.body.unit !== undefined) {
+    const u = String(req.body.unit).trim().toUpperCase();
+    if (!ALLOWED_UNITS.includes(u)) {
+      return res.status(400).json({ success: false, message: `Invalid unit '${req.body.unit}'` });
+    }
+    req.body.unit = u;
+  }
 
   if (req.body.visibility !== undefined) {
     if (!isProductVisibility(req.body.visibility)) {
@@ -153,7 +299,7 @@ export async function updateProduct(req: Request, res: Response) {
 
   for (const f of fields) {
     if (req.body[f] !== undefined) {
-      const incomingVal = f === "live_price"
+      const incomingVal = f === "live_price" || f === "max_stock"
         ? (req.body[f] === "" || req.body[f] === null ? null : Number(req.body[f]))
         : req.body[f];
 
@@ -174,7 +320,21 @@ export async function updateProduct(req: Request, res: Response) {
     return res.status(400).json({ success: false, message: "Prices cannot be negative" });
   }
 
-  await product.save();
+  try {
+    await sequelize.transaction(async (t) => {
+      await product.save({ transaction: t });
+      await syncProductCompatibility({
+        ownerId: req.auth!.ownerId,
+        productId: product.id,
+        modelIds: req.body.compatible_model_ids,
+        modelNames: req.body.compatible_models,
+        transaction: t,
+      });
+    });
+  } catch (err: any) {
+    return res.status(err.status || 500).json({ success: false, message: err.message || "Failed to update product" });
+  }
+
   await logAudit({ req, module: "products", action: "update", entityType: "Product", entityId: product.id });
 
   // Separately, an explicit "price_change" audit entry with old/new values whenever
@@ -195,9 +355,9 @@ export async function updateProduct(req: Request, res: Response) {
   return res.json({ success: true, data: product });
 }
 
-/** Owner/employee view — full data including price, profit, supplier, stock, location. */
+/** Owner/employee view — full data including price, profit, supplier, stock, location, compatibility, boxes. */
 export async function listProductsOwnerView(req: Request, res: Response) {
-  const limit = req.query.limit ? Math.min(Math.max(Number(req.query.limit), 1), 500) : undefined;
+  const limit = req.query.limit ? Math.min(Math.max(Number(req.query.limit), 1), 1000) : undefined;
   const offset = req.query.offset ? Math.max(Number(req.query.offset), 0) : undefined;
   const statusFilter = req.query.status ? String(req.query.status) : "all";
   const targetShopId = req.query.shopId ? Number(req.query.shopId) : req.auth!.shopId;
@@ -205,6 +365,18 @@ export async function listProductsOwnerView(req: Request, res: Response) {
   const where: any = { owner_id: req.auth!.ownerId };
   if (statusFilter !== "all") {
     where.status = statusFilter;
+  }
+  if (req.query.categoryId) where.category_id = Number(req.query.categoryId);
+  if (req.query.brand) where.brand = String(req.query.brand);
+
+  if (req.query.mobileModelId) {
+    const links = await ProductMobileModel.findAll({
+      where: { owner_id: req.auth!.ownerId, mobile_model_id: Number(req.query.mobileModelId) },
+      attributes: ["product_id"],
+    });
+    const ids = links.map((l) => l.product_id);
+    if (ids.length === 0) return res.json({ success: true, data: [] });
+    where.id = ids;
   }
 
   const products = await Product.findAll({
@@ -214,6 +386,8 @@ export async function listProductsOwnerView(req: Request, res: Response) {
     include: [
       { model: Category, as: "category" },
       { model: Subcategory, as: "subcategory" },
+      { model: Supplier, as: "supplier", attributes: ["id", "name", "phone"] },
+      { model: MobileModel, as: "compatibleModels", through: { attributes: [] } },
       orderedImagesInclude(),
       {
         model: ProductStock,
@@ -221,6 +395,12 @@ export async function listProductsOwnerView(req: Request, res: Response) {
         where: targetShopId ? { shop_id: targetShopId } : undefined,
         required: false,
         include: [{ model: Shop, as: "shop", attributes: ["id", "name", "code"] }],
+      },
+      {
+        model: ProductBoxStock,
+        as: "boxStocks",
+        where: targetShopId ? { shop_id: targetShopId } : undefined,
+        required: false,
       },
     ],
     // Recently edited products first (new products count as edited when created).
@@ -231,16 +411,25 @@ export async function listProductsOwnerView(req: Request, res: Response) {
 
   const data = products.map((p) => {
     const json = p.toJSON() as any;
+    const sp = Number(json.selling_price || 0);
+    const pp = Number(json.purchase_price || 0);
     if (allowedFields.profit) {
-      json.profit = Number(json.selling_price) - Number(json.purchase_price);
+      json.profit = sp - pp;
+      json.margin_percent = sp > 0 ? Math.round(((sp - pp) / sp) * 1000) / 10 : 0;
     }
-    if (!allowedFields.supplier) delete json.supplier;
+    if (!allowedFields.supplier) {
+      delete json.supplier;
+      delete json.supplier_id;
+    }
 
     // Attach convenient top-level current_stock for the active shop
     const matchingStock = targetShopId && json.stocks
       ? json.stocks.find((st: any) => Number(st.shop_id) === Number(targetShopId))
       : json.stocks?.[0];
     json.current_stock = matchingStock ? Number(matchingStock.current_stock || 0) : 0;
+    if (allowedFields.purchase_price) {
+      json.stock_value = Math.round(Math.max(0, json.current_stock) * pp * 100) / 100;
+    }
 
     return stripFields(json, { purchase_price: allowedFields.purchase_price, profit: allowedFields.profit });
   });
@@ -263,23 +452,37 @@ export async function getProductOwnerView(req: Request, res: Response) {
     include: [
       { model: Category, as: "category" },
       { model: Subcategory, as: "subcategory" },
+      { model: Supplier, as: "supplier", attributes: ["id", "name", "phone"] },
+      { model: MobileModel, as: "compatibleModels", through: { attributes: [] } },
       orderedImagesInclude(),
       { model: ProductVariant, as: "variants" },
       { model: ProductStock, as: "stocks", include: [{ model: Shop, as: "shop", attributes: ["id", "name", "code"] }] },
+      { model: ProductBoxStock, as: "boxStocks" },
     ],
   });
   if (!product) return res.status(404).json({ success: false, message: "Product not found" });
 
   const allowedFields = await getAllowedFields(req, ["purchase_price", "profit", "supplier"]);
   const json = product.toJSON() as any;
-  if (allowedFields.profit) json.profit = Number(json.selling_price) - Number(json.purchase_price);
-  if (!allowedFields.supplier) delete json.supplier;
+  const sp = Number(json.selling_price || 0);
+  const pp = Number(json.purchase_price || 0);
+  if (allowedFields.profit) {
+    json.profit = sp - pp;
+    json.margin_percent = sp > 0 ? Math.round(((sp - pp) / sp) * 1000) / 10 : 0;
+  }
+  if (!allowedFields.supplier) {
+    delete json.supplier;
+    delete json.supplier_id;
+  }
 
   const targetShopId = req.query.shopId ? Number(req.query.shopId) : req.auth!.shopId;
   const matchingStock = targetShopId && json.stocks
     ? json.stocks.find((st: any) => Number(st.shop_id) === Number(targetShopId))
     : json.stocks?.[0];
   json.current_stock = matchingStock ? Number(matchingStock.current_stock || 0) : 0;
+  if (allowedFields.purchase_price) {
+    json.stock_value = Math.round(Math.max(0, json.current_stock) * pp * 100) / 100;
+  }
 
   return res.json({ success: true, data: stripFields(json, { purchase_price: allowedFields.purchase_price, profit: allowedFields.profit }) });
 }

@@ -18,6 +18,8 @@ import {
   Order,
   OrderStatusHistory,
   CashRegisterSession,
+  ProductBoxStock,
+  MobileModel,
 } from "../models";
 import { PAYMENT_METHODS, PaymentMethod, computeBillPaymentStatus } from "../models/Sale";
 import { recordStockMovement } from "../utils/inventory";
@@ -258,6 +260,34 @@ export async function createSale(req: Request, res: Response) {
           }
         }
 
+        const boxNumber = raw.boxNumber || raw.box_number ? String(raw.boxNumber || raw.box_number).trim().toUpperCase() : null;
+        const rackNumber = raw.rackNumber || raw.rack_number ? String(raw.rackNumber || raw.rack_number).trim().toUpperCase() : null;
+        if (boxNumber && !allowNegativeStock) {
+          const boxRow = await ProductBoxStock.findOne({
+            where: {
+              shop_id: shopId,
+              product_id: product.id,
+              box_number: boxNumber,
+              ...(rackNumber ? { rack_number: rackNumber } : {}),
+            },
+            transaction: t,
+          });
+          const boxAvail = boxRow ? Number(boxRow.quantity || 0) : 0;
+          if (boxAvail < qty) {
+            throw Object.assign(
+              new Error(`Insufficient stock in Box ${boxNumber} for "${product.name}". Available: ${boxAvail}, Requested: ${qty}`),
+              { status: 400 }
+            );
+          }
+        }
+
+        let mobileModelId: number | null = raw.mobileModelId ? Number(raw.mobileModelId) : (raw.mobile_model_id ? Number(raw.mobile_model_id) : null);
+        let mobileModelName: string | null = raw.mobileModelName || raw.mobile_model_name ? String(raw.mobileModelName || raw.mobile_model_name).trim() : null;
+        if (mobileModelId && !mobileModelName) {
+          const mm = await MobileModel.findOne({ where: { id: mobileModelId, owner_id: ownerId }, transaction: t });
+          if (mm) mobileModelName = mm.name;
+        }
+
         subtotal = round2(subtotal + lineSubtotal);
         totalDiscount = round2(totalDiscount + lineDiscountAmount);
         totalTax = round2(totalTax + lineTaxAmount);
@@ -272,6 +302,10 @@ export async function createSale(req: Request, res: Response) {
           taxPercent,
           taxAmount: lineTaxAmount,
           totalAmount: lineTotal,
+          boxNumber,
+          rackNumber,
+          mobileModelId,
+          mobileModelName,
         });
       }
 
@@ -360,6 +394,10 @@ export async function createSale(req: Request, res: Response) {
             tax_percent: pi.taxPercent,
             tax_amount: pi.taxAmount,
             total_amount: pi.totalAmount,
+            box_number: pi.boxNumber || null,
+            rack_number: pi.rackNumber || null,
+            mobile_model_id: pi.mobileModelId || null,
+            mobile_model_name: pi.mobileModelName || null,
           },
           { transaction: t }
         );
@@ -374,8 +412,10 @@ export async function createSale(req: Request, res: Response) {
           actorId,
           referenceType: "Sale",
           referenceId: sale.id,
-          notes: `Sale ${invoiceNumber}`,
+          notes: pi.mobileModelName ? `Sale ${invoiceNumber} (Model: ${pi.mobileModelName})` : `Sale ${invoiceNumber}`,
           allowNegative: allowNegativeStock,
+          boxNumber: pi.boxNumber || null,
+          rackNumber: pi.rackNumber || null,
           externalTransaction: t,
         });
       }
@@ -818,6 +858,8 @@ export async function cancelSale(req: Request, res: Response) {
             referenceType: "SaleCancellation",
             referenceId: sale.id,
             notes: `Cancelled sale ${sale.invoice_number}`,
+            boxNumber: item.box_number || null,
+            rackNumber: item.rack_number || null,
             externalTransaction: t,
           });
         }
@@ -1039,6 +1081,8 @@ export async function returnSale(req: Request, res: Response) {
           referenceType: "SaleReturn",
           referenceId: saleReturn.id,
           notes: `Return against ${sale.invoice_number}`,
+          boxNumber: saleItem.box_number || null,
+          rackNumber: saleItem.rack_number || null,
           externalTransaction: t,
         });
       }

@@ -1,7 +1,15 @@
 import { api } from "./client";
 import type { ApiEnvelope, CustomerProduct, Product, ProductImage, ProductLocation, ProductVariant } from "../types";
 
-export function listProducts(params?: { status?: string; limit?: number; offset?: number; shopId?: number }) {
+export function listProducts(params?: {
+  status?: string;
+  limit?: number;
+  offset?: number;
+  shopId?: number;
+  categoryId?: number;
+  brand?: string;
+  mobileModelId?: number;
+}) {
   return api.get<ApiEnvelope<Product[]>>("/products", {
     params: { status: "all", ...params },
   });
@@ -13,11 +21,13 @@ export function getProduct(productId: number | string) {
 
 export interface CreateProductPayload {
   name: string;
+  product_code?: string;
   sku: string;
   barcode?: string;
-  category_id?: number;
-  subcategory_id?: number;
+  category_id?: number | null;
+  subcategory_id?: number | null;
   brand?: string;
+  unit?: string;
   description?: string;
   purchase_price?: number;
   selling_price?: number;
@@ -26,16 +36,23 @@ export interface CreateProductPayload {
   discount?: number;
   tax_percent?: number;
   min_stock?: number;
-  supplier_id?: number;
+  max_stock?: number | null;
+  supplier_id?: number | null;
+  status?: "active" | "inactive";
+  visibility?: "both" | "marketplace" | "pos" | "hidden";
   video_url?: string;
-  opening_stock?: { shopId: number; quantity: number };
+  category_attributes?: Record<string, any> | null;
+  compatible_model_ids?: number[];
+  box_number?: string;
+  rack_number?: string;
+  opening_stock?: number | { shopId: number; quantity: number };
 }
 
 export function createProduct(payload: CreateProductPayload) {
   return api.post<ApiEnvelope<Product>>("/products", payload);
 }
 
-export function updateProduct(productId: number, payload: Partial<Product>) {
+export function updateProduct(productId: number, payload: Partial<Product> & { compatible_model_ids?: number[] }) {
   return api.put<ApiEnvelope<Product>>(`/products/${productId}`, payload);
 }
 
@@ -251,4 +268,175 @@ export interface BulkProductUpdateItem {
 
 export function bulkUpdateProductsApi(updates: BulkProductUpdateItem[]) {
   return api.post<ApiEnvelope<{ updatedCount: number }>>("/products/bulk-update", { updates });
+}
+
+/* ---------------- Unified Mobile Import & Validation ---------------- */
+
+export type UnifiedImportMode = "create_only" | "create_and_update" | "update_only";
+
+export interface SystemImportFieldMeta {
+  key: string;
+  label: string;
+  required: boolean;
+  group: "core" | "pricing" | "stock" | "attribute" | "location";
+  aliases: string[];
+}
+
+export interface InspectImportResult {
+  filename: string;
+  fileFormat: string;
+  sheetName: string;
+  headers: string[];
+  autoMapping: Record<string, string>;
+  sampleRows: Array<{ rowNumber: number; values: Record<string, any> }>;
+  totalRawRows: number;
+  systemFields: SystemImportFieldMeta[];
+}
+
+export interface ValidatedImportRow {
+  rowNumber: number;
+  status: "valid" | "invalid" | "duplicate" | "existing";
+  badgeColor: "green" | "red" | "yellow";
+  readyToImport: boolean;
+  errors: string[];
+  warnings: string[];
+  rawValues: Record<string, any>;
+  normalized: {
+    name: string;
+    sku: string;
+    product_code?: string | null;
+    category_id: number | null;
+    category_name: string;
+    brand?: string;
+    barcode?: string;
+    unit: string;
+    purchase_price: number;
+    selling_price: number;
+    live_price?: number | null;
+    mrp: number;
+    margin_percent: number;
+    tax_percent: number;
+    opening_stock: number;
+    stock_value: number;
+    min_stock: number;
+    max_stock?: number | null;
+    supplier_id?: number | null;
+    supplier_name?: string | null;
+    box_number?: string | null;
+    rack_number?: string | null;
+    status: "active" | "inactive";
+    description?: string;
+    compatible_model_ids: number[];
+    compatible_model_names: string[];
+    category_attributes: Record<string, any>;
+  };
+  existingMatch?: {
+    productId: number;
+    sku: string;
+    name: string;
+    oldPurchasePrice: number;
+    oldSellingPrice: number;
+    oldStock: number;
+  };
+}
+
+export interface UnifiedImportPreviewResult {
+  filename: string;
+  fileFormat: string;
+  importMode: UnifiedImportMode;
+  summary: {
+    totalRows: number;
+    validRows: number;
+    invalidRows: number;
+    duplicateRows: number;
+    newProducts: number;
+    existingProducts: number;
+    readyToImport: number;
+  };
+  rows: ValidatedImportRow[];
+}
+
+export function downloadImportTemplateApi(format: "xlsx" | "csv") {
+  return api.get(`/products/import/template`, {
+    params: { format },
+    responseType: "blob",
+  });
+}
+
+export function inspectImportFileApi(payload: { file?: File; csvText?: string }) {
+  if (payload.file) {
+    const fd = new FormData();
+    fd.append("file", payload.file);
+    return api.post<ApiEnvelope<InspectImportResult>>("/products/import/inspect", fd, {
+      headers: { "Content-Type": "multipart/form-data" },
+    });
+  }
+  return api.post<ApiEnvelope<InspectImportResult>>("/products/import/inspect", { csvText: payload.csvText });
+}
+
+export function validateImportPreviewApi(payload: {
+  file?: File;
+  csvText?: string;
+  columnMapping?: Record<string, string>;
+  targetCategoryId?: number | null;
+  targetCategoryName?: string | null;
+  importMode?: UnifiedImportMode;
+  shopId?: number;
+}) {
+  if (payload.file) {
+    const fd = new FormData();
+    fd.append("file", payload.file);
+    if (payload.columnMapping) fd.append("columnMapping", JSON.stringify(payload.columnMapping));
+    if (payload.targetCategoryId) fd.append("targetCategoryId", String(payload.targetCategoryId));
+    if (payload.targetCategoryName) fd.append("targetCategoryName", payload.targetCategoryName);
+    if (payload.importMode) fd.append("importMode", payload.importMode);
+    if (payload.shopId) fd.append("shopId", String(payload.shopId));
+    return api.post<ApiEnvelope<UnifiedImportPreviewResult>>("/products/import/validate", fd, {
+      headers: { "Content-Type": "multipart/form-data" },
+    });
+  }
+  return api.post<ApiEnvelope<UnifiedImportPreviewResult>>("/products/import/validate", payload);
+}
+
+export function commitProductImportApi(payload: {
+  filename: string;
+  fileFormat: string;
+  importMode: UnifiedImportMode;
+  targetCategoryName?: string | null;
+  shopId?: number;
+  confirmOverwrite: boolean;
+  clientRequestId?: string;
+  preview: UnifiedImportPreviewResult;
+}) {
+  return api.post<ApiEnvelope<{
+    idempotent: boolean;
+    historyId: number;
+    inserted: number;
+    updated: number;
+    failed: number;
+    duplicate: number;
+    openingStockEntries: number;
+    totalRows: number;
+  }>>("/products/import/commit", payload, {
+    headers: payload.clientRequestId ? { "X-Idempotency-Key": payload.clientRequestId } : undefined,
+  });
+}
+
+export function downloadPreviewErrorReportApi(rows: ValidatedImportRow[], format: "xlsx" | "csv" = "xlsx") {
+  return api.post(`/products/import/error-report`, { rows, format }, { responseType: "blob" });
+}
+
+export function listImportHistoryApi(limit = 50) {
+  return api.get<ApiEnvelope<any[]>>("/products/import/history", { params: { limit } });
+}
+
+export function downloadHistoryErrorReportApi(historyId: number, format: "xlsx" | "csv" = "xlsx") {
+  return api.get(`/products/import/history/${historyId}/error-report`, {
+    params: { format },
+    responseType: "blob",
+  });
+}
+
+export function downloadHistorySummaryApi(historyId: number) {
+  return api.get(`/products/import/history/${historyId}/summary`, { responseType: "blob" });
 }

@@ -378,6 +378,52 @@ async function ensurePlatformAdminSchema() {
   }
 }
 
+/** Unified mobile shop inventory: category attributes, mobile models, compatibility, boxes, import history. */
+async function ensureUnifiedMobileInventorySchema() {
+  if (sequelize.getDialect() === "postgres") {
+    await runSqlMigration("14_unified_mobile_inventory.sql", "Unified mobile inventory schema verified");
+    return;
+  }
+  try {
+    const qi = sequelize.getQueryInterface();
+    const addMissing = async (table: string, specs: Record<string, any>) => {
+      const cols = await qi.describeTable(table);
+      for (const [col, def] of Object.entries(specs)) {
+        if (!cols[col]) await qi.addColumn(table, col, def);
+      }
+    };
+    await addMissing("products", {
+      product_code: { type: DataTypes.STRING(60), allowNull: true },
+      unit: { type: DataTypes.STRING(20), allowNull: false, defaultValue: "PCS" },
+      opening_stock: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
+      max_stock: { type: DataTypes.INTEGER, allowNull: true },
+      category_attributes: { type: DataTypes.JSON, allowNull: true },
+    });
+    await addMissing("purchase_items", {
+      box_number: { type: DataTypes.STRING(60), allowNull: true },
+      rack_number: { type: DataTypes.STRING(60), allowNull: true },
+    });
+    await addMissing("sale_items", {
+      box_number: { type: DataTypes.STRING(60), allowNull: true },
+      rack_number: { type: DataTypes.STRING(60), allowNull: true },
+      mobile_model_id: { type: DataTypes.INTEGER, allowNull: true },
+      mobile_model_name: { type: DataTypes.STRING(120), allowNull: true },
+    });
+    await addMissing("inventory_transactions", {
+      box_number: { type: DataTypes.STRING(60), allowNull: true },
+      rack_number: { type: DataTypes.STRING(60), allowNull: true },
+    });
+
+    const { MobileModel, ProductMobileModel, ProductBoxStock, BoxMovement, ProductImportHistory } = await import("./models");
+    for (const m of [MobileModel, ProductMobileModel, ProductBoxStock, BoxMovement, ProductImportHistory]) {
+      await m.sync();
+    }
+    console.log("✅ Unified mobile inventory schema verified");
+  } catch (err) {
+    console.warn("⚠️ Unified mobile inventory schema — check warning:", err);
+  }
+}
+
 async function start() {
   try {
     await sequelize.authenticate();
@@ -397,6 +443,7 @@ async function start() {
     await ensureStockTransferSchema();
     await ensureProductReviewsAndAlertsSchema();
     await ensurePlatformAdminSchema();
+    await ensureUnifiedMobileInventorySchema();
 
     app.listen(Number(PORT), "0.0.0.0", () => {
       console.log(`🚀 NSYU Business API running on port ${PORT} (0.0.0.0)`);

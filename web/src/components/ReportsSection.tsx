@@ -14,6 +14,7 @@ import {
 import { useAuthStore } from "../store/authStore";
 import DemandForecastTable from "./DemandForecastTable";
 import SalesOverview from "./SalesOverview";
+import MobileInventoryReportsPanel from "./MobileInventoryReportsPanel";
 
 /* ───────────────────────────────────────────────────────────────────────── */
 /* 5 STREAMLINED MENUS & SPECIFIED SUB-MENUS                                 */
@@ -55,9 +56,9 @@ export const REPORT_DOMAINS: DomainMeta[] = [
     id: "stock",
     title: "Stock Report",
     icon: "📦",
-    count: 3,
+    count: 4,
     description: "Current on-hand stock, low stock warnings, and stock movement forecast",
-    reports: ["Current Stock", "Low Stock", "Stock Movement"],
+    reports: ["Current Stock", "Low Stock", "Stock Movement", "Mobile Shop Analytics"],
   },
   {
     id: "financial",
@@ -1345,6 +1346,12 @@ export default function ReportsSection() {
               <div className="space-y-6">
                 <DemandForecastTable />
               </div>
+            ) : activeSubReport === "Mobile Shop Analytics" ? (
+              <MobileInventoryReportsPanel
+                shopId={shopId || activeShop?.id || undefined}
+                from={getDateParams().from}
+                to={getDateParams().to}
+              />
             ) : (
               /* CURRENT STOCK & VALUATION */
               <div className="space-y-6">

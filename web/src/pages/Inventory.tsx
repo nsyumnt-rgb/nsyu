@@ -5,27 +5,31 @@ import { useCallback, useEffect, useMemo, useState, memo, startTransition } from
 import { createPortal } from "react-dom";
 import {
   getInventoryHistory,
+  listMobileModels,
   recordMovement,
   type DirectMovementType,
 } from "../api/inventory";
 import {
   listProducts,
-  createProduct,
   updateProduct,
   deleteProduct,
-  importProductsApi,
 } from "../api/products";
 import { listCategories } from "../api/categories";
 import { apiErrorMessage, resolveAssetUrl } from "../api/client";
 import { useAuthStore } from "../store/authStore";
 import { usePosStore } from "../store/posStore";
 import { getCategoryAlias } from "../utils/categoryAlias";
-import type { Category, InventoryTransaction, Product, ProductVisibility } from "../types";
+import type { Category, InventoryTransaction, MobileModel, Product, ProductVisibility } from "../types";
 import VisibilityBadge from "../components/VisibilityBadge";
 import ProductItemIcon from "../components/ProductItemIcon";
 import { VISIBILITY_META, effectiveVisibility, isPosVisible, visibilityPatch } from "../utils/productVisibility";
 import ProductPhotos from "../components/ProductPhotos";
 import { sortProductImages } from "../utils/productImages";
+import ProductImportWizardModal from "../components/ProductImportWizardModal";
+import ProductFormModal from "../components/ProductFormModal";
+import MobileModelsPanel from "../components/MobileModelsPanel";
+import BoxStockPanel from "../components/BoxStockPanel";
+import PurchasesPanel from "../components/PurchasesPanel";
 
 // Helper for formatting INR currency
 function formatINR(amount?: number | null): string {
@@ -173,9 +177,13 @@ export default function Inventory({
   const [products, setProducts] = useState<Product[]>([]);
   const effectiveShopId = shopId || activeShop?.id || (products[0]?.stocks?.[0]?.shop_id ?? undefined);
   const [categories, setCategories] = useState<Category[]>([]);
+  const [mobileModels, setMobileModels] = useState<MobileModel[]>([]);
   const [history, setHistory] = useState<InventoryTransaction[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  // Unified Inventory Section Tabs
+  const [inventorySection, setInventorySection] = useState<"catalog" | "models" | "boxes" | "purchases">("catalog");
 
   // Filters: All Products, Low Stock, Out of Stock, Stock Movement
   const [activeFilter, setActiveFilter] = useState<
@@ -183,12 +191,16 @@ export default function Inventory({
   >("All");
   const [searchQuery, setSearchQuery] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("All");
+  const [modelFilter, setModelFilter] = useState("All");
+  const [sortBy, setSortBy] = useState<"recent" | "name_asc" | "stock_asc" | "stock_desc" | "price_desc" | "value_desc">("recent");
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(25);
+  const [formEditProduct, setFormEditProduct] = useState<Product | null>(null);
 
   // Modals
   const [showAdjustModal, setShowAdjustModal] = useState(false);
   const [showAddModal, setShowAddModal] = useState(false);
   const [showImportModal, setShowImportModal] = useState(false);
-  const [showEditModal, setShowEditModal] = useState(false);
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const [productToDelete, setProductToDelete] = useState<Product | null>(null);
   const [deletingProduct, setDeletingProduct] = useState(false);
@@ -237,25 +249,6 @@ export default function Inventory({
   const [adjustError, setAdjustError] = useState<string | null>(null);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
 
-  // Add Product Form
-  const [addName, setAddName] = useState("");
-  const [addSku, setAddSku] = useState("");
-  const [addCategory, setAddCategory] = useState("");
-  const [addPurchasePrice, setAddPurchasePrice] = useState("");
-  const [addSellingPrice, setAddSellingPrice] = useState("");
-  const [addLivePrice, setAddLivePrice] = useState("");
-  const [addMinStock, setAddMinStock] = useState("5");
-  const [addOpeningStock, setAddOpeningStock] = useState("10");
-  const [addingProduct, setAddingProduct] = useState(false);
-
-  // Edit Product Form (Fallback modal edit)
-  const [editName, setEditName] = useState("");
-  const [editPurchasePrice, setEditPurchasePrice] = useState("");
-  const [editSellingPrice, setEditSellingPrice] = useState("");
-  const [editLivePrice, setEditLivePrice] = useState("");
-  const [editMinStock, setEditMinStock] = useState("5");
-  const [editingProduct, setEditingProduct] = useState(false);
-
   // Helper to reliably read current stock for active shop
   const getProductStock = useCallback(
     (p: any) => {
@@ -278,15 +271,17 @@ export default function Inventory({
     setLoading(true);
     setError(null);
     try {
-      const [prodRes, catRes, histRes] = await Promise.all([
+      const [prodRes, catRes, histRes, modelRes] = await Promise.all([
         listProducts({ shopId: effectiveShopId || undefined } as any),
         listCategories(),
         getInventoryHistory({ limit: 120 }),
+        listMobileModels({ status: "active" }).catch(() => ({ data: { data: [] as MobileModel[] } })),
       ]);
       setProducts(prodRes.data?.data || []);
       productRefresh.markRefreshed();
       setCategories(catRes.data?.data || []);
       setHistory(histRes.data?.data || []);
+      setMobileModels(modelRes.data?.data || []);
     } catch (err: any) {
       setError(apiErrorMessage(err, "Failed to load inventory"));
     } finally {
@@ -368,7 +363,7 @@ export default function Inventory({
   // Filtered Products for Table
   // Most recently added / edited / restocked products first.
   const filteredProducts = useMemo(() => {
-    return products.filter((p) => {
+    const list = products.filter((p) => {
       const stock = getProductStock(p);
       const min = Number(p.min_stock ?? 5) || 5;
 
@@ -379,16 +374,46 @@ export default function Inventory({
 
       if (categoryFilter !== "All" && p.category?.name !== categoryFilter) return false;
 
+      if (modelFilter !== "All") {
+        const compatIds = (p.compatibleModels || []).map((m) => String(m.id));
+        if (!compatIds.includes(modelFilter)) return false;
+      }
+
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase();
         const mName = p.name.toLowerCase().includes(q);
         const mSku = p.sku.toLowerCase().includes(q);
         const mBarcode = p.barcode?.toLowerCase().includes(q);
-        if (!mName && !mSku && !mBarcode) return false;
+        const mBrand = p.brand?.toLowerCase().includes(q);
+        const mCode = p.product_code?.toLowerCase().includes(q);
+        if (!mName && !mSku && !mBarcode && !mBrand && !mCode) return false;
       }
       return true;
-    }).sort(byRecentChange);
-  }, [products, activeFilter, categoryFilter, searchQuery, getProductStock]);
+    });
+
+    if (sortBy === "name_asc") return list.sort((a, b) => a.name.localeCompare(b.name));
+    if (sortBy === "stock_asc") return list.sort((a, b) => getProductStock(a) - getProductStock(b));
+    if (sortBy === "stock_desc") return list.sort((a, b) => getProductStock(b) - getProductStock(a));
+    if (sortBy === "price_desc") return list.sort((a, b) => Number(b.selling_price || 0) - Number(a.selling_price || 0));
+    if (sortBy === "value_desc") {
+      return list.sort(
+        (a, b) =>
+          Math.max(0, getProductStock(b)) * Number(b.purchase_price || 0) -
+          Math.max(0, getProductStock(a)) * Number(a.purchase_price || 0)
+      );
+    }
+    return list.sort(byRecentChange);
+  }, [products, activeFilter, categoryFilter, modelFilter, searchQuery, sortBy, getProductStock]);
+
+  useEffect(() => {
+    setPage(1);
+  }, [activeFilter, categoryFilter, modelFilter, searchQuery, sortBy, pageSize]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredProducts.length / pageSize));
+  const paginatedProducts = useMemo(
+    () => filteredProducts.slice((page - 1) * pageSize, page * pageSize),
+    [filteredProducts, page, pageSize]
+  );
 
   // Filtered Movement History
   const filteredMovements = useMemo(() => {
@@ -768,75 +793,7 @@ export default function Inventory({
     }
   }
 
-  // Create Product
-  async function handleAddProduct(e: React.FormEvent) {
-    e.preventDefault();
-    if (!addName.trim() || !addSellingPrice) return;
-    setAddingProduct(true);
-    try {
-      const catId = categories.find((c) => c.name === addCategory)?.id;
-      await createProduct({
-        name: addName.trim(),
-        sku: addSku.trim() || `SKU-${Date.now().toString().slice(-4)}`,
-        selling_price: Number(addSellingPrice) || 0,
-        purchase_price: Number(addPurchasePrice) || Number(addSellingPrice) * 0.8,
-        live_price: addLivePrice ? Number(addLivePrice) : null,
-        category_id: catId,
-        min_stock: Number(addMinStock) || 5,
-        opening_stock: (effectiveShopId || shopId)
-          ? { shopId: Number(effectiveShopId || shopId), quantity: Number(addOpeningStock) || 0 }
-          : undefined,
-      });
-      setShowAddModal(false);
-      setAddName("");
-      setAddSku("");
-      setAddSellingPrice("");
-      setAddPurchasePrice("");
-      setAddLivePrice("");
-      setToastMsg("✓ Product created successfully");
-      loadData();
-    } catch (err: any) {
-      alert(apiErrorMessage(err, "Failed to create product"));
-    } finally {
-      setAddingProduct(false);
-    }
-  }
-
-  // Open Edit Product Modal
-  function openEdit(p: Product) {
-    setSelectedProduct(p);
-    setEditName(p.name);
-    setEditPurchasePrice(String(p.purchase_price || 0));
-    setEditSellingPrice(String(p.selling_price || 0));
-    setEditLivePrice(p.live_price ? String(p.live_price) : "");
-    setEditMinStock(String(p.min_stock || 5));
-    setShowEditModal(true);
-  }
   void openAdjust;
-  void openEdit;
-
-  // Save Edit Product Modal
-  async function handleSaveEdit(e: React.FormEvent) {
-    e.preventDefault();
-    if (!selectedProduct) return;
-    setEditingProduct(true);
-    try {
-      await updateProduct(selectedProduct.id, {
-        name: editName.trim(),
-        purchase_price: Number(editPurchasePrice) || 0,
-        selling_price: Number(editSellingPrice) || 0,
-        live_price: editLivePrice ? Number(editLivePrice) : null,
-        min_stock: Number(editMinStock) || 5,
-      });
-      setShowEditModal(false);
-      setToastMsg("✓ Product details updated");
-      loadData();
-    } catch (err: any) {
-      alert(apiErrorMessage(err, "Failed to update product"));
-    } finally {
-      setEditingProduct(false);
-    }
-  }
 
   // View & Full Edit Modal Handlers
   function handleStartViewEdit(p: Product) {
@@ -1096,15 +1053,15 @@ export default function Inventory({
             <LastRefreshed at={productRefresh.lastRefreshed} minutes={productRefresh.minutes} className="mt-1" />
           </div>
 
-          {/* Action Buttons: Import, Export, Add Product */}
+          {/* Action Buttons: Import Products, Export, Add Product */}
           <div className="flex items-center gap-2 flex-wrap">
             <button
               type="button"
               onClick={() => setShowImportModal(true)}
-              className="px-3.5 py-2 bg-white border border-slate-200 text-slate-700 font-bold rounded-xl text-xs hover:bg-slate-50 transition shadow-xs flex items-center gap-1.5"
+              className="px-3.5 py-2 bg-emerald-50 border border-emerald-300 text-emerald-900 font-bold rounded-xl text-xs hover:bg-emerald-100 transition shadow-xs flex items-center gap-1.5 cursor-pointer"
             >
               <svg
-                className="w-4 h-4 text-slate-600"
+                className="w-4 h-4 text-emerald-700"
                 viewBox="0 0 24 24"
                 fill="none"
                 stroke="currentColor"
@@ -1114,13 +1071,13 @@ export default function Inventory({
                 <polyline points="17 8 12 3 7 8" />
                 <line x1="12" y1="3" x2="12" y2="15" />
               </svg>
-              <span>Import</span>
+              <span>Import Products</span>
             </button>
 
             <button
               type="button"
               onClick={handleExportCSV}
-              className="px-3.5 py-2 bg-white border border-slate-200 text-slate-700 font-bold rounded-xl text-xs hover:bg-slate-50 transition shadow-xs flex items-center gap-1.5"
+              className="px-3.5 py-2 bg-white border border-slate-200 text-slate-700 font-bold rounded-xl text-xs hover:bg-slate-50 transition shadow-xs flex items-center gap-1.5 cursor-pointer"
             >
               <svg
                 className="w-4 h-4 text-slate-600"
@@ -1138,8 +1095,11 @@ export default function Inventory({
 
             <button
               type="button"
-              onClick={() => setShowAddModal(true)}
-              className="px-4 py-2 bg-[#047857] hover:bg-emerald-700 text-white font-bold rounded-xl text-xs transition shadow-sm flex items-center gap-1.5"
+              onClick={() => {
+                setFormEditProduct(null);
+                setShowAddModal(true);
+              }}
+              className="px-4 py-2 bg-[#047857] hover:bg-emerald-700 text-white font-bold rounded-xl text-xs transition shadow-sm flex items-center gap-1.5 cursor-pointer"
             >
               <span className="text-sm font-black">+</span>
               <span>Add Product</span>
@@ -1161,10 +1121,10 @@ export default function Inventory({
             <button
               type="button"
               onClick={() => setShowImportModal(true)}
-              className="px-3 py-1.5 bg-white border border-slate-200 text-slate-700 font-bold rounded-xl text-xs hover:bg-slate-50 transition shadow-xs flex items-center gap-1.5"
+              className="px-3 py-1.5 bg-emerald-50 border border-emerald-300 text-emerald-900 font-bold rounded-xl text-xs hover:bg-emerald-100 transition shadow-xs flex items-center gap-1.5 cursor-pointer"
             >
               <svg
-                className="w-3.5 h-3.5 text-slate-600"
+                className="w-3.5 h-3.5 text-emerald-700"
                 viewBox="0 0 24 24"
                 fill="none"
                 stroke="currentColor"
@@ -1174,13 +1134,13 @@ export default function Inventory({
                 <polyline points="17 8 12 3 7 8" />
                 <line x1="12" y1="3" x2="12" y2="15" />
               </svg>
-              <span>Import</span>
+              <span>Import Products</span>
             </button>
 
             <button
               type="button"
               onClick={handleExportCSV}
-              className="px-3 py-1.5 bg-white border border-slate-200 text-slate-700 font-bold rounded-xl text-xs hover:bg-slate-50 transition shadow-xs flex items-center gap-1.5"
+              className="px-3 py-1.5 bg-white border border-slate-200 text-slate-700 font-bold rounded-xl text-xs hover:bg-slate-50 transition shadow-xs flex items-center gap-1.5 cursor-pointer"
             >
               <svg
                 className="w-3.5 h-3.5 text-slate-600"
@@ -1198,7 +1158,10 @@ export default function Inventory({
 
             <button
               type="button"
-              onClick={() => setShowAddModal(true)}
+              onClick={() => {
+                setFormEditProduct(null);
+                setShowAddModal(true);
+              }}
               className="px-3.5 py-1.5 bg-[#047857] hover:bg-emerald-700 text-white font-bold rounded-xl text-xs transition shadow-sm flex items-center gap-1.5 cursor-pointer"
             >
               <span className="text-xs font-black">+</span>
@@ -1207,6 +1170,36 @@ export default function Inventory({
           </div>
         </div>
       )}
+
+      {/* UNIFIED INVENTORY MODULE SUB-TABS */}
+      <div className="flex items-center gap-1.5 p-1 bg-slate-100 rounded-2xl w-full sm:w-fit overflow-x-auto">
+        {[
+          { id: "catalog", label: "📦 Unified Stock & Catalog" },
+          { id: "models", label: "📱 Mobile Models & Compatibility" },
+          { id: "boxes", label: "🗄️ Box & Rack Stock" },
+          { id: "purchases", label: "🧾 Purchases & Stock-In" },
+        ].map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            onClick={() => setInventorySection(t.id as any)}
+            className={`px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition cursor-pointer ${
+              inventorySection === t.id
+                ? "bg-white text-emerald-900 shadow-xs"
+                : "text-slate-600 hover:text-slate-900"
+            }`}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+
+      {inventorySection === "models" && <MobileModelsPanel shopId={effectiveShopId} />}
+      {inventorySection === "boxes" && <BoxStockPanel products={products} shopId={effectiveShopId} onChanged={loadData} />}
+      {inventorySection === "purchases" && <PurchasesPanel products={products} shopId={effectiveShopId} onStockChanged={loadData} />}
+
+      {inventorySection === "catalog" && (
+      <>
 
       {/* ============================================================== */}
       {/* 2. SUMMARY METRIC CARDS                                         */}
@@ -1526,13 +1519,43 @@ export default function Inventory({
             </div>
           )}
 
-          {/* Search Input on the right of category */}
+          {/* Search Input + Model Filter + Sort */}
+          {activeFilter !== "Stock Movement" && mobileModels.length > 0 && (
+            <select
+              value={modelFilter}
+              onChange={(e) => setModelFilter(e.target.value)}
+              className="px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 outline-none shrink-0 max-w-[160px]"
+              title="Filter by compatible mobile model"
+            >
+              <option value="All">All Mobile Models</option>
+              {mobileModels.map((m) => (
+                <option key={m.id} value={String(m.id)}>{m.name}</option>
+              ))}
+            </select>
+          )}
+
+          {activeFilter !== "Stock Movement" && (
+            <select
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value as any)}
+              className="px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 outline-none shrink-0"
+              title="Sort products"
+            >
+              <option value="recent">Recent First</option>
+              <option value="name_asc">Name (A-Z)</option>
+              <option value="stock_asc">Stock (Low→High)</option>
+              <option value="stock_desc">Stock (High→Low)</option>
+              <option value="price_desc">Price (High→Low)</option>
+              <option value="value_desc">Stock Value (High→Low)</option>
+            </select>
+          )}
+
           <div className="relative flex-1 min-w-0">
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search product by name, SKU or barcode..."
+              placeholder="Search product by name, SKU, brand or barcode..."
               className="w-full pl-9 pr-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 outline-none"
             />
             <svg
@@ -1685,14 +1708,14 @@ export default function Inventory({
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {filteredProducts.length === 0 ? (
+              {paginatedProducts.length === 0 ? (
                 <tr>
                   <td colSpan={12} className="p-12 text-center text-slate-400">
                     No products match the selected inventory filter.
                   </td>
                 </tr>
               ) : (
-                filteredProducts.map((p) => {
+                paginatedProducts.map((p) => {
                   const isEditing = editingRowId === p.id && inlineDraft !== null;
                   const stock = getProductStock(p);
                   const purchasePrice = Number(p.purchase_price || 0);
@@ -2157,12 +2180,12 @@ export default function Inventory({
 
         {/* Mobile App-Style Card Feed */}
         <div className="md:hidden space-y-3">
-          {filteredProducts.length === 0 ? (
+          {paginatedProducts.length === 0 ? (
             <div className="p-8 text-center text-slate-400 bg-white rounded-2xl border border-slate-200">
               No products match the selected inventory filter.
             </div>
           ) : (
-            filteredProducts.map((p) => {
+            paginatedProducts.map((p) => {
               const stock = getProductStock(p);
               const pp = Number(p.purchase_price || 0);
               const sp = Number(p.selling_price || 0);
@@ -2296,7 +2319,46 @@ export default function Inventory({
             })
           )}
         </div>
+        {/* Real Pagination Controls */}
+        {filteredProducts.length > 0 && (
+          <div className="flex flex-wrap items-center justify-between gap-3 bg-white px-4 py-3 rounded-2xl border border-slate-200 text-xs">
+            <div className="text-slate-500 font-medium">
+              Showing <strong>{(page - 1) * pageSize + 1}</strong>–<strong>{Math.min(page * pageSize, filteredProducts.length)}</strong> of <strong>{filteredProducts.length}</strong> products
+            </div>
+            <div className="flex items-center gap-2">
+              <select
+                value={pageSize}
+                onChange={(e) => setPageSize(Number(e.target.value))}
+                className="px-2 py-1 rounded-lg border border-slate-200 text-xs font-bold"
+              >
+                <option value={10}>10 / page</option>
+                <option value={25}>25 / page</option>
+                <option value={50}>50 / page</option>
+                <option value={100}>100 / page</option>
+              </select>
+              <button
+                type="button"
+                disabled={page <= 1}
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                className="px-3 py-1 rounded-lg border border-slate-200 font-bold disabled:opacity-40 cursor-pointer"
+              >
+                Prev
+              </button>
+              <span className="font-bold text-slate-700">Page {page} / {totalPages}</span>
+              <button
+                type="button"
+                disabled={page >= totalPages}
+                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                className="px-3 py-1 rounded-lg border border-slate-200 font-bold disabled:opacity-40 cursor-pointer"
+              >
+                Next
+              </button>
+            </div>
+          </div>
+        )}
         </>
+      )}
+      </>
       )}
 
       {/* ============================================================== */}
@@ -2338,6 +2400,18 @@ export default function Inventory({
                       </div>
                     </div>
                     <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setFormEditProduct(viewProduct);
+                          setViewProduct(null);
+                          setShowAddModal(true);
+                        }}
+                        className="px-3 py-1.5 bg-blue-50 hover:bg-blue-100 text-blue-800 border border-blue-200 rounded-xl font-bold text-xs transition cursor-pointer"
+                        title="Edit full product attributes, boxes & compatible models"
+                      >
+                        Specs &amp; Models
+                      </button>
                       <button
                         type="button"
                         onClick={() => handleStartViewEdit(viewProduct)}
@@ -2441,12 +2515,48 @@ export default function Inventory({
                         <div className="flex items-baseline justify-between">
                           <span className="text-2xl font-extrabold tracking-tight text-navy-900 tabular">
                             {getProductStock(viewProduct)}{" "}
-                            <span className="text-xs font-normal text-slate-500">units on hand</span>
+                            <span className="text-xs font-normal text-slate-500">{viewProduct.unit || "units"} on hand</span>
                           </span>
                           <span className="text-[11px] text-slate-500 font-medium">
                             Min Alert: {viewProduct.min_stock ?? 5} units
                           </span>
                         </div>
+                        {viewProduct.compatibleModels && viewProduct.compatibleModels.length > 0 && (
+                          <div className="pt-2 border-t border-emerald-200/70">
+                            <div className="text-[10px] font-bold uppercase text-emerald-900 mb-1">Compatible Mobile Models (Shared SKU Stock)</div>
+                            <div className="flex flex-wrap gap-1">
+                              {viewProduct.compatibleModels.map((m) => (
+                                <span key={m.id} className="px-2 py-0.5 rounded-md bg-white border border-emerald-200 text-emerald-800 text-[10px] font-bold">
+                                  {m.name}
+                                </span>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+                        {viewProduct.boxStocks && viewProduct.boxStocks.length > 0 && (
+                          <div className="pt-2 border-t border-emerald-200/70">
+                            <div className="text-[10px] font-bold uppercase text-emerald-900 mb-1">Box &amp; Rack Breakdown</div>
+                            <div className="flex flex-wrap gap-1.5">
+                              {viewProduct.boxStocks.map((b) => (
+                                <span key={b.id} className="px-2 py-0.5 rounded-md bg-white border border-slate-200 text-slate-700 text-[10px] font-mono font-bold">
+                                  Box {b.box_number}{b.rack_number ? `/${b.rack_number}` : ""}: {b.quantity}
+                                </span>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+                        {viewProduct.category_attributes && Object.keys(viewProduct.category_attributes).length > 0 && (
+                          <div className="pt-2 border-t border-emerald-200/70">
+                            <div className="text-[10px] font-bold uppercase text-emerald-900 mb-1">Specifications</div>
+                            <div className="grid grid-cols-2 gap-1 text-[11px]">
+                              {Object.entries(viewProduct.category_attributes).map(([k, v]) => (
+                                <div key={k} className="text-slate-700">
+                                  <span className="capitalize text-slate-500">{k.replace(/_/g, " ")}:</span> <strong>{String(v)}</strong>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        )}
                       </div>
 
                       {/* Pricing & Margin Breakdown */}
@@ -3121,303 +3231,33 @@ export default function Inventory({
         document.body
       )}
 
-      {/* Add Product Modal */}
-      {showAddModal &&
-        createPortal(
-          <div className="fixed inset-0 z-[9999] bg-navy-950/50 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4">
-          <div className="bg-white rounded-3xl max-w-md w-full p-5 sm:p-6 shadow-pop animate-scale-in border border-border space-y-4 max-h-[92dvh] overflow-y-auto">
-            <div className="flex items-center justify-between pb-2 border-b border-slate-100">
-              <h3 className="font-black text-slate-900 text-sm">
-                Add New Product to Inventory
-              </h3>
-              <button
-                onClick={() => setShowAddModal(false)}
-                className="text-slate-400 hover:text-slate-600 font-bold"
-              >
-                ✕
-              </button>
-            </div>
-            <form onSubmit={handleAddProduct} className="space-y-3 text-xs">
-              <div>
-                <label className="font-bold text-slate-700 block mb-1">
-                  Product Name *
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={addName}
-                  onChange={(e) => setAddName(e.target.value)}
-                  placeholder="e.g. Wireless Mouse X1"
-                  className="w-full px-3 py-2 border border-slate-300 rounded-xl outline-none focus:ring-2 focus:ring-emerald-500"
-                />
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="font-bold text-slate-700 block mb-1">SKU</label>
-                  <input
-                    type="text"
-                    value={addSku}
-                    onChange={(e) => setAddSku(e.target.value)}
-                    placeholder="Auto if empty"
-                    className="w-full px-3 py-2 border border-slate-300 rounded-xl outline-none focus:ring-2 focus:ring-emerald-500 font-mono"
-                  />
-                </div>
-                <div>
-                  <label className="font-bold text-slate-700 block mb-1">Category</label>
-                  <select
-                    value={addCategory}
-                    onChange={(e) => setAddCategory(e.target.value)}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-xl outline-none focus:ring-2 focus:ring-emerald-500"
-                  >
-                    <option value="">Select Category</option>
-                    {categories.map((c) => (
-                      <option key={c.id} value={c.name}>
-                        {c.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="font-bold text-slate-700 block mb-1">
-                    Purchase Price (₹)
-                  </label>
-                  <input
-                    type="number"
-                    step="0.01"
-                    value={addPurchasePrice}
-                    onChange={(e) => setAddPurchasePrice(e.target.value)}
-                    placeholder="e.g. 400.00"
-                    className="w-full px-3 py-2 border border-slate-300 rounded-xl outline-none focus:ring-2 focus:ring-emerald-500 font-bold"
-                  />
-                </div>
-                <div>
-                  <label className="font-bold text-slate-700 block mb-1">
-                    Selling Price (₹) *
-                  </label>
-                  <input
-                    type="number"
-                    step="0.01"
-                    required
-                    value={addSellingPrice}
-                    onChange={(e) => setAddSellingPrice(e.target.value)}
-                    placeholder="e.g. 599.00"
-                    className="w-full px-3 py-2 border border-slate-300 rounded-xl outline-none focus:ring-2 focus:ring-emerald-500 font-bold"
-                  />
-                </div>
-              </div>
-              <div>
-                <label className="font-bold text-slate-700 block mb-1 flex items-center justify-between">
-                  <span>Live Price (Online Rate ₹)</span>
-                  {addSellingPrice && (
-                    <button
-                      type="button"
-                      onClick={() => setAddLivePrice(addSellingPrice)}
-                      className="text-[10px] text-emerald-700 hover:text-emerald-900 bg-emerald-50 hover:bg-emerald-100 px-2 py-0.5 rounded font-bold transition flex items-center gap-1 cursor-pointer border border-emerald-200"
-                      title="Copy Selling Price into Live Price"
-                    >
-                      <span>Copy Selling Price</span>
-                      <span>→</span>
-                    </button>
-                  )}
-                </label>
-                <input
-                  type="number"
-                  step="0.01"
-                  min="0"
-                  value={addLivePrice}
-                  onChange={(e) => setAddLivePrice(e.target.value)}
-                  placeholder="Leave empty to use Selling Price"
-                  className="w-full px-3 py-2 border border-slate-300 rounded-xl outline-none focus:ring-2 focus:ring-emerald-500 font-bold"
-                />
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="font-bold text-slate-700 block mb-1">
-                    Min Stock (Reorder)
-                  </label>
-                  <input
-                    type="number"
-                    value={addMinStock}
-                    onChange={(e) => setAddMinStock(e.target.value)}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-xl outline-none focus:ring-2 focus:ring-emerald-500"
-                  />
-                </div>
-                <div>
-                  <label className="font-bold text-slate-700 block mb-1">
-                    Opening Stock
-                  </label>
-                  <input
-                    type="number"
-                    value={addOpeningStock}
-                    onChange={(e) => setAddOpeningStock(e.target.value)}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-xl outline-none focus:ring-2 focus:ring-emerald-500"
-                  />
-                </div>
-              </div>
+      {/* Unified Add / Edit Product Master Modal */}
+      <ProductFormModal
+        open={showAddModal}
+        onClose={() => {
+          setShowAddModal(false);
+          setFormEditProduct(null);
+        }}
+        onSaved={() => {
+          setToastMsg(formEditProduct ? "✓ Product updated successfully" : "✓ Product created successfully");
+          loadData();
+        }}
+        categories={categories}
+        shopId={effectiveShopId || shopId || undefined}
+        editProduct={formEditProduct}
+      />
 
-              <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
-                <button
-                  type="button"
-                  onClick={() => setShowAddModal(false)}
-                  className="px-3.5 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-xl"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={addingProduct}
-                  className="px-5 py-2 text-xs font-bold text-white bg-[#047857] hover:bg-emerald-700 rounded-xl shadow-xs"
-                >
-                  {addingProduct ? "Saving..." : "Save Product"}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>,
-        document.body
-      )}
-
-      {/* Edit Product Modal */}
-      {showEditModal && selectedProduct &&
-        createPortal(
-          <div className="fixed inset-0 z-[9999] bg-navy-950/50 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4">
-          <div className="bg-white rounded-3xl max-w-md w-full p-5 sm:p-6 shadow-pop animate-scale-in max-h-[92dvh] overflow-y-auto border border-border space-y-4">
-            <div className="flex items-center justify-between pb-2 border-b border-slate-100">
-              <h3 className="font-black text-slate-900 text-sm">
-                Edit Product Information
-              </h3>
-              <button
-                onClick={() => setShowEditModal(false)}
-                className="text-slate-400 hover:text-slate-600 font-bold"
-              >
-                ✕
-              </button>
-            </div>
-            <form onSubmit={handleSaveEdit} className="space-y-3 text-xs">
-              <div>
-                <label className="font-bold text-slate-700 block mb-1">
-                  Product Name
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={editName}
-                  onChange={(e) => setEditName(e.target.value)}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-xl outline-none focus:ring-2 focus:ring-emerald-500"
-                />
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="font-bold text-slate-700 block mb-1">
-                    Purchase Price (₹)
-                  </label>
-                  <input
-                    type="number"
-                    step="0.01"
-                    value={editPurchasePrice}
-                    onChange={(e) => setEditPurchasePrice(e.target.value)}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-xl outline-none focus:ring-2 focus:ring-emerald-500 font-bold"
-                  />
-                </div>
-                <div>
-                  <label className="font-bold text-slate-700 block mb-1">
-                    Selling Price (₹)
-                  </label>
-                  <input
-                    type="number"
-                    step="0.01"
-                    value={editSellingPrice}
-                    onChange={(e) => setEditSellingPrice(e.target.value)}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-xl outline-none focus:ring-2 focus:ring-emerald-500 font-bold"
-                  />
-                </div>
-              </div>
-              <div>
-                <label className="font-bold text-slate-700 block mb-1">
-                  Reorder Level (Min Stock)
-                </label>
-                <input
-                  type="number"
-                  value={editMinStock}
-                  onChange={(e) => setEditMinStock(e.target.value)}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-xl outline-none focus:ring-2 focus:ring-emerald-500"
-                />
-              </div>
-
-              <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
-                <button
-                  type="button"
-                  onClick={() => setShowEditModal(false)}
-                  className="px-3.5 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-xl"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={editingProduct}
-                  className="px-5 py-2 text-xs font-bold text-white bg-[#047857] hover:bg-emerald-700 rounded-xl shadow-xs"
-                >
-                  {editingProduct ? "Updating..." : "Update Product"}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>,
-        document.body
-      )}
-
-      {/* Import CSV Modal */}
-      {showImportModal &&
-        createPortal(
-          <div className="fixed inset-0 z-[9999] bg-navy-950/50 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4">
-          <div className="bg-white rounded-3xl max-w-md w-full p-5 sm:p-6 shadow-pop animate-scale-in max-h-[92dvh] overflow-y-auto border border-border space-y-4">
-            <div className="flex items-center justify-between pb-2 border-b border-slate-100">
-              <h3 className="font-black text-slate-900 text-sm">
-                Bulk Import Inventory CSV
-              </h3>
-              <button
-                onClick={() => setShowImportModal(false)}
-                className="text-slate-400 hover:text-slate-600 font-bold"
-              >
-                ✕
-              </button>
-            </div>
-            <p className="text-xs text-slate-500">
-              Upload your CSV file containing columns: Name, SKU, Category, Selling
-              Price, Purchase Price, Stock.
-            </p>
-            <input
-              type="file"
-              accept=".csv"
-              onChange={async (e) => {
-                const file = e.target.files?.[0];
-                if (!file) return;
-                try {
-                  await importProductsApi({ file, shopId: effectiveShopId || undefined });
-                  alert("Inventory CSV imported successfully!");
-                  setShowImportModal(false);
-                  loadData();
-                } catch (err: any) {
-                  alert(apiErrorMessage(err, "Import failed"));
-                }
-              }}
-              className="w-full text-xs text-slate-600 file:mr-3 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-emerald-50 file:text-emerald-800 hover:file:bg-emerald-100"
-            />
-            <div className="flex justify-end pt-2">
-              <button
-                type="button"
-                onClick={() => setShowImportModal(false)}
-                className="px-4 py-1.5 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-xl"
-              >
-                Close
-              </button>
-            </div>
-          </div>
-        </div>,
-        document.body
-      )}
+      {/* Unified Excel / CSV Import Wizard Modal */}
+      <ProductImportWizardModal
+        open={showImportModal}
+        onClose={() => setShowImportModal(false)}
+        onSuccess={() => {
+          setToastMsg("✓ Products imported successfully");
+          loadData();
+        }}
+        categories={categories}
+        shopId={effectiveShopId || shopId || undefined}
+      />
       {/* Delete Confirmation Modal */}
       {productToDelete &&
         createPortal(

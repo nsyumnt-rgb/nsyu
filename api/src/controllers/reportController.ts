@@ -18,6 +18,10 @@ import {
   StockTransfer,
   AuditLog,
   Employee,
+  MobileModel,
+  ProductMobileModel,
+  ProductBoxStock,
+  ProductImportHistory,
 } from "../models";
 import { getAllowedFields } from "../middleware/permission";
 
@@ -1156,5 +1160,247 @@ export async function getSalesHeatmap(req: Request, res: Response) {
     });
   } catch (err: any) {
     return res.status(500).json({ success: false, message: err.message || "Could not generate sales heatmap" });
+  }
+}
+
+/**
+ * UNIFIED MOBILE INVENTORY & ANALYTICS REPORT
+ * Supports filters: categoryId, brand, productId, sku, mobileModelId, supplierId, stockStatus, from, to, shopId, allShops
+ */
+export async function mobileInventoryReport(req: Request, res: Response) {
+  try {
+    const ownerId = req.auth!.ownerId;
+    const { shopId } = resolveShopScope(req);
+    const allowed = await getAllowedFields(req, ["purchase_price", "profit", "supplier"]);
+
+    const prodWhere: any = { owner_id: ownerId };
+    if (req.query.categoryId) prodWhere.category_id = Number(req.query.categoryId);
+    if (req.query.brand) prodWhere.brand = String(req.query.brand);
+    if (req.query.productId) prodWhere.id = Number(req.query.productId);
+    if (req.query.sku) prodWhere.sku = String(req.query.sku).trim();
+    if (req.query.supplierId) prodWhere.supplier_id = Number(req.query.supplierId);
+
+    if (req.query.mobileModelId) {
+      const links = await ProductMobileModel.findAll({
+        where: { owner_id: ownerId, mobile_model_id: Number(req.query.mobileModelId) },
+        attributes: ["product_id"],
+      });
+      const ids = links.map((l) => l.product_id);
+      if (ids.length === 0) {
+        return res.json({
+          success: true,
+          data: {
+            summary: {
+              totalProducts: 0,
+              totalStockQuantity: 0,
+              totalStockValue: 0,
+              totalSellValue: 0,
+              lowStockCount: 0,
+              outOfStockCount: 0,
+              purchaseCount: 0,
+              purchaseTotal: 0,
+              salesCount: 0,
+              salesTotal: 0,
+              grossProfit: 0,
+              marginPercent: 0,
+            },
+            categoryWiseStock: [],
+            brandWiseReport: [],
+            productWiseReport: [],
+            lowStockProducts: [],
+            outOfStockProducts: [],
+            boxWiseStock: [],
+            stockLedger: [],
+            importHistory: [],
+          },
+        });
+      }
+      prodWhere.id = ids;
+    }
+
+    const products = await Product.findAll({
+      where: prodWhere,
+      include: [
+        { model: Category, as: "category", attributes: ["id", "name", "alias"] },
+        { model: Supplier, as: "supplier", attributes: ["id", "name"] },
+        { model: MobileModel, as: "compatibleModels", through: { attributes: [] } },
+        {
+          model: ProductStock,
+          as: "stocks",
+          where: shopId ? { shop_id: shopId } : undefined,
+          required: false,
+        },
+        {
+          model: ProductBoxStock,
+          as: "boxStocks",
+          where: shopId ? { shop_id: shopId } : undefined,
+          required: false,
+        },
+      ],
+      order: [["name", "ASC"]],
+    });
+
+    const stockStatusFilter = req.query.stockStatus ? String(req.query.stockStatus) : "all";
+
+    let totalStockQuantity = 0;
+    let totalStockValue = 0;
+    let totalSellValue = 0;
+    let lowStockCount = 0;
+    let outOfStockCount = 0;
+
+    const categoryMap = new Map<string, { categoryName: string; productCount: number; stockQty: number; stockValue: number; sellValue: number }>();
+    const brandMap = new Map<string, { brand: string; productCount: number; stockQty: number; stockValue: number; sellValue: number }>();
+
+    const productWiseReport: any[] = [];
+    const lowStockProducts: any[] = [];
+    const outOfStockProducts: any[] = [];
+    const filteredProductIds: number[] = [];
+
+    for (const p of products) {
+      const j = p.toJSON() as any;
+      const qty = (j.stocks || []).reduce((sum: number, s: any) => sum + Number(s.current_stock || 0), 0);
+      const minStock = Number(j.min_stock ?? 0);
+      const statusFlag = qty <= 0 ? "out" : qty <= minStock ? "low" : "in_stock";
+
+      if (stockStatusFilter !== "all" && stockStatusFilter !== statusFlag) continue;
+
+      filteredProductIds.push(j.id);
+      const pp = Number(j.purchase_price || 0);
+      const sp = Number(j.selling_price || 0);
+      const stockVal = round2(Math.max(0, qty) * pp);
+      const sellVal = round2(Math.max(0, qty) * sp);
+      const marginPct = sp > 0 ? round2(((sp - pp) / sp) * 100) : 0;
+
+      totalStockQuantity += qty;
+      if (allowed.purchase_price) totalStockValue = round2(totalStockValue + stockVal);
+      totalSellValue = round2(totalSellValue + sellVal);
+      if (statusFlag === "low") lowStockCount++;
+      if (statusFlag === "out") outOfStockCount++;
+
+      const catName = j.category?.name || "Uncategorized";
+      const cAgg = categoryMap.get(catName) || { categoryName: catName, productCount: 0, stockQty: 0, stockValue: 0, sellValue: 0 };
+      cAgg.productCount += 1;
+      cAgg.stockQty += qty;
+      if (allowed.purchase_price) cAgg.stockValue = round2(cAgg.stockValue + stockVal);
+      cAgg.sellValue = round2(cAgg.sellValue + sellVal);
+      categoryMap.set(catName, cAgg);
+
+      const bName = j.brand || "Unbranded";
+      const bAgg = brandMap.get(bName) || { brand: bName, productCount: 0, stockQty: 0, stockValue: 0, sellValue: 0 };
+      bAgg.productCount += 1;
+      bAgg.stockQty += qty;
+      if (allowed.purchase_price) bAgg.stockValue = round2(bAgg.stockValue + stockVal);
+      bAgg.sellValue = round2(bAgg.sellValue + sellVal);
+      brandMap.set(bName, bAgg);
+
+      const row = {
+        id: j.id,
+        name: j.name,
+        sku: j.sku,
+        categoryName: catName,
+        brand: bName,
+        unit: j.unit || "PCS",
+        stock: qty,
+        minStock,
+        statusFlag,
+        sellingPrice: sp,
+        ...(allowed.purchase_price ? { purchasePrice: pp, stockValue: stockVal } : {}),
+        ...(allowed.profit ? { marginPercent: marginPct } : {}),
+        sellValue: sellVal,
+        compatibleModels: (j.compatibleModels || []).map((m: any) => m.name),
+        boxes: (j.boxStocks || []).map((b: any) => `${b.box_number}${b.rack_number ? `/${b.rack_number}` : ""}: ${b.quantity}`),
+      };
+      productWiseReport.push(row);
+      if (statusFlag === "low") lowStockProducts.push(row);
+      if (statusFlag === "out") outOfStockProducts.push(row);
+    }
+
+    // Purchases & Sales summaries within date range
+    const saleWhere: any = { owner_id: ownerId, status: { [Op.ne]: "cancelled" } };
+    if (shopId) saleWhere.shop_id = shopId;
+    Object.assign(saleWhere, dateRangeWhere("invoice_date", req) ?? {});
+
+    const purchaseWhere: any = { owner_id: ownerId, status: { [Op.ne]: "cancelled" } };
+    if (shopId) purchaseWhere.shop_id = shopId;
+    Object.assign(purchaseWhere, dateRangeWhere("purchase_date", req) ?? {});
+
+    const [sales, purchases, boxStocks, stockLedger, importHistory] = await Promise.all([
+      Sale.findAll({
+        where: saleWhere,
+        include: [{ model: SaleItem, as: "items", include: [{ model: Product, as: "product", attributes: ["id", "purchase_price"] }] }],
+      }),
+      Purchase.findAll({ where: purchaseWhere }),
+      ProductBoxStock.findAll({
+        where: {
+          owner_id: ownerId,
+          ...(shopId ? { shop_id: shopId } : {}),
+          ...(filteredProductIds.length > 0 ? { product_id: filteredProductIds } : {}),
+        },
+        include: [{ model: Product, as: "product", attributes: ["id", "name", "sku", "brand"] }],
+        order: [["box_number", "ASC"]],
+      }),
+      InventoryTransaction.findAll({
+        where: {
+          owner_id: ownerId,
+          ...(shopId ? { shop_id: shopId } : {}),
+          ...(filteredProductIds.length > 0 ? { product_id: filteredProductIds } : {}),
+          ...(dateRangeWhere("created_at", req) ?? {}),
+        },
+        include: [{ model: Product, as: "product", attributes: ["id", "name", "sku"] }],
+        order: [["created_at", "DESC"]],
+        limit: 100,
+      }),
+      ProductImportHistory.findAll({
+        where: { owner_id: ownerId, ...(shopId ? { shop_id: shopId } : {}) },
+        order: [["created_at", "DESC"]],
+        limit: 25,
+      }),
+    ]);
+
+    const salesTotal = round2(sales.reduce((s, x) => s + Number(x.total_amount || 0), 0));
+    const purchaseTotal = round2(purchases.reduce((s, x) => s + Number(x.total_amount || 0), 0));
+
+    let revenue = 0;
+    let cogs = 0;
+    for (const sale of sales) {
+      for (const it of (sale as any).items || []) {
+        const soldQty = Math.max(0, Number(it.quantity || 0) - Number(it.returned_quantity || 0));
+        if (soldQty <= 0) continue;
+        const unitRev = Number(it.total_amount || 0) / Math.max(1, Number(it.quantity || 1));
+        revenue = round2(revenue + unitRev * soldQty);
+        cogs = round2(cogs + Number(it.product?.purchase_price || 0) * soldQty);
+      }
+    }
+    const grossProfit = round2(revenue - cogs);
+    const marginPercent = revenue > 0 ? round2((grossProfit / revenue) * 100) : 0;
+
+    return res.json({
+      success: true,
+      data: {
+        summary: {
+          totalProducts: productWiseReport.length,
+          totalStockQuantity,
+          ...(allowed.purchase_price ? { totalStockValue } : {}),
+          totalSellValue,
+          lowStockCount,
+          outOfStockCount,
+          purchaseCount: purchases.length,
+          purchaseTotal,
+          salesCount: sales.length,
+          salesTotal,
+          ...(allowed.profit ? { grossProfit, marginPercent, cogs, revenue } : {}),
+        },
+        categoryWiseStock: Array.from(categoryMap.values()).sort((a, b) => b.stockQty - a.stockQty),
+        brandWiseReport: Array.from(brandMap.values()).sort((a, b) => b.stockQty - a.stockQty),
+        productWiseReport,
+        lowStockProducts,
+        outOfStockProducts,
+        boxWiseStock: boxStocks,
+        stockLedger,
+        importHistory,
+      },
+    });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, message: err.message || "Could not build mobile inventory report" });
   }
 }

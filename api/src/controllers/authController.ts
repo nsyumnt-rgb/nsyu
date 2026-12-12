@@ -6,6 +6,7 @@ import { employeeAssignments, resolveEmployeeAccess } from "../utils/employeeAcc
 import sequelize from "../config/database";
 import { signAccessToken, signRefreshToken, verifyRefreshToken, refreshExpiryDate } from "../utils/jwt";
 import { seedOwnerDefaults } from "../utils/seed";
+import { ensureDefaultMobileCategories } from "../utils/mobileInventoryConfig";
 import { MODULES, SENSITIVE_FIELDS, toCanonicalModule } from "../config/permissions";
 
 /**
@@ -43,6 +44,7 @@ export async function registerOwner(req: Request, res: Response) {
   // Every new owner automatically gets the standard system roles
   // (Owner, Manager, Sales Staff, ...) with sensible default permissions.
   await seedOwnerDefaults(owner.id);
+  await ensureDefaultMobileCategories(owner.id);
 
   // Automatically provision the owner's initial store/shop
   const cleanShopName = shopName && String(shopName).trim().length > 0

@@ -53,6 +53,11 @@ import { OrderReturnRequest } from "./OrderReturnRequest";
 import { ProductQuestion } from "./ProductQuestion";
 import { CustomerSupportTicket } from "./CustomerSupportTicket";
 import { GiftCard } from "./GiftCard";
+import { MobileModel } from "./MobileModel";
+import { ProductMobileModel } from "./ProductMobileModel";
+import { ProductBoxStock } from "./ProductBoxStock";
+import { BoxMovement } from "./BoxMovement";
+import { ProductImportHistory } from "./ProductImportHistory";
 
 /* ---------------- Owner ---------------- */
 Owner.hasMany(Shop, { foreignKey: "owner_id", as: "shops" });
@@ -279,6 +284,44 @@ GiftCard.belongsTo(Customer, { foreignKey: "customer_id", as: "customer" });
 Shop.hasMany(GiftCard, { foreignKey: "shop_id", as: "giftCards" });
 GiftCard.belongsTo(Shop, { foreignKey: "shop_id", as: "shop" });
 
+/* ---------------- Unified Mobile Inventory: Models, Compatibility, Boxes, Import History ---------------- */
+Owner.hasMany(MobileModel, { foreignKey: "owner_id", as: "mobileModels" });
+MobileModel.belongsTo(Owner, { foreignKey: "owner_id", as: "owner" });
+
+Product.belongsToMany(MobileModel, {
+  through: ProductMobileModel,
+  foreignKey: "product_id",
+  otherKey: "mobile_model_id",
+  as: "compatibleModels",
+});
+MobileModel.belongsToMany(Product, {
+  through: ProductMobileModel,
+  foreignKey: "mobile_model_id",
+  otherKey: "product_id",
+  as: "compatibleProducts",
+});
+Product.hasMany(ProductMobileModel, { foreignKey: "product_id", as: "modelLinks" });
+ProductMobileModel.belongsTo(Product, { foreignKey: "product_id", as: "product" });
+ProductMobileModel.belongsTo(MobileModel, { foreignKey: "mobile_model_id", as: "mobileModel" });
+
+Product.hasMany(ProductBoxStock, { foreignKey: "product_id", as: "boxStocks" });
+ProductBoxStock.belongsTo(Product, { foreignKey: "product_id", as: "product" });
+Shop.hasMany(ProductBoxStock, { foreignKey: "shop_id", as: "boxStocks" });
+ProductBoxStock.belongsTo(Shop, { foreignKey: "shop_id", as: "shop" });
+
+Product.hasMany(BoxMovement, { foreignKey: "product_id", as: "boxMovements" });
+BoxMovement.belongsTo(Product, { foreignKey: "product_id", as: "product" });
+Shop.hasMany(BoxMovement, { foreignKey: "shop_id", as: "boxMovements" });
+BoxMovement.belongsTo(Shop, { foreignKey: "shop_id", as: "shop" });
+
+Owner.hasMany(ProductImportHistory, { foreignKey: "owner_id", as: "importHistories" });
+ProductImportHistory.belongsTo(Owner, { foreignKey: "owner_id", as: "owner" });
+Shop.hasMany(ProductImportHistory, { foreignKey: "shop_id", as: "importHistories" });
+ProductImportHistory.belongsTo(Shop, { foreignKey: "shop_id", as: "shop" });
+
+Product.belongsTo(Supplier, { foreignKey: "supplier_id", as: "supplier" });
+Supplier.hasMany(Product, { foreignKey: "supplier_id", as: "products" });
+
 export {
   MessagingSettings,
   MessageTemplate,
@@ -342,4 +385,9 @@ export {
   ProductQuestion,
   CustomerSupportTicket,
   GiftCard,
+  MobileModel,
+  ProductMobileModel,
+  ProductBoxStock,
+  BoxMovement,
+  ProductImportHistory,
 };

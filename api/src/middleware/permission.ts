@@ -13,112 +13,90 @@ import { lockedMenusForShop } from "../utils/platformSettings";
  * 3. Staff: Checked dynamically against role_permissions in DB + shop_modules enabled.
  * 4. User (Customer): Limited to customer portal operations (catalog view, self orders).
  */
+export async function hasModulePermission(
+  req: Request,
+  module: ModuleName | string,
+  action: ActionName
+): Promise<{ allowed: boolean; status?: number; code?: string; message?: string }> {
+  const auth = req.auth;
+  if (!auth) return { allowed: false, status: 401, message: "Authentication required" };
+
+  const canonicalModule = toCanonicalModule(module);
+  if (auth.isSuperAdmin) return { allowed: true };
+
+  const SUPER_ADMIN_ONLY_MODULES = ["all_shops", "subscriptions", "system_settings"];
+  if (SUPER_ADMIN_ONLY_MODULES.includes(canonicalModule)) {
+    return { allowed: false, status: 403, message: `Only Super Admin can access the ${canonicalModule} module` };
+  }
+
+  if (auth.isCustomer || auth.roleCode === "user" || auth.roleName === "User") {
+    if (canonicalModule === "products" && action === "view") return { allowed: true };
+    if (canonicalModule === "orders" && (action === "view" || action === "create")) return { allowed: true };
+    return { allowed: false, status: 403, message: "Customer access is restricted to customer portal features only" };
+  }
+
+  if (auth.shopId) {
+    const locked = await lockedMenusForShop(auth.shopId);
+    if (locked.includes(String(module))) {
+      return {
+        allowed: false,
+        status: 403,
+        code: "MENU_DISABLED_BY_PLATFORM",
+        message: "This section has been switched off for your shop by the platform. Contact NSYU support.",
+      };
+    }
+  }
+
+  if (auth.isOwner) return { allowed: true };
+
+  if (!auth.roleId) {
+    return { allowed: false, status: 403, message: "No role assigned for this shop" };
+  }
+
+  if (auth.shopId) {
+    try {
+      const shopMod = await ShopModule.findOne({
+        where: { shop_id: auth.shopId, module_code: canonicalModule },
+      });
+      if (shopMod && !shopMod.is_enabled) {
+        return { allowed: false, status: 403, message: `Module ${canonicalModule} is deactivated for this shop` };
+      }
+    } catch {
+      // Fallback gracefully if shop_modules lookup fails
+    }
+  }
+
+  const permissions = await RolePermission.findAll({
+    where: {
+      role_id: auth.roleId,
+      [Op.or]: [{ module: canonicalModule }, { module: module }],
+    },
+  });
+
+  const columnMap: Record<ActionName, keyof RolePermission> = {
+    view: "can_view",
+    create: "can_create",
+    edit: "can_edit",
+    delete: "can_delete",
+  };
+
+  const allowed = permissions.some((p: any) => Boolean((p as any)[columnMap[action]]));
+  if (!allowed) {
+    return { allowed: false, status: 403, message: `You do not have permission to ${action} ${canonicalModule}` };
+  }
+  return { allowed: true };
+}
+
 export function requirePermission(module: ModuleName | string, action: ActionName) {
   return async (req: Request, res: Response, next: NextFunction) => {
-    const auth = req.auth;
-    if (!auth) {
-      return res.status(401).json({ success: false, message: "Authentication required" });
-    }
-
-    const canonicalModule = toCanonicalModule(module);
-
-    // 1. Super Admin has unrestricted access to all modules and shops.
-    // Only the server-verified isSuperAdmin flag counts — never a role *name*, which a shop
-    // owner could give to any custom staff role.
-    if (auth.isSuperAdmin) {
-      return next();
-    }
-
-    // 2. Global platform modules restricted to Super Admin only
-    const SUPER_ADMIN_ONLY_MODULES = ["all_shops", "subscriptions", "system_settings"];
-    if (SUPER_ADMIN_ONLY_MODULES.includes(canonicalModule)) {
-      return res.status(403).json({
+    const check = await hasModulePermission(req, module, action);
+    if (!check.allowed) {
+      return res.status(check.status || 403).json({
         success: false,
-        message: `Only Super Admin can access the ${canonicalModule} module`,
+        ...(check.code ? { code: check.code } : {}),
+        message: check.message || "Permission denied",
       });
     }
-
-    // 3. User / Customer Portal restrictions
-    if (auth.isCustomer || auth.roleCode === "user" || auth.roleName === "User") {
-      if (canonicalModule === "products" && action === "view") {
-        return next();
-      }
-      if (canonicalModule === "orders" && (action === "view" || action === "create")) {
-        return next();
-      }
-      return res.status(403).json({
-        success: false,
-        message: "Customer access is restricted to customer portal features only",
-      });
-    }
-
-    // Menus the super admin switched off (for every shop, or for this shop) are closed
-    // for the owner and staff alike.
-    if (auth.shopId) {
-      const locked = await lockedMenusForShop(auth.shopId);
-      if (locked.includes(String(module))) {
-        return res.status(403).json({
-          success: false,
-          code: "MENU_DISABLED_BY_PLATFORM",
-          message: "This section has been switched off for your shop by the platform. Contact NSYU support.",
-        });
-      }
-    }
-
-    // 4. Owner has full business control within their own shop for shop-level modules
-    if (auth.isOwner) {
-      return next();
-    }
-
-    // 5. Staff / Employee: Check dynamic permissions from DB
-    if (!auth.roleId) {
-      return res.status(403).json({ success: false, message: "No role assigned for this shop" });
-    }
-
-    // Check shop_modules table if current shop disabled this module
-    if (auth.shopId) {
-      try {
-        const shopMod = await ShopModule.findOne({
-          where: {
-            shop_id: auth.shopId,
-            module_code: canonicalModule,
-          },
-        });
-        if (shopMod && !shopMod.is_enabled) {
-          return res.status(403).json({
-            success: false,
-            message: `Module ${canonicalModule} is deactivated for this shop`,
-          });
-        }
-      } catch (err) {
-        // Fallback gracefully if shop_modules lookup fails
-      }
-    }
-
-    // Check dynamic RolePermission row
-    const permissions = await RolePermission.findAll({
-      where: {
-        role_id: auth.roleId,
-        [Op.or]: [{ module: canonicalModule }, { module: module }],
-      },
-    });
-
-    const columnMap: Record<ActionName, keyof RolePermission> = {
-      view: "can_view",
-      create: "can_create",
-      edit: "can_edit",
-      delete: "can_delete",
-    };
-
-    const allowed = permissions.some((p: any) => Boolean((p as any)[columnMap[action]]));
-
-    if (!allowed) {
-      return res.status(403).json({
-        success: false,
-        message: `You do not have permission to ${action} ${canonicalModule}`,
-      });
-    }
-
     return next();
   };
 }

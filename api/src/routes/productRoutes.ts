@@ -26,6 +26,16 @@ import {
   bulkUpdateProducts,
 } from "../controllers/productController";
 import { answerProductQuestion } from "../controllers/productQaController";
+import {
+  downloadImportTemplateController,
+  inspectImportFileController,
+  validateImportPreviewController,
+  executeImportCommitController,
+  downloadPreviewErrorReportController,
+  listImportHistoryController,
+  downloadHistoryErrorReportController,
+  downloadHistorySummaryController,
+} from "../controllers/mobileImportController";
 
 const router = Router();
 
@@ -43,6 +53,14 @@ router.use(requireShop);
 
 router.get("/", requirePermission("products", "view"), listProductsOwnerView);
 router.post("/bulk-update", requirePermission("products", "edit"), bulkUpdateProducts);
+router.get("/import/template", requirePermission("products", "view"), downloadImportTemplateController);
+router.post("/import/inspect", requirePermission("products", "create"), csvFileUpload.single("file"), inspectImportFileController);
+router.post("/import/validate", requirePermission("products", "create"), csvFileUpload.single("file"), validateImportPreviewController);
+router.post("/import/commit", requirePermission("products", "create"), csvFileUpload.single("file"), executeImportCommitController);
+router.post("/import/error-report", requirePermission("products", "view"), downloadPreviewErrorReportController);
+router.get("/import/history", requirePermission("products", "view"), listImportHistoryController);
+router.get("/import/history/:historyId/error-report", requirePermission("products", "view"), downloadHistoryErrorReportController);
+router.get("/import/history/:historyId/summary", requirePermission("products", "view"), downloadHistorySummaryController);
 router.post("/import/preview", requirePermission("products", "create"), csvFileUpload.single("file"), previewProductImportController);
 router.post("/import", requirePermission("products", "create"), csvFileUpload.single("file"), importProducts);
 router.get("/:productId", requirePermission("products", "view"), getProductOwnerView);

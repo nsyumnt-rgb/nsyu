@@ -50,10 +50,12 @@ interface InventoryTransactionAttributes {
   actor_type: "owner" | "employee";
   actor_id: number;
   reference_code?: string | null;
+  box_number?: string | null;
+  rack_number?: string | null;
 }
 
 interface InventoryTransactionCreationAttributes
-  extends Optional<InventoryTransactionAttributes, "id" | "reference_type" | "reference_id" | "notes" | "reference_code"> {}
+  extends Optional<InventoryTransactionAttributes, "id" | "reference_type" | "reference_id" | "notes" | "reference_code" | "box_number" | "rack_number"> {}
 
 export class InventoryTransaction
   extends Model<InventoryTransactionAttributes, InventoryTransactionCreationAttributes>
@@ -72,6 +74,8 @@ export class InventoryTransaction
   public actor_type!: "owner" | "employee";
   public actor_id!: number;
   public reference_code?: string | null;
+  public box_number?: string | null;
+  public rack_number?: string | null;
   public readonly created_at!: Date;
 }
 
@@ -90,6 +94,8 @@ InventoryTransaction.init(
     actor_type: { type: DataTypes.ENUM("owner", "employee"), allowNull: false },
     actor_id: { type: DataTypes.INTEGER, allowNull: false },
     reference_code: { type: DataTypes.STRING(50), allowNull: true },
+    box_number: { type: DataTypes.STRING(60), allowNull: true },
+    rack_number: { type: DataTypes.STRING(60), allowNull: true },
   },
   {
     sequelize,

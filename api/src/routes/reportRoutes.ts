@@ -23,6 +23,7 @@ import {
   financialReport,
   wholesaleReport,
   auditReport,
+  mobileInventoryReport,
 } from "../controllers/reportController";
 
 const router = Router();
@@ -52,5 +53,6 @@ router.get("/advances", advanceReport);
 // Advanced Predictive Analytics & Heatmaps (Features 294, 295)
 router.get("/demand-forecast", getDemandForecast);
 router.get("/sales-heatmap", getSalesHeatmap);
+router.get("/mobile-inventory", mobileInventoryReport);
 
 export default router;

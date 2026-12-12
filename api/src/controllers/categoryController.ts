@@ -3,6 +3,7 @@ import { Category, Product, Subcategory, sequelize } from "../models";
 import { logAudit } from "../utils/audit";
 import { removeImage, saveImage } from "../utils/mediaStorage";
 import { getCategoryAlias } from "../utils/categoryAlias";
+import { ensureDefaultMobileCategories, getCategorySpecByName } from "../utils/mobileInventoryConfig";
 
 export async function createCategory(req: Request, res: Response) {
   const { name, status, icon, image_url, alias } = req.body;
@@ -62,12 +63,32 @@ export async function listCategories(req: Request, res: Response) {
 
   const data = categories.map((c) => {
     const json = c.toJSON() as any;
+    const spec = getCategorySpecByName(json.name);
     json.alias = json.alias || getCategoryAlias(json.name);
     json.product_count = countMap[c.id] || 0;
+    json.supports_compatibility = Boolean(spec?.supportsCompatibility);
+    json.attributes_schema = spec?.fields || [];
     return json;
   });
 
   return res.json({ success: true, data });
+}
+
+export async function seedMobileCategories(req: Request, res: Response) {
+  const result = await ensureDefaultMobileCategories(req.auth!.ownerId);
+  await logAudit({
+    req,
+    module: "products",
+    action: "seed_mobile_categories",
+    entityType: "Category",
+    entityId: 0,
+    details: { createdCount: result.createdCount },
+  });
+  return res.json({
+    success: true,
+    message: result.createdCount > 0 ? `Added ${result.createdCount} mobile shop categories` : "All standard mobile categories are already configured",
+    data: result,
+  });
 }
 
 export async function updateCategory(req: Request, res: Response) {
