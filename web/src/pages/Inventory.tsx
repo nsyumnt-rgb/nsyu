@@ -1520,11 +1520,11 @@ export default function Inventory({
           )}
 
           {/* Search Input + Model Filter + Sort */}
-          {activeFilter !== "Stock Movement" && mobileModels.length > 0 && (
+          {activeFilter !== "Stock Movement" && (
             <select
               value={modelFilter}
               onChange={(e) => setModelFilter(e.target.value)}
-              className="px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 outline-none shrink-0 max-w-[160px]"
+              className="px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 outline-none shrink-0 max-w-[170px]"
               title="Filter by compatible mobile model"
             >
               <option value="All">All Mobile Models</option>

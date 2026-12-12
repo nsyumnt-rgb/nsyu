@@ -6,6 +6,12 @@ import { listSuppliers } from "../api/suppliers";
 import { apiErrorMessage } from "../api/client";
 import type { Category, MobileModel, Supplier } from "../types";
 
+function formatTimestamp(raw?: string | Date | null): string {
+  if (!raw) return "—";
+  const d = new Date(raw);
+  return Number.isNaN(d.getTime()) ? "—" : d.toLocaleString("en-IN");
+}
+
 export default function MobileInventoryReportsPanel({
   shopId,
   from,
@@ -262,7 +268,7 @@ export default function MobileInventoryReportsPanel({
               <tbody className="divide-y divide-slate-100">
                 {(data?.stockLedger || []).map((l: any) => (
                   <tr key={l.id}>
-                    <td className="p-3 font-mono text-[11px]">{new Date(l.created_at).toLocaleString("en-IN")}</td>
+                    <td className="p-3 font-mono text-[11px]">{formatTimestamp(l.created_at || l.createdAt)}</td>
                     <td className="p-3 font-bold">{l.product?.name || `#${l.product_id}`}</td>
                     <td className="p-3 uppercase text-[10px] font-bold">{l.type}</td>
                     <td className={`p-3 text-center font-black ${l.signed_quantity >= 0 ? "text-emerald-700" : "text-rose-600"}`}>
@@ -293,7 +299,7 @@ export default function MobileInventoryReportsPanel({
               <tbody className="divide-y divide-slate-100">
                 {(data?.importHistory || []).map((h: any) => (
                   <tr key={h.id}>
-                    <td className="p-3 font-mono text-[11px]">{new Date(h.created_at).toLocaleString("en-IN")}</td>
+                    <td className="p-3 font-mono text-[11px]">{formatTimestamp(h.created_at || h.createdAt)}</td>
                     <td className="p-3 font-bold">{h.filename}</td>
                     <td className="p-3">{h.actor_name || `${h.actor_type} #${h.actor_id}`}</td>
                     <td className="p-3 text-center">{h.total_rows}</td>

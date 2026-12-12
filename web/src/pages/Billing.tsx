@@ -577,22 +577,22 @@ function BillingInner() {
           />
         </div>
         <div className="flex flex-wrap gap-3">
-          {mobileModels.length > 0 && (
-            <select
-              value={selectedModelId}
-              onChange={(e) => setSelectedModelId(e.target.value)}
-              className="input h-12 lg:w-60 font-semibold text-emerald-900 bg-emerald-50/50 border-emerald-300"
-              aria-label="Compatible Mobile Model"
-              title="Select a mobile model to filter compatible glasses, covers & accessories (shared SKU stock)"
-            >
-              <option value="">📱 Filter by Mobile Model</option>
-              {mobileModels.map((m) => (
-                <option key={m.id} value={String(m.id)}>
-                  {m.brand} {m.name}
-                </option>
-              ))}
-            </select>
-          )}
+          <select
+            value={selectedModelId}
+            onChange={(e) => setSelectedModelId(e.target.value)}
+            className="input h-12 lg:w-64 font-semibold text-emerald-900 bg-emerald-50/50 border-emerald-300"
+            aria-label="Compatible Mobile Model"
+            title="Select a mobile model to filter compatible glasses, covers & accessories (shared SKU stock)"
+          >
+            <option value="">
+              {mobileModels.length > 0 ? "📱 Filter by Mobile Model" : "📱 Mobile Model (None added)"}
+            </option>
+            {mobileModels.map((m) => (
+              <option key={m.id} value={String(m.id)}>
+                {m.brand} {m.name}
+              </option>
+            ))}
+          </select>
           <select
             value={category}
             onChange={(e) => setCategory(e.target.value)}
