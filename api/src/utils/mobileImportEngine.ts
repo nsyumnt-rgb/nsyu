@@ -6,14 +6,11 @@ import {
   Product,
   ProductStock,
   Supplier,
-  MobileModel,
-  ProductMobileModel,
   ProductImportHistory,
   AuditLog,
 } from "../models";
 import { recordStockMovement } from "./inventory";
 import { ALLOWED_UNITS, UNIT_PRECISION, getCategorySpecByName, resolveOrCreateProductGroup } from "./mobileInventoryConfig";
-import { normalizeBoxCode, normalizeRackCode } from "./boxStock";
 
 export type ImportMode = "create_only" | "create_and_update" | "update_only";
 
@@ -315,11 +312,10 @@ export async function validateAndPreviewImport(params: {
   }
 
   // Load reference tables once for fast validation
-  const [categories, subcategories, suppliers, mobileModels, existingProducts, existingStocks] = await Promise.all([
+  const [categories, subcategories, suppliers, existingProducts, existingStocks] = await Promise.all([
     Category.findAll({ where: { owner_id: ownerId } }),
     Subcategory.findAll({ where: { owner_id: ownerId } }),
     Supplier.findAll({ where: { owner_id: ownerId } }),
-    MobileModel.findAll({ where: { owner_id: ownerId } }),
     Product.findAll({ where: { owner_id: ownerId } }),
     ProductStock.findAll({ where: { owner_id: ownerId, shop_id: shopId } }),
   ]);
@@ -328,7 +324,6 @@ export async function validateAndPreviewImport(params: {
   const catById = new Map(categories.map((c) => [c.id, c]));
   const subByCatAndLower = new Map(subcategories.map((s) => [`${s.category_id}|${s.name.trim().toLowerCase()}`, s]));
   const supplierByLower = new Map(suppliers.map((s) => [s.name.trim().toLowerCase(), s]));
-  const modelByLower = new Map(mobileModels.map((m) => [m.name.trim().toLowerCase(), m]));
   const productBySkuUpper = new Map(existingProducts.map((p) => [p.sku.trim().toUpperCase(), p]));
   const stockByProductId = new Map(existingStocks.map((st) => [st.product_id, Number(st.current_stock || 0)]));
 
@@ -362,8 +357,6 @@ export async function validateAndPreviewImport(params: {
     const rawStatus = sanitizeSpreadsheetText(getRaw(row.values, "status")).toLowerCase();
     const rawDesc = sanitizeSpreadsheetText(getRaw(row.values, "description"));
     const rawSupplier = sanitizeSpreadsheetText(getRaw(row.values, "supplier"));
-    const rawBox = normalizeBoxCode(sanitizeSpreadsheetText(getRaw(row.values, "box_number")));
-    const rawRack = normalizeRackCode(sanitizeSpreadsheetText(getRaw(row.values, "rack_number")));
     const rawCreatedDate = getRaw(row.values, "created_date");
 
     // 1. Required fields
@@ -491,34 +484,7 @@ export async function validateAndPreviewImport(params: {
       }
     }
 
-    // 8. Box & Rack validation
-    if (rawRack && !rawBox) {
-      errors.push("Box Number is required when Rack Number is provided");
-    }
-
-    // 9. Mobile Model Compatibility validation
-    const rawCompat = sanitizeSpreadsheetText(getRaw(row.values, "compatible_models"));
-    const compatibleIds: number[] = [];
-    const compatibleNames: string[] = [];
-    if (rawCompat) {
-      const parts = rawCompat
-        .split(/[,;|]/)
-        .map((s) => s.trim())
-        .filter(Boolean);
-      for (const mName of parts) {
-        const foundModel = modelByLower.get(mName.toLowerCase());
-        if (!foundModel) {
-          errors.push(`Unknown mobile model: "${mName}"`);
-        } else if (foundModel.status !== "active") {
-          errors.push(`Mobile model "${foundModel.name}" is inactive`);
-        } else if (!compatibleIds.includes(foundModel.id)) {
-          compatibleIds.push(foundModel.id);
-          compatibleNames.push(foundModel.name);
-        }
-      }
-    }
-
-    // 10. Category-specific attribute extraction & validation
+    // 8. Category-specific attribute extraction & validation
     const categoryAttributes: Record<string, any> = {};
     const catSpec = resolvedCat ? getCategorySpecByName(resolvedCat.name) : undefined;
     const attrKeys = [
@@ -660,12 +626,12 @@ export async function validateAndPreviewImport(params: {
         max_stock: maxParse.value !== null && maxParse.valid ? Math.trunc(maxParse.value) : null,
         supplier_id: supplierId,
         supplier_name: rawSupplier || null,
-        box_number: rawBox || null,
-        rack_number: rawRack || null,
+        box_number: null,
+        rack_number: null,
         status: normalizedStatus,
         description: rawDesc || undefined,
-        compatible_model_ids: compatibleIds,
-        compatible_model_names: compatibleNames,
+        compatible_model_ids: [],
+        compatible_model_names: [],
         category_attributes: categoryAttributes,
       },
       existingMatch,
@@ -799,14 +765,6 @@ export async function executeValidatedImport(params: {
           }
           await product.save({ transaction: t });
 
-          if (n.compatible_model_ids.length > 0) {
-            await ProductMobileModel.destroy({ where: { owner_id: ownerId, product_id: product.id }, transaction: t });
-            await ProductMobileModel.bulkCreate(
-              n.compatible_model_ids.map((mId) => ({ owner_id: ownerId, product_id: product!.id, mobile_model_id: mId })),
-              { transaction: t }
-            );
-          }
-
           updated++;
         } else if (row.status === "valid" && importMode !== "update_only") {
           product = await Product.create(
@@ -843,13 +801,6 @@ export async function executeValidatedImport(params: {
             await product.save({ transaction: t });
           }
 
-          if (n.compatible_model_ids.length > 0) {
-            await ProductMobileModel.bulkCreate(
-              n.compatible_model_ids.map((mId) => ({ owner_id: ownerId, product_id: product!.id, mobile_model_id: mId })),
-              { transaction: t }
-            );
-          }
-
           // Opening stock MUST go through stock ledger (never bypass ledger!)
           if (n.opening_stock > 0) {
             await recordStockMovement({
@@ -862,8 +813,6 @@ export async function executeValidatedImport(params: {
               actorId,
               referenceType: "ProductImport",
               notes: `Opening stock imported from ${filename}`,
-              boxNumber: n.box_number || null,
-              rackNumber: n.rack_number || null,
               externalTransaction: t,
             });
             openingStockEntries++;

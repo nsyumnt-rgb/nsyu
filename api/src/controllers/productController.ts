@@ -18,14 +18,9 @@ import {
   Shop,
   ProductVariant,
   Supplier,
-  MobileModel,
-  ProductMobileModel,
-  ProductBoxStock,
-  ProductGroup,
 } from "../models";
 import { Transaction, Op } from "sequelize";
 import { ALLOWED_UNITS, resolveOrCreateProductGroup } from "../utils/mobileInventoryConfig";
-import { normalizeBoxCode, normalizeRackCode } from "../utils/boxStock";
 import { getAllowedFields, stripFields } from "../middleware/permission";
 import { removeImage, saveImage } from "../utils/mediaStorage";
 
@@ -40,53 +35,6 @@ import {
   executeProductImport,
 } from "../utils/productImporter";
 import { orderedImagesInclude, PRODUCT_IMAGE_ORDER } from "../utils/productImageOrder";
-
-/** Syncs many-to-many mobile model compatibility links for a product inside a DB transaction. */
-async function syncProductCompatibility(params: {
-  ownerId: number;
-  productId: number;
-  modelIds?: number[];
-  modelNames?: string[];
-  transaction: Transaction;
-}) {
-  const { ownerId, productId, modelIds, modelNames, transaction } = params;
-  if (modelIds === undefined && modelNames === undefined) return;
-
-  const resolvedIds = new Set<number>();
-  if (Array.isArray(modelIds) && modelIds.length > 0) {
-    const valid = await MobileModel.findAll({
-      where: { id: modelIds.map(Number).filter((n) => Number.isFinite(n) && n > 0), owner_id: ownerId },
-      transaction,
-    });
-    valid.forEach((m) => resolvedIds.add(m.id));
-  }
-  if (Array.isArray(modelNames) && modelNames.length > 0) {
-    const cleanNames = modelNames.map((n) => String(n || "").trim()).filter(Boolean);
-    if (cleanNames.length > 0) {
-      const allOwnerModels = await MobileModel.findAll({ where: { owner_id: ownerId }, transaction });
-      const byLower = new Map(allOwnerModels.map((m) => [m.name.trim().toLowerCase(), m]));
-      for (const nm of cleanNames) {
-        let found = byLower.get(nm.toLowerCase());
-        if (!found) {
-          throw Object.assign(new Error(`Unknown mobile model: "${nm}"`), { status: 400 });
-        }
-        resolvedIds.add(found.id);
-      }
-    }
-  }
-
-  await ProductMobileModel.destroy({ where: { owner_id: ownerId, product_id: productId }, transaction });
-  if (resolvedIds.size > 0) {
-    await ProductMobileModel.bulkCreate(
-      Array.from(resolvedIds).map((mobile_model_id) => ({
-        owner_id: ownerId,
-        product_id: productId,
-        mobile_model_id,
-      })),
-      { transaction }
-    );
-  }
-}
 
 /**
  * OWNER-SIDE product create. Product itself is owner-level (see
@@ -122,10 +70,6 @@ export async function createProduct(req: Request, res: Response) {
     status,
     visibility,
     category_attributes,
-    compatible_model_ids,
-    compatible_models,
-    box_number,
-    rack_number,
   } = req.body;
 
   if (!name || !sku) {
@@ -234,19 +178,9 @@ export async function createProduct(req: Request, res: Response) {
           actorType: req.auth!.isOwner ? "owner" : "employee",
           actorId: req.auth!.isOwner ? req.auth!.ownerId : req.auth!.employeeId!,
           notes: "Opening stock on product creation",
-          boxNumber: box_number || null,
-          rackNumber: rack_number || null,
           externalTransaction: t,
         });
       }
-
-      await syncProductCompatibility({
-        ownerId: req.auth!.ownerId,
-        productId: product.id,
-        modelIds: compatible_model_ids,
-        modelNames: compatible_models,
-        transaction: t,
-      });
 
       return product;
     });
@@ -348,13 +282,6 @@ export async function updateProduct(req: Request, res: Response) {
         }
       }
       await product.save({ transaction: t });
-      await syncProductCompatibility({
-        ownerId: req.auth!.ownerId,
-        productId: product.id,
-        modelIds: req.body.compatible_model_ids,
-        modelNames: req.body.compatible_models,
-        transaction: t,
-      });
     });
   } catch (err: any) {
     return res.status(err.status || 500).json({ success: false, message: err.message || "Failed to update product" });
@@ -380,7 +307,7 @@ export async function updateProduct(req: Request, res: Response) {
   return res.json({ success: true, data: product });
 }
 
-/** Owner/employee view — full data including price, profit, supplier, stock, location, compatibility, boxes. */
+/** Owner/employee view — full data including price, profit, supplier, stock, location. */
 export async function listProductsOwnerView(req: Request, res: Response) {
   const limit = req.query.limit ? Math.min(Math.max(Number(req.query.limit), 1), 1000) : undefined;
   const offset = req.query.offset ? Math.max(Number(req.query.offset), 0) : undefined;
@@ -395,42 +322,6 @@ export async function listProductsOwnerView(req: Request, res: Response) {
   if (req.query.productGroupId) where.product_group_id = Number(req.query.productGroupId);
   if (req.query.brand || req.query.company) where.brand = String(req.query.company || req.query.brand);
 
-  let restrictedIds: Set<number> | null = null;
-  const intersectIds = (ids: number[]) => {
-    const next = new Set(ids);
-    if (restrictedIds === null) {
-      restrictedIds = next;
-    } else {
-      restrictedIds = new Set(Array.from(restrictedIds).filter((id) => next.has(id)));
-    }
-  };
-
-  if (req.query.mobileModelId) {
-    const links = await ProductMobileModel.findAll({
-      where: { owner_id: req.auth!.ownerId, mobile_model_id: Number(req.query.mobileModelId) },
-      attributes: ["product_id"],
-    });
-    intersectIds(links.map((l) => l.product_id));
-  }
-
-  if (req.query.boxNumber || req.query.rackNumber) {
-    const boxWhere: any = { owner_id: req.auth!.ownerId };
-    if (targetShopId) boxWhere.shop_id = targetShopId;
-    if (req.query.boxNumber) boxWhere.box_number = normalizeBoxCode(String(req.query.boxNumber));
-    if (req.query.rackNumber) boxWhere.rack_number = normalizeRackCode(String(req.query.rackNumber));
-    const boxes = await ProductBoxStock.findAll({
-      where: { ...boxWhere, quantity: { [Op.gt]: 0 } },
-      attributes: ["product_id"],
-    });
-    intersectIds(boxes.map((b) => b.product_id));
-  }
-
-  if (restrictedIds !== null) {
-    const idList = Array.from(restrictedIds);
-    if (idList.length === 0) return res.json({ success: true, data: [] });
-    where.id = idList;
-  }
-
   const products = await Product.findAll({
     where,
     limit,
@@ -439,7 +330,6 @@ export async function listProductsOwnerView(req: Request, res: Response) {
       { model: Category, as: "category" },
       { model: Subcategory, as: "subcategory" },
       { model: Supplier, as: "supplier", attributes: ["id", "name", "phone"] },
-      { model: MobileModel, as: "compatibleModels", through: { attributes: [] } },
       orderedImagesInclude(),
       {
         model: ProductStock,
@@ -447,12 +337,6 @@ export async function listProductsOwnerView(req: Request, res: Response) {
         where: targetShopId ? { shop_id: targetShopId } : undefined,
         required: false,
         include: [{ model: Shop, as: "shop", attributes: ["id", "name", "code"] }],
-      },
-      {
-        model: ProductBoxStock,
-        as: "boxStocks",
-        where: targetShopId ? { shop_id: targetShopId } : undefined,
-        required: false,
       },
     ],
     // Recently edited products first (new products count as edited when created).
@@ -505,11 +389,9 @@ export async function getProductOwnerView(req: Request, res: Response) {
       { model: Category, as: "category" },
       { model: Subcategory, as: "subcategory" },
       { model: Supplier, as: "supplier", attributes: ["id", "name", "phone"] },
-      { model: MobileModel, as: "compatibleModels", through: { attributes: [] } },
       orderedImagesInclude(),
       { model: ProductVariant, as: "variants" },
       { model: ProductStock, as: "stocks", include: [{ model: Shop, as: "shop", attributes: ["id", "name", "code"] }] },
-      { model: ProductBoxStock, as: "boxStocks" },
     ],
   });
   if (!product) return res.status(404).json({ success: false, message: "Product not found" });

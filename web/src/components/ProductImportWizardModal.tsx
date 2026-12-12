@@ -651,11 +651,6 @@ export default function ProductImportWizardModal({ open, onClose, onSuccess, cat
                         <td className="p-2.5 font-mono text-slate-500">{row.rowNumber}</td>
                         <td className="p-2.5 font-bold text-slate-900">
                           <div>{row.normalized.name || "—"}</div>
-                          {row.normalized.compatible_model_names.length > 0 && (
-                            <div className="text-[10px] text-emerald-700 font-normal">
-                              Models: {row.normalized.compatible_model_names.join(", ")}
-                            </div>
-                          )}
                         </td>
                         <td className="p-2.5 font-mono">{row.normalized.sku || "Empty"}</td>
                         <td className="p-2.5">{row.normalized.category_name || "—"}</td>
@@ -663,9 +658,6 @@ export default function ProductImportWizardModal({ open, onClose, onSuccess, cat
                         <td className="p-2.5 text-right tabular font-bold">₹{row.normalized.selling_price}</td>
                         <td className="p-2.5 text-center tabular">
                           {row.normalized.opening_stock} {row.normalized.unit}
-                          {row.normalized.box_number && (
-                            <div className="text-[10px] text-slate-500">Box: {row.normalized.box_number}</div>
-                          )}
                         </td>
                         <td className="p-2.5">
                           <span

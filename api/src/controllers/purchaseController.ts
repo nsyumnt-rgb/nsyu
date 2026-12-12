@@ -156,15 +156,10 @@ export async function createPurchase(req: Request, res: Response) {
         const taxPercent = Math.max(0, Number(raw.taxPercent ?? raw.tax_percent ?? 0) || 0);
         const taxable = round2(gross - discount);
         const tax = round2((taxable * taxPercent) / 100);
-        const boxNumber = raw.boxNumber || raw.box_number ? String(raw.boxNumber || raw.box_number).trim().toUpperCase() : null;
-        const rackNumber = raw.rackNumber || raw.rack_number ? String(raw.rackNumber || raw.rack_number).trim().toUpperCase() : null;
-        if (rackNumber && !boxNumber) {
-          throw Object.assign(new Error("Box Number is required when Rack Number is specified"), { status: 400 });
-        }
         subtotal = round2(subtotal + gross);
         discountTotal = round2(discountTotal + discount);
         taxTotal = round2(taxTotal + tax);
-        lines.push({ product, qty, rate, discount, taxPercent, tax, total: round2(taxable + tax), boxNumber, rackNumber });
+        lines.push({ product, qty, rate, discount, taxPercent, tax, total: round2(taxable + tax) });
       }
       const total = round2(subtotal - discountTotal + taxTotal);
       const paidNow = round2(Number(initialPaid ?? paidAmount) || 0);
@@ -210,8 +205,6 @@ export async function createPurchase(req: Request, res: Response) {
             tax_percent: l.taxPercent,
             tax_amount: l.tax,
             total_amount: l.total,
-            box_number: l.boxNumber || null,
-            rack_number: l.rackNumber || null,
           },
           { transaction: t }
         );
@@ -227,8 +220,6 @@ export async function createPurchase(req: Request, res: Response) {
           referenceType: "Purchase",
           referenceId: purchase.id,
           notes: `Purchase ${purchaseNumber}`,
-          boxNumber: l.boxNumber || null,
-          rackNumber: l.rackNumber || null,
           externalTransaction: t,
         });
       }
@@ -401,8 +392,6 @@ export async function cancelPurchase(req: Request, res: Response) {
           referenceType: "PurchaseCancellation",
           referenceId: purchase.id,
           notes: `Cancelled ${purchase.purchase_number}`,
-          boxNumber: item.box_number || null,
-          rackNumber: item.rack_number || null,
           externalTransaction: t,
         });
       }
@@ -497,8 +486,6 @@ export async function returnPurchase(req: Request, res: Response) {
           referenceType: "PurchaseReturn",
           referenceId: purchase.id,
           notes: `Return against ${purchase.purchase_number}`,
-          boxNumber: line.box_number || null,
-          rackNumber: line.rack_number || null,
           externalTransaction: t,
         });
         line.returned_quantity += qty;

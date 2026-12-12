@@ -55,9 +55,7 @@ async function run() {
     Category,
     Product,
     ProductStock,
-    ProductBoxStock,
     InventoryTransaction,
-    MobileModel,
     ProductImportHistory,
   } = models;
 
@@ -134,17 +132,6 @@ async function run() {
     const inactCat = await callJson("POST", "/categories", tokOwner, { name: "Discontinued Gear", status: "inactive" });
     check("Admin can create inactive category", inactCat.status === 201);
 
-    // Seed Mobile Models
-    for (const m of [
-      { brand: "Apple", name: "iPhone 15" },
-      { brand: "Apple", name: "iPhone 15 Plus" },
-      { brand: "Apple", name: "iPhone 16" },
-      { brand: "Samsung", name: "Samsung Galaxy S24" },
-    ]) {
-      const r = await callJson("POST", "/inventory/mobile-models", tokOwner, m);
-      check(`Created Mobile Model ${m.name}`, r.status === 201);
-    }
-
     console.log("\n=== 2. Templates Download ===");
     const tplXlsx = await fetch(base + "/products/import/template?format=xlsx", { headers: { Authorization: `Bearer ${tokOwner}` } });
     const tplBuf = Buffer.from(await tplXlsx.arrayBuffer());
@@ -218,34 +205,32 @@ async function run() {
     check("TC2: Valid CSV file imports cleanly", commitCsv.status === 200 && commitCsv.json.data.inserted === 1);
 
     console.log("\n=== 4. Test Cases 4-9, 11, 13, 19: Validation Failures, Blank Rows, Formula Injection, Retry & Error Reports ===");
-    const badHeaders = ["Product Name", "SKU", "Category", "Model", "Compatible Models", "Purchase Price", "Selling Price", "Opening Stock", "Unit", "Status"];
+    const badHeaders = ["Product Name", "SKU", "Category", "Model", "Purchase Price", "Selling Price", "Opening Stock", "Unit", "Status"];
     const badBuf = buildXlsxBuffer(badHeaders, [
-      ["", "", "", "", "", "", "", "", "", ""], // TC11: blank row (skipped safely)
-      ["Valid Earphone", "EP-001", "Earphones", "", "", 200, 599, 10, "PCS", "Active"], // valid
-      ["Dup Earphone", "EP-001", "Earphones", "", "", 200, 599, 10, "PCS", "Active"], // TC4: duplicate SKU in file
-      ["", "NO-NAME", "Charger", "", "", 100, 250, 5, "PCS", "Active"], // TC5: blank Product Name
-      ["No SKU Item", "", "Charger", "", "", 100, 250, 5, "PCS", "Active"], // TC5: blank SKU
-      ["Bad Price Item", "BP-001", "Charger", "", "", "abc", 250, 5, "PCS", "Active"], // TC6: invalid numeric
-      ["Neg Stock Item", "NS-001", "Charger", "", "", 100, 250, -3, "PCS", "Active"], // TC7: negative stock
-      ["Frac PCS Item", "FP-001", "Charger", "", "", 100, 250, 2.5, "PCS", "Active"], // fractional PCS rejected
-      ["Unknown Cat Item", "UC-001", "Refrigerator", "", "", 100, 250, 5, "PCS", "Active"], // TC8: unknown category
-      ["Inactive Cat Item", "IC-001", "Discontinued Gear", "", "", 100, 250, 5, "PCS", "Active"], // inactive category
-      ["Unknown Model Glass", "UM-001", "Tempered Glass", "", "iPhone 99 Ultra", 40, 150, 5, "PCS", "Active"], // TC9: unknown mobile model
-      ["Phone No Model", "PM-001", "Mobile Phones", "", "", 10000, 12000, 1, "PCS", "Active"], // missing mandatory Mobile model
-      ["=CMD|'/C calc'!A0", "INJ-001", "Charger", "", "", 100, 250, 5, "PCS", "Active"], // formula injection sanitization
+      ["", "", "", "", "", "", "", "", ""], // TC11: blank row (skipped safely)
+      ["Valid Earphone", "EP-001", "Earphones", "", 200, 599, 10, "PCS", "Active"], // valid
+      ["Dup Earphone", "EP-001", "Earphones", "", 200, 599, 10, "PCS", "Active"], // TC4: duplicate SKU in file
+      ["", "NO-NAME", "Charger", "", 100, 250, 5, "PCS", "Active"], // TC5: blank Product Name
+      ["No SKU Item", "", "Charger", "", 100, 250, 5, "PCS", "Active"], // TC5: blank SKU
+      ["Bad Price Item", "BP-001", "Charger", "", "abc", 250, 5, "PCS", "Active"], // TC6: invalid numeric
+      ["Neg Stock Item", "NS-001", "Charger", "", 100, 250, -3, "PCS", "Active"], // TC7: negative stock
+      ["Frac PCS Item", "FP-001", "Charger", "", 100, 250, 2.5, "PCS", "Active"], // fractional PCS rejected
+      ["Unknown Cat Item", "UC-001", "Refrigerator", "", 100, 250, 5, "PCS", "Active"], // TC8: unknown category
+      ["Inactive Cat Item", "IC-001", "Discontinued Gear", "", 100, 250, 5, "PCS", "Active"], // inactive category
+      ["Phone No Model", "PM-001", "Mobile Phones", "", 10000, 12000, 1, "PCS", "Active"], // missing mandatory Mobile model
+      ["=CMD|'/C calc'!A0", "INJ-001", "Charger", "", 100, 250, 5, "PCS", "Active"], // formula injection sanitization
     ]);
 
     const badPreview = await callFile("/products/import/validate", tokOwner, badBuf, "errors.xlsx");
     const bs = badPreview.json.data.summary;
     const rows = badPreview.json.data.rows;
-    check("TC11: Blank row skipped safely (totalRows=12, not 13)", bs.totalRows === 12, bs);
+    check("TC11: Blank row skipped safely (totalRows=11, not 12)", bs.totalRows === 11, bs);
     check("TC4: Duplicate SKU in file flagged (duplicateRows >= 1)", bs.duplicateRows >= 1 && rows.some((r: any) => r.status === "duplicate" && r.errors.join(" ").includes("Duplicate SKU")));
     check("TC5: Blank required fields flagged", rows.some((r: any) => r.errors.join(" ").includes("Product Name is required")) && rows.some((r: any) => r.errors.join(" ").includes("SKU is required")));
     check("TC6: Invalid numeric text flagged", rows.some((r: any) => r.errors.join(" ").includes("Invalid Purchase Price")));
     check("TC7: Negative stock flagged", rows.some((r: any) => r.errors.join(" ").includes("Stock quantity cannot be negative")));
     check("Decimal precision check rejects 2.5 for PCS", rows.some((r: any) => r.errors.join(" ").includes("allows at most 0 decimal")));
     check("TC8: Unknown & inactive categories flagged", rows.some((r: any) => r.errors.join(" ").includes("Category not found")) && rows.some((r: any) => r.errors.join(" ").includes("is inactive")));
-    check("TC9: Unknown mobile model flagged", rows.some((r: any) => r.errors.join(" ").includes("Unknown mobile model")));
     check("Mandatory category-specific field (Model for Mobile Phones) enforced", rows.some((r: any) => r.errors.join(" ").includes("Model is required")));
     const injRow = rows.find((r: any) => r.normalized.sku === "INJ-001");
     check("Formula injection stripped from text", injRow && !injRow.normalized.name.startsWith("="), injRow?.normalized?.name);
@@ -258,7 +243,7 @@ async function run() {
       confirmOverwrite: false,
       preview: badPreview.json.data,
     });
-    check("Safe commit inserts ONLY valid rows (2) and skips invalid/duplicates", commitBad.status === 200 && commitBad.json.data.inserted === 2 && commitBad.json.data.failed === 9 && commitBad.json.data.duplicate === 1, commitBad.json?.data);
+    check("Safe commit inserts ONLY valid rows (2) and skips invalid/duplicates", commitBad.status === 200 && commitBad.json.data.inserted === 2 && commitBad.json.data.failed === 8 && commitBad.json.data.duplicate === 1, commitBad.json?.data);
 
     // TC19: Import History & Downloadable Error Report
     const histRes = await callJson("GET", "/products/import/history", tokOwner);
@@ -268,11 +253,11 @@ async function run() {
     });
     const errWb = xlsx.read(Buffer.from(await errDl.arrayBuffer()), { type: "buffer" });
     const errSheetRows = xlsx.utils.sheet_to_json(errWb.Sheets["Error Report"]);
-    check("TC19: Downloadable Excel error report contains failed rows & reasons", errDl.status === 200 && errSheetRows.length === 10, errSheetRows.length);
+    check("TC19: Downloadable Excel error report contains failed rows & reasons", errDl.status === 200 && errSheetRows.length === 9, errSheetRows.length);
 
     // TC13: Retry after fixing errors
     const fixedBuf = buildXlsxBuffer(badHeaders, [
-      ["Fixed Charger", "BP-001", "Charger", "", "", 120, 299, 5, "PCS", "Active"],
+      ["Fixed Charger", "BP-001", "Charger", "", 120, 299, 5, "PCS", "Active"],
     ]);
     const valFixed = await callFile("/products/import/validate", tokOwner, fixedBuf, "fixed.xlsx");
     const commitFixed = await callJson("POST", "/products/import/commit", tokOwner, {
@@ -331,66 +316,39 @@ async function run() {
     });
     check("TC12: Large 250-row Excel file imports cleanly in controlled batches", commitLarge.status === 200 && commitLarge.json.data.inserted === 250 && commitLarge.json.data.openingStockEntries === 250);
 
-    console.log("\n=== 7. Test Cases 15, 16, 17 + Mobile Compatibility Shared SKU + Box Transfer ===");
+    console.log("\n=== 7. Test Cases 15, 16, 17 + Sale, Purchase & Ledger Integrity ===");
     // TC15: Check TG-001 in normal Inventory listing
     const listRes = await callJson("GET", "/products", tokOwner);
     const tgProd = listRes.json.data.find((p: any) => p.sku === "TG-001");
-    check("TC15: Imported product TG-001 appears in Inventory listing with stock=50 and 3 compatible models",
-      tgProd && tgProd.current_stock === 50 && tgProd.compatibleModels?.length === 3 && Number(tgProd.selling_price) === 169,
-      { stock: tgProd?.current_stock, models: tgProd?.compatibleModels?.length, sp: tgProd?.selling_price }
+    check("TC15: Imported product TG-001 appears in Inventory listing with stock=50",
+      tgProd && tgProd.current_stock === 50 && Number(tgProd.selling_price) === 169,
+      { stock: tgProd?.current_stock, sp: tgProd?.selling_price }
     );
 
-    // Check Mobile Model compatibility lookup (iPhone 16 -> finds TG-001!)
-    const iphone16 = await MobileModel.findOne({ where: { owner_id: owner.id, name: "iPhone 16" } });
-    const compatLookup = await callJson("GET", `/inventory/mobile-models/${iphone16.id}/compatible-products`, tokOwner);
-    check("Mobile Model compatibility lookup returns TG-001 when selecting iPhone 16",
-      compatLookup.status === 200 && compatLookup.json.data.products.some((p: any) => p.sku === "TG-001")
-    );
-
-    // TC16: Sale against compatible model iPhone 16 deducts shared SKU TG-001 from 50 -> 48!
+    // TC16: Sale deducts SKU TG-001 from 50 -> 48!
     const saleRes = await callJson("POST", "/sales", tokOwner, {
       customerId: cust.id,
       paymentMethod: "cash",
       paidAmount: 338,
-      items: [{ productId: tgProd.id, quantity: 2, rate: 169, mobileModelId: iphone16.id, boxNumber: "B-TG-1", rackNumber: "R2" }],
+      items: [{ productId: tgProd.id, quantity: 2, rate: 169 }],
     });
-    check("TC16: Sale of 2 TG-001 against iPhone 16 succeeds", saleRes.status === 201);
+    check("TC16: Sale of 2 TG-001 succeeds", saleRes.status === 201);
     const tgStockAfterSale = await ProductStock.findOne({ where: { product_id: tgProd.id, shop_id: shop.id } });
-    const tgBoxAfterSale = await ProductBoxStock.findOne({ where: { product_id: tgProd.id, shop_id: shop.id, box_number: "B-TG-1" } });
-    check("Shared SKU stock reduced 50 -> 48 AND Box B-TG-1 reduced 50 -> 48",
-      tgStockAfterSale.current_stock === 48 && tgBoxAfterSale.quantity === 48,
-      { skuStock: tgStockAfterSale?.current_stock, boxStock: tgBoxAfterSale?.quantity }
+    check("SKU stock reduced 50 -> 48",
+      tgStockAfterSale.current_stock === 48,
+      { skuStock: tgStockAfterSale?.current_stock }
     );
 
-    // Box-to-box transfer: move 10 from B-TG-1 to B-TG-2 -> total SKU stock stays 48!
-    const boxTrRes = await callJson("POST", "/inventory/boxes/transfer", tokOwner, {
-      productId: tgProd.id,
-      fromBox: "B-TG-1",
-      fromRack: "R2",
-      toBox: "B-TG-2",
-      toRack: "R3",
-      quantity: 10,
-    });
-    const tgStockAfterBoxTr = await ProductStock.findOne({ where: { product_id: tgProd.id, shop_id: shop.id } });
-    const tgBoxes = await ProductBoxStock.findAll({ where: { product_id: tgProd.id, shop_id: shop.id } });
-    const sumBoxes = tgBoxes.reduce((s: number, b: any) => s + Number(b.quantity), 0);
-    check("Box-to-box transfer moves 10 units (38 + 10 = 48) without changing total SKU stock (48)",
-      boxTrRes.status === 200 && tgStockAfterBoxTr.current_stock === 48 && sumBoxes === 48,
-      { skuStock: tgStockAfterBoxTr?.current_stock, sumBoxes }
-    );
-
-    // TC16b: Purchase increases stock and allocates to Box B-TG-2
+    // TC16b: Purchase increases stock 48 -> 58
     const purRes = await callJson("POST", "/purchases", tokOwner, {
       supplierId: sup.id,
       paymentMethod: "cash",
       initialPaid: 320,
-      items: [{ productId: tgProd.id, quantity: 10, rate: 32, boxNumber: "B-TG-2", rackNumber: "R3" }],
+      items: [{ productId: tgProd.id, quantity: 10, rate: 32 }],
     });
-    check("TC16: Purchase of 10 TG-001 into Box B-TG-2 succeeds", purRes.status === 201);
+    check("TC16: Purchase of 10 TG-001 succeeds", purRes.status === 201);
     const tgStockAfterPur = await ProductStock.findOne({ where: { product_id: tgProd.id, shop_id: shop.id } });
-    const tgBoxesAfterPur = await ProductBoxStock.findAll({ where: { product_id: tgProd.id, shop_id: shop.id } });
-    const sumBoxesAfterPur = tgBoxesAfterPur.reduce((s: number, b: any) => s + Number(b.quantity), 0);
-    check("Purchase updates SKU stock 48 -> 58 and box sum matches 58", tgStockAfterPur.current_stock === 58 && sumBoxesAfterPur === 58);
+    check("Purchase updates SKU stock 48 -> 58", tgStockAfterPur.current_stock === 58);
 
     // TC17: Database Integrity Check — Ledger running sum === ProductStock.current_stock for ALL products!
     const allStocks = await ProductStock.findAll({ where: { owner_id: owner.id, shop_id: shop.id } });
@@ -404,120 +362,6 @@ async function run() {
       }
     }
     check("TC17: DB Integrity — Every product's InventoryTransaction ledger sum equals ProductStock.current_stock", integrityOk);
-
-    // Check Mobile Inventory Analytics Report
-    const repRes = await callJson("GET", `/reports/mobile-inventory?mobileModelId=${iphone16.id}`, tokOwner);
-    check("Mobile Inventory Analytics report filters by Mobile Model and returns box/category/brand breakdowns",
-      repRes.status === 200 &&
-      repRes.json.data.summary.totalProducts >= 1 &&
-      repRes.json.data.boxWiseStock.length >= 1 &&
-      repRes.json.data.importHistory.length >= 1
-    );
-
-    console.log("\n=== 8. Box -> Rack -> Product Group (Company) -> Model Group Hierarchy & Search ===");
-    const catGlass = catList.json.data.find((c: any) => c.name === "Tempered Glass");
-    const catFolder = catList.json.data.find((c: any) => c.name === "Folder / Back Cover");
-
-    // Create separate Storage Box -> Rack masters (Box 01 -> Rack 01 & 02; Box 02 -> Rack 01)
-    const sb1 = await callJson("POST", "/inventory/storage-boxes", tokOwner, { boxNumber: "01", racks: ["01", "02"] });
-    const sb2 = await callJson("POST", "/inventory/storage-boxes", tokOwner, { boxNumber: "02", racks: ["01"] });
-    check("StorageBox & StorageRack masters created (Box 01 has Racks 01, 02; Box 02 has Rack 01)",
-      sb1.status === 201 && sb1.json.data.racks.length === 2 && sb2.status === 201
-    );
-
-    // Create separate ProductGroup (Company) masters and verify multi-company same model code support (Apple A115 & OPPO A115)
-    const pgOppo = await callJson("POST", "/inventory/product-groups", tokOwner, { name: "OPPO", code: "OP" });
-    const pgVivo = await callJson("POST", "/inventory/product-groups", tokOwner, { name: "Vivo", code: "VV" });
-    check("ProductGroup (Company) masters created", pgOppo.status === 201 && pgVivo.status === 201);
-
-    const modAppleA115 = await callJson("POST", "/inventory/mobile-models", tokOwner, { brand: "Apple", name: "A115" });
-    const modOppoA115 = await callJson("POST", "/inventory/mobile-models", tokOwner, { brand: "OPPO", name: "A115" });
-    const modAppleIp12 = await callJson("POST", "/inventory/mobile-models", tokOwner, { brand: "Apple", name: "iPhone 12" });
-    const modSamM12 = await callJson("POST", "/inventory/mobile-models", tokOwner, { brand: "Samsung", name: "M12" });
-    check("Multiple models per company & duplicate model name across distinct companies (Apple A115 & OPPO A115) allowed",
-      modAppleA115.status === 201 && modOppoA115.status === 201 && modAppleIp12.status === 201 && modSamM12.status === 201
-    );
-
-    // Populate Box 01 / Rack 01 with Apple (A115), OPPO (A115), Samsung (M12), and Box 02 / Rack 01 with Apple (iPhone 12)
-    const pAppleA115 = await callJson("POST", "/products", tokOwner, {
-      name: "Apple A115 Glass",
-      sku: "HIER-APL-A115",
-      category_id: catGlass.id,
-      brand: "Apple",
-      purchase_price: 40,
-      selling_price: 120,
-      opening_stock: 25,
-      box_number: "01",
-      rack_number: "01",
-      compatible_model_ids: [modAppleA115.json.data.id],
-    });
-    const pOppoA115 = await callJson("POST", "/products", tokOwner, {
-      name: "OPPO A115 Folder",
-      sku: "HIER-OP-A115",
-      category_id: catFolder.id,
-      brand: "OPPO",
-      purchase_price: 55,
-      selling_price: 160,
-      opening_stock: 15,
-      box_number: "01",
-      rack_number: "01",
-      compatible_model_ids: [modOppoA115.json.data.id],
-    });
-    const pSamM12 = await callJson("POST", "/products", tokOwner, {
-      name: "Samsung M12 Glass",
-      sku: "HIER-SAM-M12",
-      category_id: catGlass.id,
-      brand: "Samsung",
-      purchase_price: 35,
-      selling_price: 100,
-      opening_stock: 30,
-      box_number: "01",
-      rack_number: "02",
-      compatible_model_ids: [modSamM12.json.data.id],
-    });
-    const pAppleIp12 = await callJson("POST", "/products", tokOwner, {
-      name: "Apple iPhone 12 Glass",
-      sku: "HIER-APL-IP12",
-      category_id: catGlass.id,
-      brand: "Apple",
-      purchase_price: 60,
-      selling_price: 199,
-      opening_stock: 20,
-      box_number: "02",
-      rack_number: "01",
-      compatible_model_ids: [modAppleIp12.json.data.id],
-    });
-    check("Hierarchy products created across Box 01/Rack 01, Box 01/Rack 02, and Box 02/Rack 01",
-      pAppleA115.status === 201 && pOppoA115.status === 201 && pSamM12.status === 201 && pAppleIp12.status === 201
-    );
-
-    const hierAll = await callJson("GET", "/inventory/boxes/hierarchy?boxNumber=01", tokOwner);
-    const box01 = hierAll.json.data.boxes.find((b: any) => b.box_number === "01");
-    const rack01 = box01?.racks.find((r: any) => r.rack_number === "01");
-    check("Box 01 -> Rack 01 holds multiple companies (Apple & OPPO) & Box 01 holds multiple racks (01 & 02)",
-      hierAll.status === 200 &&
-      box01?.racks.length >= 2 &&
-      rack01?.companies.some((c: any) => c.company_name === "Apple") &&
-      rack01?.companies.some((c: any) => c.company_name === "OPPO")
-    );
-
-    // Search same company (Apple) across multiple boxes (Box 01 and Box 02)
-    const hierApple = await callJson("GET", "/inventory/boxes/hierarchy?company=Apple", tokOwner);
-    const appleBoxes = (hierApple.json.data.boxes || []).map((b: any) => b.box_number);
-    check("Same company (Apple) searchable across multiple Boxes (01 and 02)",
-      hierApple.status === 200 && appleBoxes.includes("01") && appleBoxes.includes("02"),
-      appleBoxes
-    );
-
-    // Search by Model Group (A115) & by Box + Rack in Catalog
-    const hierModelA115 = await callJson("GET", "/inventory/boxes/hierarchy?model=A115", tokOwner);
-    const catBoxRack = await callJson("GET", "/inventory/products?boxNumber=01&rackNumber=01", tokOwner);
-    check("Search by Model (A115) & Catalog filter by Box/Rack (01/01) return exact items",
-      hierModelA115.status === 200 &&
-      hierModelA115.json.data.flatRows.length === 2 &&
-      catBoxRack.status === 200 &&
-      catBoxRack.json.data.length === 2
-    );
 
     console.log(`\nSummary: ${passed} passed, ${failed} failed`);
     if (failed > 0) process.exitCode = 1;

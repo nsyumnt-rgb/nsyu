@@ -1,18 +1,10 @@
 import { api } from "./client";
 import type {
   ApiEnvelope,
-  BoxHierarchyData,
-  BoxMovement,
   InventoryTransaction,
-  MobileModel,
   MovementType,
-  Product,
-  ProductBoxStock,
-  ProductGroup,
   ProductStockEntry,
   StockTransfer,
-  StorageBox,
-  StorageRack,
 } from "../types";
 
 export type DirectMovementType = Exclude<MovementType, "opening" | "transfer_in" | "transfer_out">;
@@ -100,131 +92,5 @@ export function listTransfers(params?: {
 
 export function getMovement(movementId: number | string) {
   return api.get<ApiEnvelope<InventoryTransaction>>(`/inventory/movement/${movementId}`);
-}
-
-/* ---------------- Mobile Models & Compatibility ---------------- */
-
-export function getMobileConfig() {
-  return api.get<ApiEnvelope<{ categories: any[]; units: string[]; unitPrecision: Record<string, number> }>>("/inventory/mobile-config");
-}
-
-export function listMobileModels(params?: { status?: string; brand?: string; search?: string }) {
-  return api.get<ApiEnvelope<MobileModel[]>>("/inventory/mobile-models", { params });
-}
-
-export function createMobileModel(payload: {
-  brand: string;
-  product_group_id?: number;
-  name: string;
-  model_code?: string;
-  status?: "active" | "inactive";
-}) {
-  return api.post<ApiEnvelope<MobileModel>>("/inventory/mobile-models", payload);
-}
-
-export function updateMobileModel(id: number, payload: Partial<MobileModel>) {
-  return api.put<ApiEnvelope<MobileModel>>(`/inventory/mobile-models/${id}`, payload);
-}
-
-export function deleteMobileModel(id: number, force = false) {
-  return api.delete<ApiEnvelope<any>>(`/inventory/mobile-models/${id}`, { params: force ? { force: "true" } : undefined });
-}
-
-export function getCompatibleProductsForModel(modelId: number, shopId?: number) {
-  return api.get<ApiEnvelope<{ model: MobileModel; products: Product[] }>>(
-    `/inventory/mobile-models/${modelId}/compatible-products`,
-    { params: shopId ? { shopId } : undefined }
-  );
-}
-
-/* ---------------- Box & Rack Management ---------------- */
-
-export function listBoxes(params?: {
-  shopId?: number;
-  productId?: number;
-  boxNumber?: string;
-  rackNumber?: string;
-  company?: string;
-  model?: string;
-  search?: string;
-}) {
-  return api.get<ApiEnvelope<{ items: ProductBoxStock[]; boxes: Array<{ box_number: string; rack_number: string; productCount: number; totalUnits: number }> }>>("/inventory/boxes", { params });
-}
-
-export function getBoxHierarchy(params?: {
-  shopId?: number;
-  boxNumber?: string;
-  rackNumber?: string;
-  company?: string;
-  model?: string;
-  search?: string;
-  includeZero?: boolean;
-}) {
-  return api.get<ApiEnvelope<BoxHierarchyData>>("/inventory/boxes/hierarchy", { params });
-}
-
-export function listStorageLocations(shopId?: number) {
-  return api.get<ApiEnvelope<StorageBox[]>>("/inventory/storage-locations", {
-    params: shopId ? { shopId } : undefined,
-  });
-}
-
-export function createStorageBox(payload: {
-  shopId?: number;
-  boxNumber: string;
-  label?: string;
-  racks?: string[];
-}) {
-  return api.post<ApiEnvelope<StorageBox>>("/inventory/storage-boxes", payload);
-}
-
-export function createStorageRack(payload: {
-  shopId?: number;
-  boxNumber: string;
-  rackNumber: string;
-  label?: string;
-}) {
-  return api.post<ApiEnvelope<StorageRack>>("/inventory/storage-racks", payload);
-}
-
-export function listProductGroups(params?: { status?: string; search?: string }) {
-  return api.get<ApiEnvelope<ProductGroup[]>>("/inventory/product-groups", { params });
-}
-
-export function createProductGroup(payload: { name: string; code?: string; description?: string }) {
-  return api.post<ApiEnvelope<ProductGroup>>("/inventory/product-groups", payload);
-}
-
-export function updateProductGroup(id: number, payload: Partial<ProductGroup>) {
-  return api.put<ApiEnvelope<ProductGroup>>(`/inventory/product-groups/${id}`, payload);
-}
-
-export function deleteProductGroup(id: number) {
-  return api.delete<ApiEnvelope<any>>(`/inventory/product-groups/${id}`);
-}
-
-export function allocateBoxStock(payload: {
-  shopId?: number;
-  productId: number;
-  allocations: Array<{ boxNumber: string; rackNumber?: string; quantity: number }>;
-}) {
-  return api.post<ApiEnvelope<ProductBoxStock[]>>("/inventory/boxes/allocate", payload);
-}
-
-export function transferBoxStock(payload: {
-  shopId?: number;
-  productId: number;
-  fromBox: string;
-  fromRack?: string;
-  toBox: string;
-  toRack?: string;
-  quantity: number;
-  notes?: string;
-}) {
-  return api.post<ApiEnvelope<any>>("/inventory/boxes/transfer", payload);
-}
-
-export function listBoxMovements(params?: { shopId?: number; productId?: number; boxNumber?: string; limit?: number }) {
-  return api.get<ApiEnvelope<BoxMovement[]>>("/inventory/boxes/movements", { params });
 }
 

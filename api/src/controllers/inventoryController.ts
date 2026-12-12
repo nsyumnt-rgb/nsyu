@@ -10,7 +10,7 @@ import { ILIKE } from "../utils/dbLike";
 const DIRECT_ENTRY_TYPES: MovementType[] = ["purchase", "sale", "customer_return", "damage", "adjustment"];
 
 export async function recordMovement(req: Request, res: Response) {
-  const { productId, type, quantity, notes, boxNumber, rackNumber } = req.body;
+  const { productId, type, quantity, notes } = req.body;
 
   if (!productId || !type || quantity === undefined) {
     return res.status(400).json({ success: false, message: "productId, type and quantity are required" });
@@ -71,8 +71,6 @@ export async function recordMovement(req: Request, res: Response) {
         req.body.expectedStock !== undefined && req.body.expectedStock !== null && Number.isFinite(Number(req.body.expectedStock))
           ? Number(req.body.expectedStock)
           : undefined,
-      boxNumber: boxNumber || req.body.box_number || null,
-      rackNumber: rackNumber || req.body.rack_number || null,
     });
     return res.status(201).json({ success: true, data: movement });
   } catch (err: any) {

@@ -1,8 +1,6 @@
 import { Transaction } from "sequelize";
 import { sequelize, ProductStock, InventoryTransaction } from "../models";
 import { MovementType } from "../models/InventoryTransaction";
-import { syncBoxOnStockChange } from "./boxStock";
-import type { BoxMovementType } from "../models/BoxMovement";
 
 interface RecordMovementParams {
   ownerId: number;
@@ -19,8 +17,6 @@ interface RecordMovementParams {
   externalTransaction?: Transaction; // pass in when this call must be atomic with other writes (e.g. a transfer's two legs)
   /** The stock the caller based this change on. If the real stock differs, the change is refused (409) instead of applied to a stale base. */
   expectedCurrent?: number;
-  boxNumber?: string | null;
-  rackNumber?: string | null;
 }
 
 const DECREASING_TYPES: MovementType[] = [
@@ -77,8 +73,6 @@ export async function recordStockMovement(params: RecordMovementParams) {
     allowNegative = false,
     externalTransaction,
     expectedCurrent,
-    boxNumber,
-    rackNumber,
   } = params;
 
   const run = async (t: Transaction) => {
@@ -150,39 +144,9 @@ export async function recordStockMovement(params: RecordMovementParams) {
         notes: notes ?? null,
         actor_type: actorType,
         actor_id: actorId,
-        box_number: boxNumber ? String(boxNumber).trim().toUpperCase() : null,
-        rack_number: rackNumber ? String(rackNumber).trim().toUpperCase() : null,
       },
       { transaction: t }
     );
-
-    const boxMoveType: BoxMovementType =
-      type === "opening"
-        ? "opening"
-        : type === "purchase" || type === "purchase_in"
-        ? "purchase"
-        : type === "sale" || type === "sale_out"
-        ? "sale"
-        : type === "customer_return" || type === "sale_reversal"
-        ? "sale_return"
-        : "adjustment";
-
-    await syncBoxOnStockChange({
-      ownerId,
-      shopId,
-      productId,
-      boxNumber,
-      rackNumber,
-      type: boxMoveType,
-      signedQuantity,
-      actorType,
-      actorId,
-      referenceType,
-      referenceId,
-      notes,
-      allowNegative: allowNegative || type === "sale" || type === "sale_reversal" || type === "customer_return",
-      transaction: t,
-    });
 
     return { stock, transaction: txn };
   };

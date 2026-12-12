@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { listProducts } from "../api/products";
-import { getCompatibleProductsForModel, listMobileModels } from "../api/inventory";
 import { useProductAutoRefresh } from "../hooks/useProductAutoRefresh";
 import LastRefreshed from "../components/LastRefreshed";
 import { isPosVisible } from "../utils/productVisibility";
@@ -13,7 +12,7 @@ import { useAuthStore } from "../store/authStore";
 import RequireModule from "../components/RequireModule";
 import ProductItemIcon from "../components/ProductItemIcon";
 import ViewProductItemModal from "../components/ViewProductItemModal";
-import type { MobileModel, Product, Sale } from "../types";
+import type { Product, Sale } from "../types";
 import Cart from "./Cart";
 import ReceivePaymentModal from "../components/ReceivePaymentModal";
 import CashRegisterModal from "../components/CashRegisterModal";
@@ -72,9 +71,6 @@ function BillingInner() {
 
   const [searchQuery, setSearchQuery] = useState("");
   const [category, setCategory] = useState("all");
-  const [mobileModels, setMobileModels] = useState<MobileModel[]>([]);
-  const [selectedModelId, setSelectedModelId] = useState<string>("");
-  const [compatibleProductIds, setCompatibleProductIds] = useState<number[] | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
 
   // Price Source: Selling Price (Counter) vs Live Price (Online)
@@ -201,22 +197,7 @@ function BillingInner() {
 
   useEffect(() => {
     loadData();
-    listMobileModels({ status: "active" }).then((r) => setMobileModels(r.data?.data || [])).catch(() => {});
   }, [shopId, activeShop?.id]);
-
-  useEffect(() => {
-    if (!selectedModelId) {
-      setCompatibleProductIds(null);
-      return;
-    }
-    const targetShopId = shopId || activeShop?.id;
-    getCompatibleProductsForModel(Number(selectedModelId), targetShopId || undefined)
-      .then((res) => {
-        const prods = res.data?.data?.products || [];
-        setCompatibleProductIds(prods.map((p) => p.id));
-      })
-      .catch(() => setCompatibleProductIds([]));
-  }, [selectedModelId, shopId, activeShop?.id]);
 
   // Quietly fetch the latest product details on the shop's refresh timer
   // (Settings → Shop → Product Auto-Refresh). The cart is not touched.
@@ -309,12 +290,7 @@ function BillingInner() {
         ? Number(p.live_price)
         : Number(p.selling_price || 0);
 
-    const activeModel = mobileModels.find((m) => String(m.id) === selectedModelId);
-    const defaultBox = p.boxStocks?.find((b) => Number(b.quantity) > 0);
-    addItem(p, qty, rate, {
-      ...(activeModel ? { mobileModelId: activeModel.id, mobileModelName: activeModel.name } : {}),
-      ...(defaultBox ? { boxNumber: defaultBox.box_number, rackNumber: defaultBox.rack_number } : {}),
-    });
+    addItem(p, qty, rate);
     setToast({
       type: "success",
       title: `Added "${p.name}" to Cart`,
@@ -372,7 +348,6 @@ function BillingInner() {
   const q = searchQuery.trim().toLowerCase();
   const filteredProducts = products.filter((p) => {
     if (category !== "all" && p.category?.name !== category) return false;
-    if (compatibleProductIds !== null && !compatibleProductIds.includes(p.id)) return false;
     if (!q) return true;
     return (
       p.name.toLowerCase().includes(q) ||
@@ -577,22 +552,6 @@ function BillingInner() {
           />
         </div>
         <div className="flex flex-wrap gap-3">
-          <select
-            value={selectedModelId}
-            onChange={(e) => setSelectedModelId(e.target.value)}
-            className="input h-12 lg:w-64 font-semibold text-emerald-900 bg-emerald-50/50 border-emerald-300"
-            aria-label="Compatible Mobile Model"
-            title="Select a mobile model to filter compatible glasses, covers & accessories (shared SKU stock)"
-          >
-            <option value="">
-              {mobileModels.length > 0 ? "📱 Filter by Mobile Model" : "📱 Mobile Model (None added)"}
-            </option>
-            {mobileModels.map((m) => (
-              <option key={m.id} value={String(m.id)}>
-                {m.brand} {m.name}
-              </option>
-            ))}
-          </select>
           <select
             value={category}
             onChange={(e) => setCategory(e.target.value)}

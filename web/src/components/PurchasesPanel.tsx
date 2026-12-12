@@ -38,10 +38,8 @@ export default function PurchasesPanel({
       rate: string;
       discountAmount: string;
       taxPercent: string;
-      boxNumber: string;
-      rackNumber: string;
     }>
-  >([{ productId: "", quantity: "1", rate: "", discountAmount: "0", taxPercent: "0", boxNumber: "", rackNumber: "" }]);
+  >([{ productId: "", quantity: "1", rate: "", discountAmount: "0", taxPercent: "0" }]);
   const [saving, setSaving] = useState(false);
 
   async function loadAll() {
@@ -112,15 +110,13 @@ export default function PurchasesPanel({
           rate: Number(l.rate || 0),
           discountAmount: Number(l.discountAmount || 0),
           taxPercent: Number(l.taxPercent || 0),
-          boxNumber: l.boxNumber.trim() || undefined,
-          rackNumber: l.rackNumber.trim() || undefined,
         })),
       });
       setToast(`Purchase ${res.data?.data?.purchase_number || ""} confirmed and stock updated!`);
       setInvoiceNumber("");
       setPaidAmount("0");
       setNotes("");
-      setLines([{ productId: "", quantity: "1", rate: "", discountAmount: "0", taxPercent: "0", boxNumber: "", rackNumber: "" }]);
+      setLines([{ productId: "", quantity: "1", rate: "", discountAmount: "0", taxPercent: "0" }]);
       loadAll();
       onStockChanged?.();
     } catch (err) {
@@ -213,7 +209,7 @@ export default function PurchasesPanel({
         <div className="space-y-2">
           <div className="text-[11px] font-bold uppercase text-slate-500">Purchase Items &amp; Box Allocation</div>
           {lines.map((line, idx) => (
-            <div key={idx} className="grid grid-cols-2 sm:grid-cols-8 gap-2 items-center p-2.5 rounded-xl bg-slate-50/70 border border-slate-200">
+            <div key={idx} className="grid grid-cols-2 sm:grid-cols-6 gap-2 items-center p-2.5 rounded-xl bg-slate-50/70 border border-slate-200">
               <select
                 required
                 value={line.productId}
@@ -236,10 +232,8 @@ export default function PurchasesPanel({
               <input type="number" min="1" required placeholder="Qty *" value={line.quantity} onChange={(e) => setLines((prev) => prev.map((l, i) => (i === idx ? { ...l, quantity: e.target.value } : l)))} className="px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 bg-white" />
               <input type="number" min="0" step="0.01" required placeholder="Rate ₹ *" value={line.rate} onChange={(e) => setLines((prev) => prev.map((l, i) => (i === idx ? { ...l, rate: e.target.value } : l)))} className="px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 bg-white" />
               <input type="number" min="0" step="0.01" placeholder="Disc ₹" value={line.discountAmount} onChange={(e) => setLines((prev) => prev.map((l, i) => (i === idx ? { ...l, discountAmount: e.target.value } : l)))} className="px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 bg-white" />
-              <input type="number" min="0" step="0.1" placeholder="Tax %" value={line.taxPercent} onChange={(e) => setLines((prev) => prev.map((l, i) => (i === idx ? { ...l, taxPercent: e.target.value } : l)))} className="px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 bg-white" />
-              <input type="text" placeholder="Box #" value={line.boxNumber} onChange={(e) => setLines((prev) => prev.map((l, i) => (i === idx ? { ...l, boxNumber: e.target.value } : l)))} className="px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 bg-white uppercase font-mono" />
               <div className="flex gap-1">
-                <input type="text" placeholder="Rack #" value={line.rackNumber} onChange={(e) => setLines((prev) => prev.map((l, i) => (i === idx ? { ...l, rackNumber: e.target.value } : l)))} className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 bg-white uppercase font-mono" />
+                <input type="number" min="0" step="0.1" placeholder="Tax %" value={line.taxPercent} onChange={(e) => setLines((prev) => prev.map((l, i) => (i === idx ? { ...l, taxPercent: e.target.value } : l)))} className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 bg-white" />
                 {lines.length > 1 && (
                   <button type="button" onClick={() => setLines((prev) => prev.filter((_, i) => i !== idx))} className="px-2 text-rose-600 font-bold">✕</button>
                 )}
@@ -249,7 +243,7 @@ export default function PurchasesPanel({
           <div className="flex items-center justify-between pt-2">
             <button
               type="button"
-              onClick={() => setLines((prev) => [...prev, { productId: "", quantity: "1", rate: "", discountAmount: "0", taxPercent: "0", boxNumber: "", rackNumber: "" }])}
+              onClick={() => setLines((prev) => [...prev, { productId: "", quantity: "1", rate: "", discountAmount: "0", taxPercent: "0" }])}
               className="text-xs font-bold text-emerald-700 hover:underline cursor-pointer"
             >
               + Add Line Item

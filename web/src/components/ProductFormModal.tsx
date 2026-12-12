@@ -1,11 +1,10 @@
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { createProduct, updateProduct } from "../api/products";
-import { listMobileModels } from "../api/inventory";
 import { listSuppliers } from "../api/suppliers";
 import { apiErrorMessage } from "../api/client";
 import { PRODUCT_UNITS, resolveCategoryDef } from "../utils/mobileCategories";
-import type { Category, MobileModel, Product, Supplier } from "../types";
+import type { Category, Product, Supplier } from "../types";
 
 interface Props {
   open: boolean;
@@ -19,9 +18,7 @@ interface Props {
 export default function ProductFormModal({ open, onClose, onSaved, categories, shopId, editProduct }: Props) {
   const isEdit = Boolean(editProduct);
 
-  const [mobileModels, setMobileModels] = useState<MobileModel[]>([]);
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
-  const [modelSearch, setModelSearch] = useState("");
 
   const [name, setName] = useState("");
   const [productCode, setProductCode] = useState("");
@@ -38,19 +35,15 @@ export default function ProductFormModal({ open, onClose, onSaved, categories, s
   const [minStock, setMinStock] = useState("5");
   const [maxStock, setMaxStock] = useState("");
   const [supplierId, setSupplierId] = useState("");
-  const [boxNumber, setBoxNumber] = useState("");
-  const [rackNumber, setRackNumber] = useState("");
   const [status, setStatus] = useState<"active" | "inactive">("active");
   const [description, setDescription] = useState("");
   const [categoryAttributes, setCategoryAttributes] = useState<Record<string, any>>({});
-  const [selectedModelIds, setSelectedModelIds] = useState<number[]>([]);
 
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!open) return;
-    listMobileModels({ status: "active" }).then((r) => setMobileModels(r.data?.data || [])).catch(() => {});
     listSuppliers().then((r) => setSuppliers(r.data?.data || [])).catch(() => {});
 
     if (editProduct) {
@@ -69,12 +62,9 @@ export default function ProductFormModal({ open, onClose, onSaved, categories, s
       setMinStock(String(editProduct.min_stock ?? 5));
       setMaxStock(editProduct.max_stock ? String(editProduct.max_stock) : "");
       setSupplierId(editProduct.supplier_id ? String(editProduct.supplier_id) : "");
-      setBoxNumber("");
-      setRackNumber("");
       setStatus(editProduct.status === "inactive" ? "inactive" : "active");
       setDescription(editProduct.description || "");
       setCategoryAttributes(editProduct.category_attributes || {});
-      setSelectedModelIds((editProduct.compatibleModels || []).map((m) => m.id));
     } else {
       setName("");
       setProductCode("");
@@ -91,12 +81,9 @@ export default function ProductFormModal({ open, onClose, onSaved, categories, s
       setMinStock("5");
       setMaxStock("");
       setSupplierId("");
-      setBoxNumber("");
-      setRackNumber("");
       setStatus("active");
       setDescription("");
       setCategoryAttributes({});
-      setSelectedModelIds([]);
     }
     setError(null);
   }, [open, editProduct]);
@@ -108,14 +95,6 @@ export default function ProductFormModal({ open, onClose, onSaved, categories, s
   const ppNum = Number(purchasePrice || 0);
   const spNum = Number(sellingPrice || 0);
   const marginPct = spNum > 0 ? (((spNum - ppNum) / spNum) * 100).toFixed(1) : "0.0";
-
-  const filteredModels = mobileModels.filter(
-    (m) => !modelSearch.trim() || m.name.toLowerCase().includes(modelSearch.toLowerCase()) || m.brand.toLowerCase().includes(modelSearch.toLowerCase())
-  );
-
-  function toggleModel(id: number) {
-    setSelectedModelIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
-  }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -153,7 +132,6 @@ export default function ProductFormModal({ open, onClose, onSaved, categories, s
         status,
         description: description.trim() || undefined,
         category_attributes: categoryAttributes,
-        compatible_model_ids: selectedModelIds,
       };
 
       if (isEdit && editProduct) {
@@ -163,8 +141,6 @@ export default function ProductFormModal({ open, onClose, onSaved, categories, s
         if (shopId && qty > 0) {
           payload.opening_stock = { shopId, quantity: qty };
         }
-        if (boxNumber.trim()) payload.box_number = boxNumber.trim();
-        if (rackNumber.trim()) payload.rack_number = rackNumber.trim();
         await createProduct(payload);
       }
       onSaved();
@@ -186,7 +162,7 @@ export default function ProductFormModal({ open, onClose, onSaved, categories, s
             <h3 className="text-base font-black text-slate-900">
               {isEdit ? `Edit Product: ${editProduct?.name}` : "Add New Mobile Shop Product"}
             </h3>
-            <p className="text-xs text-slate-500">Unified Product Master with dynamic category attributes &amp; mobile model compatibility.</p>
+            <p className="text-xs text-slate-500">Unified Product Master with dynamic category attributes.</p>
           </div>
           <button type="button" onClick={onClose} className="w-8 h-8 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold cursor-pointer">
             ✕
@@ -299,18 +275,6 @@ export default function ProductFormModal({ open, onClose, onSaved, categories, s
                 ))}
               </select>
             </div>
-            {!isEdit && (
-              <>
-                <div>
-                  <label className="block font-bold text-slate-700 mb-1">Initial Box Number</label>
-                  <input type="text" value={boxNumber} onChange={(e) => setBoxNumber(e.target.value)} placeholder="e.g. B1" className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white uppercase font-mono" />
-                </div>
-                <div>
-                  <label className="block font-bold text-slate-700 mb-1">Rack Number</label>
-                  <input type="text" value={rackNumber} onChange={(e) => setRackNumber(e.target.value)} placeholder="e.g. R1" className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white uppercase font-mono" />
-                </div>
-              </>
-            )}
             <div>
               <label className="block font-bold text-slate-700 mb-1">Show / Hide Status</label>
               <select value={status} onChange={(e) => setStatus(e.target.value as any)} className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white">
@@ -355,48 +319,6 @@ export default function ProductFormModal({ open, onClose, onSaved, categories, s
                   </div>
                 ))}
               </div>
-            </div>
-          )}
-
-          {/* Mobile Model Compatibility (Shown for Glass, Folder, Accessories, or any compatible category) */}
-          {(categoryDef?.supportsCompatibility || selectedModelIds.length > 0) && (
-            <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-2.5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <div className="font-black text-slate-900">Compatible Mobile Models ({selectedModelIds.length} selected)</div>
-                  <div className="text-[11px] text-slate-500">Stock stays shared at the SKU level across all compatible models.</div>
-                </div>
-                <input
-                  type="text"
-                  value={modelSearch}
-                  onChange={(e) => setModelSearch(e.target.value)}
-                  placeholder="Filter models..."
-                  className="px-3 py-1.5 rounded-xl border border-slate-200 bg-white text-xs w-48"
-                />
-              </div>
-              {filteredModels.length === 0 ? (
-                <div className="text-slate-400 text-[11px]">No active mobile models found. Add models in the Mobile Models tab.</div>
-              ) : (
-                <div className="flex flex-wrap gap-1.5 max-h-36 overflow-y-auto pt-1">
-                  {filteredModels.map((m) => {
-                    const active = selectedModelIds.includes(m.id);
-                    return (
-                      <button
-                        key={m.id}
-                        type="button"
-                        onClick={() => toggleModel(m.id)}
-                        className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition cursor-pointer ${
-                          active
-                            ? "bg-emerald-700 text-white border-emerald-700"
-                            : "bg-white text-slate-700 border-slate-200 hover:bg-emerald-50"
-                        }`}
-                      >
-                        {active ? "✓ " : ""}{m.name}
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
             </div>
           )}
 

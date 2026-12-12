@@ -5,7 +5,6 @@ import { useCallback, useEffect, useMemo, useState, memo, startTransition } from
 import { createPortal } from "react-dom";
 import {
   getInventoryHistory,
-  listMobileModels,
   recordMovement,
   type DirectMovementType,
 } from "../api/inventory";
@@ -19,7 +18,7 @@ import { apiErrorMessage, resolveAssetUrl } from "../api/client";
 import { useAuthStore } from "../store/authStore";
 import { usePosStore } from "../store/posStore";
 import { getCategoryAlias } from "../utils/categoryAlias";
-import type { Category, InventoryTransaction, MobileModel, Product, ProductVisibility } from "../types";
+import type { Category, InventoryTransaction, Product, ProductVisibility } from "../types";
 import VisibilityBadge from "../components/VisibilityBadge";
 import ProductItemIcon from "../components/ProductItemIcon";
 import { VISIBILITY_META, effectiveVisibility, isPosVisible, visibilityPatch } from "../utils/productVisibility";
@@ -27,8 +26,6 @@ import ProductPhotos from "../components/ProductPhotos";
 import { sortProductImages } from "../utils/productImages";
 import ProductImportWizardModal from "../components/ProductImportWizardModal";
 import ProductFormModal from "../components/ProductFormModal";
-import MobileModelsPanel from "../components/MobileModelsPanel";
-import BoxStockPanel from "../components/BoxStockPanel";
 import PurchasesPanel from "../components/PurchasesPanel";
 
 // Helper for formatting INR currency
@@ -177,13 +174,12 @@ export default function Inventory({
   const [products, setProducts] = useState<Product[]>([]);
   const effectiveShopId = shopId || activeShop?.id || (products[0]?.stocks?.[0]?.shop_id ?? undefined);
   const [categories, setCategories] = useState<Category[]>([]);
-  const [mobileModels, setMobileModels] = useState<MobileModel[]>([]);
   const [history, setHistory] = useState<InventoryTransaction[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   // Unified Inventory Section Tabs
-  const [inventorySection, setInventorySection] = useState<"catalog" | "models" | "boxes" | "purchases">("catalog");
+  const [inventorySection, setInventorySection] = useState<"catalog" | "purchases">("catalog");
 
   // Filters: All Products, Low Stock, Out of Stock, Stock Movement
   const [activeFilter, setActiveFilter] = useState<
@@ -191,7 +187,6 @@ export default function Inventory({
   >("All");
   const [searchQuery, setSearchQuery] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("All");
-  const [modelFilter, setModelFilter] = useState("All");
   const [sortBy, setSortBy] = useState<"recent" | "name_asc" | "stock_asc" | "stock_desc" | "price_desc" | "value_desc">("recent");
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
@@ -271,17 +266,15 @@ export default function Inventory({
     setLoading(true);
     setError(null);
     try {
-      const [prodRes, catRes, histRes, modelRes] = await Promise.all([
+      const [prodRes, catRes, histRes] = await Promise.all([
         listProducts({ shopId: effectiveShopId || undefined } as any),
         listCategories(),
         getInventoryHistory({ limit: 120 }),
-        listMobileModels({ status: "active" }).catch(() => ({ data: { data: [] as MobileModel[] } })),
       ]);
       setProducts(prodRes.data?.data || []);
       productRefresh.markRefreshed();
       setCategories(catRes.data?.data || []);
       setHistory(histRes.data?.data || []);
-      setMobileModels(modelRes.data?.data || []);
     } catch (err: any) {
       setError(apiErrorMessage(err, "Failed to load inventory"));
     } finally {
@@ -374,11 +367,6 @@ export default function Inventory({
 
       if (categoryFilter !== "All" && p.category?.name !== categoryFilter) return false;
 
-      if (modelFilter !== "All") {
-        const compatIds = (p.compatibleModels || []).map((m) => String(m.id));
-        if (!compatIds.includes(modelFilter)) return false;
-      }
-
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase();
         const mName = p.name.toLowerCase().includes(q);
@@ -387,13 +375,7 @@ export default function Inventory({
         const mBrand = p.brand?.toLowerCase().includes(q);
         const mCode = p.product_code?.toLowerCase().includes(q);
         const mAttrModel = String(p.category_attributes?.model || "").toLowerCase().includes(q);
-        const mCompat = (p.compatibleModels || []).some((m) =>
-          `${m.brand} ${m.name} ${m.model_code || ""}`.toLowerCase().includes(q)
-        );
-        const mBoxRack = (p.boxStocks || []).some((b) =>
-          `${b.box_number} ${b.rack_number || ""}`.toLowerCase().includes(q)
-        );
-        if (!mName && !mSku && !mBarcode && !mBrand && !mCode && !mAttrModel && !mCompat && !mBoxRack) return false;
+        if (!mName && !mSku && !mBarcode && !mBrand && !mCode && !mAttrModel) return false;
       }
       return true;
     });
@@ -410,11 +392,11 @@ export default function Inventory({
       );
     }
     return list.sort(byRecentChange);
-  }, [products, activeFilter, categoryFilter, modelFilter, searchQuery, sortBy, getProductStock]);
+  }, [products, activeFilter, categoryFilter, searchQuery, sortBy, getProductStock]);
 
   useEffect(() => {
     setPage(1);
-  }, [activeFilter, categoryFilter, modelFilter, searchQuery, sortBy, pageSize]);
+  }, [activeFilter, categoryFilter, searchQuery, sortBy, pageSize]);
 
   const totalPages = Math.max(1, Math.ceil(filteredProducts.length / pageSize));
   const paginatedProducts = useMemo(
@@ -1182,8 +1164,6 @@ export default function Inventory({
       <div className="flex items-center gap-1.5 p-1 bg-slate-100 rounded-2xl w-full sm:w-fit overflow-x-auto">
         {[
           { id: "catalog", label: "📦 Unified Stock & Catalog" },
-          { id: "models", label: "📱 Mobile Models & Compatibility" },
-          { id: "boxes", label: "🗄️ Box & Rack Stock" },
           { id: "purchases", label: "🧾 Purchases & Stock-In" },
         ].map((t) => (
           <button
@@ -1201,8 +1181,6 @@ export default function Inventory({
         ))}
       </div>
 
-      {inventorySection === "models" && <MobileModelsPanel shopId={effectiveShopId} />}
-      {inventorySection === "boxes" && <BoxStockPanel products={products} shopId={effectiveShopId} onChanged={loadData} />}
       {inventorySection === "purchases" && <PurchasesPanel products={products} shopId={effectiveShopId} onStockChanged={loadData} />}
 
       {inventorySection === "catalog" && (
@@ -1526,21 +1504,7 @@ export default function Inventory({
             </div>
           )}
 
-          {/* Search Input + Model Filter + Sort */}
-          {activeFilter !== "Stock Movement" && (
-            <select
-              value={modelFilter}
-              onChange={(e) => setModelFilter(e.target.value)}
-              className="px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 outline-none shrink-0 max-w-[170px]"
-              title="Filter by compatible mobile model"
-            >
-              <option value="All">All Mobile Models</option>
-              {mobileModels.map((m) => (
-                <option key={m.id} value={String(m.id)}>{m.name}</option>
-              ))}
-            </select>
-          )}
-
+          {/* Search Input + Sort */}
           {activeFilter !== "Stock Movement" && (
             <select
               value={sortBy}
@@ -2528,30 +2492,6 @@ export default function Inventory({
                             Min Alert: {viewProduct.min_stock ?? 5} units
                           </span>
                         </div>
-                        {viewProduct.compatibleModels && viewProduct.compatibleModels.length > 0 && (
-                          <div className="pt-2 border-t border-emerald-200/70">
-                            <div className="text-[10px] font-bold uppercase text-emerald-900 mb-1">Compatible Mobile Models (Shared SKU Stock)</div>
-                            <div className="flex flex-wrap gap-1">
-                              {viewProduct.compatibleModels.map((m) => (
-                                <span key={m.id} className="px-2 py-0.5 rounded-md bg-white border border-emerald-200 text-emerald-800 text-[10px] font-bold">
-                                  {m.name}
-                                </span>
-                              ))}
-                            </div>
-                          </div>
-                        )}
-                        {viewProduct.boxStocks && viewProduct.boxStocks.length > 0 && (
-                          <div className="pt-2 border-t border-emerald-200/70">
-                            <div className="text-[10px] font-bold uppercase text-emerald-900 mb-1">Box &amp; Rack Breakdown</div>
-                            <div className="flex flex-wrap gap-1.5">
-                              {viewProduct.boxStocks.map((b) => (
-                                <span key={b.id} className="px-2 py-0.5 rounded-md bg-white border border-slate-200 text-slate-700 text-[10px] font-mono font-bold">
-                                  Box {b.box_number}{b.rack_number ? `/${b.rack_number}` : ""}: {b.quantity}
-                                </span>
-                              ))}
-                            </div>
-                          </div>
-                        )}
                         {viewProduct.category_attributes && Object.keys(viewProduct.category_attributes).length > 0 && (
                           <div className="pt-2 border-t border-emerald-200/70">
                             <div className="text-[10px] font-bold uppercase text-emerald-900 mb-1">Specifications</div>

@@ -97,15 +97,3 @@ export function getDemandForecastApi(params?: { shopId?: number }) {
 export function getSalesHeatmapApi(params?: { shopId?: number }) {
   return api.get<ApiEnvelope<SalesHeatmapData>>("/reports/sales-heatmap", { params });
 }
-
-export function getMobileInventoryReport(params?: ReportParams & {
-  categoryId?: number;
-  brand?: string;
-  productId?: number;
-  sku?: string;
-  mobileModelId?: number;
-  supplierId?: number;
-  stockStatus?: string;
-}) {
-  return api.get<ApiEnvelope<any>>("/reports/mobile-inventory", { params });
-}
