@@ -28,6 +28,7 @@ interface ProductAttributes {
   barcode?: string;
   category_id?: number | null;
   subcategory_id?: number | null;
+  product_group_id?: number | null;
   brand?: string;
   unit?: string;
   description?: string;
@@ -59,6 +60,7 @@ interface ProductCreationAttributes
     | "barcode"
     | "category_id"
     | "subcategory_id"
+    | "product_group_id"
     | "brand"
     | "unit"
     | "description"
@@ -88,6 +90,7 @@ export class Product
   public barcode?: string;
   public category_id?: number | null;
   public subcategory_id?: number | null;
+  public product_group_id?: number | null;
   public brand?: string;
   public unit?: string;
   public description?: string;
@@ -120,6 +123,7 @@ Product.init(
     barcode: { type: DataTypes.STRING(60) },
     category_id: { type: DataTypes.INTEGER, allowNull: true },
     subcategory_id: { type: DataTypes.INTEGER, allowNull: true },
+    product_group_id: { type: DataTypes.INTEGER, allowNull: true },
     brand: { type: DataTypes.STRING(100) },
     unit: { type: DataTypes.STRING(20), allowNull: false, defaultValue: "PCS" },
     description: { type: DataTypes.TEXT },
@@ -150,6 +154,7 @@ Product.init(
       { unique: true, fields: ["owner_id", "sku"] },
       { fields: ["owner_id"] },
       { fields: ["category_id"] },
+      { fields: ["product_group_id"] },
       { fields: ["supplier_id"] },
       { fields: ["reference_code"] },
     ],

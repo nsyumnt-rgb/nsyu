@@ -58,6 +58,9 @@ import { ProductMobileModel } from "./ProductMobileModel";
 import { ProductBoxStock } from "./ProductBoxStock";
 import { BoxMovement } from "./BoxMovement";
 import { ProductImportHistory } from "./ProductImportHistory";
+import { StorageBox } from "./StorageBox";
+import { StorageRack } from "./StorageRack";
+import { ProductGroup } from "./ProductGroup";
 
 /* ---------------- Owner ---------------- */
 Owner.hasMany(Shop, { foreignKey: "owner_id", as: "shops" });
@@ -319,6 +322,29 @@ ProductImportHistory.belongsTo(Owner, { foreignKey: "owner_id", as: "owner" });
 Shop.hasMany(ProductImportHistory, { foreignKey: "shop_id", as: "importHistories" });
 ProductImportHistory.belongsTo(Shop, { foreignKey: "shop_id", as: "shop" });
 
+/* ---------------- Box -> Rack -> Product Group (Company) -> Model Group Hierarchy ---------------- */
+Owner.hasMany(StorageBox, { foreignKey: "owner_id", as: "storageBoxes" });
+StorageBox.belongsTo(Owner, { foreignKey: "owner_id", as: "owner" });
+Shop.hasMany(StorageBox, { foreignKey: "shop_id", as: "storageBoxes" });
+StorageBox.belongsTo(Shop, { foreignKey: "shop_id", as: "shop" });
+
+StorageBox.hasMany(StorageRack, { foreignKey: "box_id", as: "racks" });
+StorageRack.belongsTo(StorageBox, { foreignKey: "box_id", as: "box" });
+Shop.hasMany(StorageRack, { foreignKey: "shop_id", as: "storageRacks" });
+StorageRack.belongsTo(Shop, { foreignKey: "shop_id", as: "shop" });
+
+StorageBox.hasMany(ProductBoxStock, { foreignKey: "box_id", as: "boxStocks" });
+ProductBoxStock.belongsTo(StorageBox, { foreignKey: "box_id", as: "storageBox" });
+StorageRack.hasMany(ProductBoxStock, { foreignKey: "rack_id", as: "boxStocks" });
+ProductBoxStock.belongsTo(StorageRack, { foreignKey: "rack_id", as: "storageRack" });
+
+Owner.hasMany(ProductGroup, { foreignKey: "owner_id", as: "productGroups" });
+ProductGroup.belongsTo(Owner, { foreignKey: "owner_id", as: "owner" });
+ProductGroup.hasMany(MobileModel, { foreignKey: "product_group_id", as: "modelGroups" });
+MobileModel.belongsTo(ProductGroup, { foreignKey: "product_group_id", as: "productGroup" });
+ProductGroup.hasMany(Product, { foreignKey: "product_group_id", as: "products" });
+Product.belongsTo(ProductGroup, { foreignKey: "product_group_id", as: "productGroup" });
+
 Product.belongsTo(Supplier, { foreignKey: "supplier_id", as: "supplier" });
 Supplier.hasMany(Product, { foreignKey: "supplier_id", as: "products" });
 
@@ -390,4 +416,7 @@ export {
   ProductBoxStock,
   BoxMovement,
   ProductImportHistory,
+  StorageBox,
+  StorageRack,
+  ProductGroup,
 };

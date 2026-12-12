@@ -175,14 +175,101 @@ export interface CategoryAttributeField {
   placeholder?: string;
 }
 
+export interface ProductGroup {
+  id: number;
+  owner_id: number;
+  name: string;
+  code?: string | null;
+  description?: string | null;
+  status: "active" | "inactive";
+  model_count?: number;
+  product_count?: number;
+  modelGroups?: MobileModel[];
+}
+
+export interface StorageRack {
+  id: number;
+  owner_id: number;
+  shop_id: number;
+  box_id: number;
+  rack_number: string;
+  label?: string | null;
+  status: "active" | "inactive";
+}
+
+export interface StorageBox {
+  id: number;
+  owner_id: number;
+  shop_id: number;
+  box_number: string;
+  label?: string | null;
+  status: "active" | "inactive";
+  racks?: StorageRack[];
+}
+
+export interface BoxHierarchyData {
+  boxes: Array<{
+    box_number: string;
+    label?: string | null;
+    total_units: number;
+    racks: Array<{
+      rack_number: string;
+      total_units: number;
+      companies: Array<{
+        company_name: string;
+        total_units: number;
+        models: Array<{
+          model_name: string;
+          total_units: number;
+          items: Array<{
+            box_stock_id: number;
+            product_id: number;
+            product_name: string;
+            sku: string;
+            category: string;
+            unit: string;
+            box_quantity: number;
+            total_sku_stock: number;
+            selling_price: number;
+            purchase_price: number;
+          }>;
+        }>;
+      }>;
+    }>;
+  }>;
+  flatRows: Array<{
+    box_number: string;
+    rack_number: string;
+    company: string;
+    model_group: string;
+    product_id: number;
+    product_name: string;
+    sku: string;
+    category: string;
+    unit: string;
+    box_quantity: number;
+    total_sku_stock: number;
+  }>;
+  stats: {
+    totalBoxes: number;
+    totalRacks: number;
+    totalCompanies: number;
+    totalModels: number;
+    totalProducts: number;
+    totalUnits: number;
+  };
+}
+
 export interface MobileModel {
   id: number;
   owner_id: number;
+  product_group_id?: number | null;
   brand: string;
   name: string;
   model_code?: string | null;
   status: "active" | "inactive";
   compatible_product_count?: number;
+  productGroup?: ProductGroup;
   created_at?: string;
   updated_at?: string;
 }
@@ -309,6 +396,7 @@ export interface Product {
   subcategory_id?: number | null;
   category?: Category;
   subcategory?: Subcategory;
+  product_group_id?: number | null;
   brand?: string;
   unit?: string;
   description?: string;

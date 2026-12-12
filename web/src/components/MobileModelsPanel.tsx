@@ -1,20 +1,29 @@
 import { useEffect, useState } from "react";
 import {
   createMobileModel,
+  createProductGroup,
   deleteMobileModel,
+  deleteProductGroup,
   getCompatibleProductsForModel,
   listMobileModels,
+  listProductGroups,
   updateMobileModel,
 } from "../api/inventory";
 import { apiErrorMessage } from "../api/client";
-import type { MobileModel, Product } from "../types";
+import type { MobileModel, Product, ProductGroup } from "../types";
 
 export default function MobileModelsPanel({ shopId }: { shopId?: number }) {
   const [models, setModels] = useState<MobileModel[]>([]);
+  const [groups, setGroups] = useState<ProductGroup[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
+  const [companyFilter, setCompanyFilter] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+
+  const [newGroupName, setNewGroupName] = useState("");
+  const [newGroupCode, setNewGroupCode] = useState("");
+  const [savingGroup, setSavingGroup] = useState(false);
 
   const [brand, setBrand] = useState("");
   const [name, setName] = useState("");
@@ -28,8 +37,12 @@ export default function MobileModelsPanel({ shopId }: { shopId?: number }) {
   async function loadModels() {
     setLoading(true);
     try {
-      const res = await listMobileModels({ search: search.trim() || undefined });
-      setModels(res.data?.data || []);
+      const [mRes, gRes] = await Promise.all([
+        listMobileModels({ search: search.trim() || undefined, brand: companyFilter || undefined }),
+        listProductGroups().catch(() => ({ data: { data: [] as ProductGroup[] } })),
+      ]);
+      setModels(mRes.data?.data || []);
+      setGroups(gRes.data?.data || []);
     } catch (err) {
       setError(apiErrorMessage(err, "Failed to load mobile models"));
     } finally {
@@ -39,7 +52,36 @@ export default function MobileModelsPanel({ shopId }: { shopId?: number }) {
 
   useEffect(() => {
     loadModels();
-  }, [search]);
+  }, [search, companyFilter]);
+
+  async function handleCreateGroup(e: React.FormEvent) {
+    e.preventDefault();
+    if (!newGroupName.trim()) return;
+    setSavingGroup(true);
+    setError(null);
+    try {
+      await createProductGroup({ name: newGroupName.trim(), code: newGroupCode.trim() || undefined });
+      setNewGroupName("");
+      setNewGroupCode("");
+      setToast("Product Group (Company) added");
+      loadModels();
+    } catch (err) {
+      setError(apiErrorMessage(err, "Could not add company group"));
+    } finally {
+      setSavingGroup(false);
+    }
+  }
+
+  async function handleDeleteGroup(g: ProductGroup) {
+    if (!window.confirm(`Delete or deactivate company "${g.name}"?`)) return;
+    try {
+      await deleteProductGroup(g.id);
+      if (companyFilter === g.name) setCompanyFilter("");
+      loadModels();
+    } catch (err) {
+      setError(apiErrorMessage(err, "Could not delete company group"));
+    }
+  }
 
   async function handleCreate(e: React.FormEvent) {
     e.preventDefault();
@@ -47,8 +89,10 @@ export default function MobileModelsPanel({ shopId }: { shopId?: number }) {
     setSaving(true);
     setError(null);
     try {
+      const matchedGroup = groups.find((g) => g.name.trim().toLowerCase() === (brand.trim() || "").toLowerCase());
       await createMobileModel({
         brand: brand.trim() || "Generic",
+        product_group_id: matchedGroup?.id,
         name: name.trim(),
         model_code: modelCode.trim() || undefined,
       });
@@ -110,18 +154,109 @@ export default function MobileModelsPanel({ shopId }: { shopId?: number }) {
         </div>
       )}
 
+      {/* Product Group (Company) Master */}
+      <div className="bg-white rounded-2xl border border-slate-200 p-4 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="text-xs font-black text-slate-900 uppercase tracking-wider">
+              Product Group Master · Companies ({groups.length})
+            </h3>
+            <p className="text-[11px] text-slate-500">
+              Classification Master: one Company (e.g. Apple, OPPO, Samsung, Vivo) can have multiple Model Groups and exist across multiple Boxes &amp; Racks.
+            </p>
+          </div>
+          {companyFilter && (
+            <button
+              type="button"
+              onClick={() => setCompanyFilter("")}
+              className="text-xs font-bold text-emerald-700 hover:underline cursor-pointer"
+            >
+              Show All Companies
+            </button>
+          )}
+        </div>
+
+        <form onSubmit={handleCreateGroup} className="grid grid-cols-1 sm:grid-cols-3 gap-2 items-end">
+          <input
+            type="text"
+            value={newGroupName}
+            onChange={(e) => setNewGroupName(e.target.value)}
+            placeholder="Company / Product Group (e.g. Apple, OPPO, Samsung)"
+            className="px-3 py-2 text-xs rounded-xl border border-slate-200"
+          />
+          <input
+            type="text"
+            value={newGroupCode}
+            onChange={(e) => setNewGroupCode(e.target.value)}
+            placeholder="Short Code (optional, e.g. APL)"
+            className="px-3 py-2 text-xs rounded-xl border border-slate-200 uppercase font-mono"
+          />
+          <button
+            type="submit"
+            disabled={savingGroup || !newGroupName.trim()}
+            className="px-4 py-2 rounded-xl bg-navy-900 hover:bg-slate-800 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+          >
+            {savingGroup ? "Adding..." : "+ Add Company Group"}
+          </button>
+        </form>
+
+        {groups.length > 0 && (
+          <div className="flex flex-wrap gap-2 pt-1">
+            {groups.map((g) => (
+              <div
+                key={g.id}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs transition ${
+                  companyFilter === g.name
+                    ? "bg-emerald-50 border-emerald-500 text-emerald-900 font-bold"
+                    : "bg-slate-50 border-slate-200 text-slate-700"
+                }`}
+              >
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next = companyFilter === g.name ? "" : g.name;
+                    setCompanyFilter(next);
+                    if (next) setBrand(next);
+                  }}
+                  className="cursor-pointer font-bold"
+                >
+                  {g.name}
+                  <span className="ml-1 text-[10px] text-slate-500 font-normal">
+                    ({g.model_count || 0} models · {g.product_count || 0} SKUs)
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleDeleteGroup(g)}
+                  className="text-slate-400 hover:text-rose-600 text-[11px] cursor-pointer"
+                  title="Delete or deactivate company"
+                >
+                  ✕
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
       {/* Add Mobile Model Form */}
       <form onSubmit={handleCreate} className="bg-white rounded-2xl border border-slate-200 p-4 grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
         <div>
-          <label className="block text-[11px] font-bold text-slate-600 uppercase mb-1">Brand *</label>
+          <label className="block text-[11px] font-bold text-slate-600 uppercase mb-1">Company / Brand *</label>
           <input
             type="text"
+            list="product-group-options"
             required
             value={brand}
             onChange={(e) => setBrand(e.target.value)}
-            placeholder="e.g. Apple, Samsung, Vivo"
+            placeholder="e.g. Apple, OPPO, Samsung, Vivo"
             className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200"
           />
+          <datalist id="product-group-options">
+            {groups.map((g) => (
+              <option key={g.id} value={g.name} />
+            ))}
+          </datalist>
         </div>
         <div>
           <label className="block text-[11px] font-bold text-slate-600 uppercase mb-1">Mobile Model Name *</label>

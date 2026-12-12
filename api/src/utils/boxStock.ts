@@ -1,5 +1,5 @@
 import { Transaction } from "sequelize";
-import { ProductBoxStock, BoxMovement, ProductStock, sequelize } from "../models";
+import { ProductBoxStock, BoxMovement, ProductStock, StorageBox, StorageRack, sequelize } from "../models";
 import type { BoxMovementType } from "../models/BoxMovement";
 
 export function normalizeBoxCode(val?: string | null): string {
@@ -8,6 +8,53 @@ export function normalizeBoxCode(val?: string | null): string {
 
 export function normalizeRackCode(val?: string | null): string {
   return String(val || "").trim().toUpperCase().slice(0, 60);
+}
+
+/**
+ * Ensures separate StorageBox and StorageRack location master entities exist for (shopId, boxNumber, rackNumber).
+ * One Box can have multiple Racks (Box -> Multiple Racks).
+ */
+export async function resolveOrCreateLocationMasters(params: {
+  ownerId: number;
+  shopId: number;
+  boxNumber: string;
+  rackNumber?: string | null;
+  transaction?: Transaction;
+}): Promise<{ boxRecord: StorageBox; rackRecord: StorageRack | null }> {
+  const box = normalizeBoxCode(params.boxNumber);
+  const rack = normalizeRackCode(params.rackNumber);
+  if (!box) {
+    throw Object.assign(new Error("Box number is required"), { status: 400 });
+  }
+
+  const [boxRecord] = await StorageBox.findOrCreate({
+    where: { shop_id: params.shopId, box_number: box },
+    defaults: {
+      owner_id: params.ownerId,
+      shop_id: params.shopId,
+      box_number: box,
+      status: "active",
+    },
+    transaction: params.transaction,
+  });
+
+  let rackRecord: StorageRack | null = null;
+  if (rack) {
+    const [r] = await StorageRack.findOrCreate({
+      where: { box_id: boxRecord.id, rack_number: rack },
+      defaults: {
+        owner_id: params.ownerId,
+        shop_id: params.shopId,
+        box_id: boxRecord.id,
+        rack_number: rack,
+        status: "active",
+      },
+      transaction: params.transaction,
+    });
+    rackRecord = r;
+  }
+
+  return { boxRecord, rackRecord };
 }
 
 export async function adjustSingleBoxStock(params: {
@@ -32,6 +79,14 @@ export async function adjustSingleBoxStock(params: {
     throw Object.assign(new Error("Box number is required"), { status: 400 });
   }
 
+  const { boxRecord, rackRecord } = await resolveOrCreateLocationMasters({
+    ownerId: params.ownerId,
+    shopId: params.shopId,
+    boxNumber: box,
+    rackNumber: rack,
+    transaction: params.transaction,
+  });
+
   await ProductBoxStock.findOrCreate({
     where: {
       shop_id: params.shopId,
@@ -43,6 +98,8 @@ export async function adjustSingleBoxStock(params: {
       owner_id: params.ownerId,
       shop_id: params.shopId,
       product_id: params.productId,
+      box_id: boxRecord.id,
+      rack_id: rackRecord ? rackRecord.id : null,
       box_number: box,
       rack_number: rack,
       quantity: 0,
@@ -60,6 +117,11 @@ export async function adjustSingleBoxStock(params: {
     transaction: params.transaction,
     lock: params.transaction.LOCK.UPDATE,
   }))!;
+
+  if (row.box_id !== boxRecord.id || row.rack_id !== (rackRecord ? rackRecord.id : null)) {
+    row.box_id = boxRecord.id;
+    row.rack_id = rackRecord ? rackRecord.id : null;
+  }
 
   const newQty = Number(row.quantity || 0) + Number(params.signedQuantity);
   if (newQty < 0 && !params.allowNegative) {

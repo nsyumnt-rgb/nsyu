@@ -414,6 +414,111 @@ async function run() {
       repRes.json.data.importHistory.length >= 1
     );
 
+    console.log("\n=== 8. Box -> Rack -> Product Group (Company) -> Model Group Hierarchy & Search ===");
+    const catGlass = catList.json.data.find((c: any) => c.name === "Tempered Glass");
+    const catFolder = catList.json.data.find((c: any) => c.name === "Folder / Back Cover");
+
+    // Create separate Storage Box -> Rack masters (Box 01 -> Rack 01 & 02; Box 02 -> Rack 01)
+    const sb1 = await callJson("POST", "/inventory/storage-boxes", tokOwner, { boxNumber: "01", racks: ["01", "02"] });
+    const sb2 = await callJson("POST", "/inventory/storage-boxes", tokOwner, { boxNumber: "02", racks: ["01"] });
+    check("StorageBox & StorageRack masters created (Box 01 has Racks 01, 02; Box 02 has Rack 01)",
+      sb1.status === 201 && sb1.json.data.racks.length === 2 && sb2.status === 201
+    );
+
+    // Create separate ProductGroup (Company) masters and verify multi-company same model code support (Apple A115 & OPPO A115)
+    const pgOppo = await callJson("POST", "/inventory/product-groups", tokOwner, { name: "OPPO", code: "OP" });
+    const pgVivo = await callJson("POST", "/inventory/product-groups", tokOwner, { name: "Vivo", code: "VV" });
+    check("ProductGroup (Company) masters created", pgOppo.status === 201 && pgVivo.status === 201);
+
+    const modAppleA115 = await callJson("POST", "/inventory/mobile-models", tokOwner, { brand: "Apple", name: "A115" });
+    const modOppoA115 = await callJson("POST", "/inventory/mobile-models", tokOwner, { brand: "OPPO", name: "A115" });
+    const modAppleIp12 = await callJson("POST", "/inventory/mobile-models", tokOwner, { brand: "Apple", name: "iPhone 12" });
+    const modSamM12 = await callJson("POST", "/inventory/mobile-models", tokOwner, { brand: "Samsung", name: "M12" });
+    check("Multiple models per company & duplicate model name across distinct companies (Apple A115 & OPPO A115) allowed",
+      modAppleA115.status === 201 && modOppoA115.status === 201 && modAppleIp12.status === 201 && modSamM12.status === 201
+    );
+
+    // Populate Box 01 / Rack 01 with Apple (A115), OPPO (A115), Samsung (M12), and Box 02 / Rack 01 with Apple (iPhone 12)
+    const pAppleA115 = await callJson("POST", "/products", tokOwner, {
+      name: "Apple A115 Glass",
+      sku: "HIER-APL-A115",
+      category_id: catGlass.id,
+      brand: "Apple",
+      purchase_price: 40,
+      selling_price: 120,
+      opening_stock: 25,
+      box_number: "01",
+      rack_number: "01",
+      compatible_model_ids: [modAppleA115.json.data.id],
+    });
+    const pOppoA115 = await callJson("POST", "/products", tokOwner, {
+      name: "OPPO A115 Folder",
+      sku: "HIER-OP-A115",
+      category_id: catFolder.id,
+      brand: "OPPO",
+      purchase_price: 55,
+      selling_price: 160,
+      opening_stock: 15,
+      box_number: "01",
+      rack_number: "01",
+      compatible_model_ids: [modOppoA115.json.data.id],
+    });
+    const pSamM12 = await callJson("POST", "/products", tokOwner, {
+      name: "Samsung M12 Glass",
+      sku: "HIER-SAM-M12",
+      category_id: catGlass.id,
+      brand: "Samsung",
+      purchase_price: 35,
+      selling_price: 100,
+      opening_stock: 30,
+      box_number: "01",
+      rack_number: "02",
+      compatible_model_ids: [modSamM12.json.data.id],
+    });
+    const pAppleIp12 = await callJson("POST", "/products", tokOwner, {
+      name: "Apple iPhone 12 Glass",
+      sku: "HIER-APL-IP12",
+      category_id: catGlass.id,
+      brand: "Apple",
+      purchase_price: 60,
+      selling_price: 199,
+      opening_stock: 20,
+      box_number: "02",
+      rack_number: "01",
+      compatible_model_ids: [modAppleIp12.json.data.id],
+    });
+    check("Hierarchy products created across Box 01/Rack 01, Box 01/Rack 02, and Box 02/Rack 01",
+      pAppleA115.status === 201 && pOppoA115.status === 201 && pSamM12.status === 201 && pAppleIp12.status === 201
+    );
+
+    const hierAll = await callJson("GET", "/inventory/boxes/hierarchy?boxNumber=01", tokOwner);
+    const box01 = hierAll.json.data.boxes.find((b: any) => b.box_number === "01");
+    const rack01 = box01?.racks.find((r: any) => r.rack_number === "01");
+    check("Box 01 -> Rack 01 holds multiple companies (Apple & OPPO) & Box 01 holds multiple racks (01 & 02)",
+      hierAll.status === 200 &&
+      box01?.racks.length >= 2 &&
+      rack01?.companies.some((c: any) => c.company_name === "Apple") &&
+      rack01?.companies.some((c: any) => c.company_name === "OPPO")
+    );
+
+    // Search same company (Apple) across multiple boxes (Box 01 and Box 02)
+    const hierApple = await callJson("GET", "/inventory/boxes/hierarchy?company=Apple", tokOwner);
+    const appleBoxes = (hierApple.json.data.boxes || []).map((b: any) => b.box_number);
+    check("Same company (Apple) searchable across multiple Boxes (01 and 02)",
+      hierApple.status === 200 && appleBoxes.includes("01") && appleBoxes.includes("02"),
+      appleBoxes
+    );
+
+    // Search by Model Group (A115) & by Box + Rack in Catalog
+    const hierModelA115 = await callJson("GET", "/inventory/boxes/hierarchy?model=A115", tokOwner);
+    const catBoxRack = await callJson("GET", "/inventory/products?boxNumber=01&rackNumber=01", tokOwner);
+    check("Search by Model (A115) & Catalog filter by Box/Rack (01/01) return exact items",
+      hierModelA115.status === 200 &&
+      hierModelA115.json.data.flatRows.length === 2 &&
+      catBoxRack.status === 200 &&
+      catBoxRack.json.data.length === 2
+    );
+
     console.log(`\nSummary: ${passed} passed, ${failed} failed`);
     if (failed > 0) process.exitCode = 1;
   } finally {

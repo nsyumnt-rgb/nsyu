@@ -424,6 +424,56 @@ async function ensureUnifiedMobileInventorySchema() {
   }
 }
 
+/** Separate Box/Rack location masters and ProductGroup (Company) masters. */
+async function ensureHierarchyMastersSchema() {
+  if (sequelize.getDialect() === "postgres") {
+    await runSqlMigration("15_box_rack_company_hierarchy.sql", "Box/Rack & ProductGroup hierarchy schema verified");
+    return;
+  }
+  try {
+    const { StorageBox, StorageRack, ProductGroup } = await import("./models");
+    for (const m of [ProductGroup, StorageBox, StorageRack]) {
+      await m.sync();
+    }
+    const qi = sequelize.getQueryInterface();
+    const addMissing = async (table: string, specs: Record<string, any>) => {
+      const cols = await qi.describeTable(table);
+      for (const [col, def] of Object.entries(specs)) {
+        if (!cols[col]) await qi.addColumn(table, col, def);
+      }
+    };
+    await addMissing("mobile_models", {
+      product_group_id: { type: DataTypes.INTEGER, allowNull: true },
+    });
+    await addMissing("products", {
+      product_group_id: { type: DataTypes.INTEGER, allowNull: true },
+    });
+    await addMissing("product_box_stocks", {
+      box_id: { type: DataTypes.INTEGER, allowNull: true },
+      rack_id: { type: DataTypes.INTEGER, allowNull: true },
+    });
+    // Allow same model name across different companies (owner_id, brand, name)
+    if (sequelize.getDialect() === "mysql") {
+      try {
+        const idx = (await qi.showIndex("mobile_models")) as any[];
+        const oldIdx = idx.find((i) => i.name === "mobile_models_owner_id_name" || (i.unique && i.fields?.length === 2));
+        if (oldIdx) {
+          await qi.removeIndex("mobile_models", oldIdx.name);
+        }
+        const newIdx = idx.find((i) => i.name === "mobile_models_owner_id_brand_name");
+        if (!newIdx) {
+          await qi.addIndex("mobile_models", ["owner_id", "brand", "name"], { unique: true, name: "mobile_models_owner_id_brand_name" });
+        }
+      } catch {
+        // index update best-effort
+      }
+    }
+    console.log("✅ Box/Rack & ProductGroup hierarchy schema verified");
+  } catch (err) {
+    console.warn("⚠️ Hierarchy masters schema — check warning:", err);
+  }
+}
+
 async function start() {
   try {
     await sequelize.authenticate();
@@ -444,6 +494,7 @@ async function start() {
     await ensureProductReviewsAndAlertsSchema();
     await ensurePlatformAdminSchema();
     await ensureUnifiedMobileInventorySchema();
+    await ensureHierarchyMastersSchema();
 
     app.listen(Number(PORT), "0.0.0.0", () => {
       console.log(`🚀 NSYU Business API running on port ${PORT} (0.0.0.0)`);

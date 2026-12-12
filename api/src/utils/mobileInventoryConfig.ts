@@ -1,5 +1,5 @@
 import { Transaction } from "sequelize";
-import { Category } from "../models";
+import { Category, ProductGroup } from "../models";
 
 export interface CategoryAttributeField {
   key: string;
@@ -197,4 +197,49 @@ export async function ensureDefaultMobileCategories(ownerId: number, transaction
     }
   }
   return { total: existing.length + created.length, createdCount: created.length, created };
+}
+
+/**
+ * Resolves or creates a ProductGroup (Company / Brand master) for an owner so
+ * Product Group -> Model Group relationships remain normalized while preserving
+ * plain string `brand` columns for backward compatibility.
+ */
+export async function resolveOrCreateProductGroup(params: {
+  ownerId: number;
+  productGroupId?: number | null;
+  companyName?: string | null;
+  transaction?: Transaction;
+}): Promise<{ id: number; name: string } | null> {
+  const { ownerId, productGroupId, companyName, transaction } = params;
+
+  if (productGroupId) {
+    const byId = await ProductGroup.findOne({
+      where: { id: Number(productGroupId), owner_id: ownerId },
+      transaction,
+    });
+    if (!byId) {
+      throw Object.assign(new Error("Product Group (Company) not found"), { status: 404 });
+    }
+    return { id: byId.id, name: byId.name };
+  }
+
+  const clean = String(companyName || "").trim();
+  if (!clean) return null;
+
+  const existing = await ProductGroup.findAll({
+    where: { owner_id: ownerId },
+    transaction,
+  });
+  const match = existing.find((g) => g.name.trim().toLowerCase() === clean.toLowerCase());
+  if (match) return { id: match.id, name: match.name };
+
+  const created = await ProductGroup.create(
+    {
+      owner_id: ownerId,
+      name: clean.slice(0, 100),
+      status: "active",
+    },
+    { transaction }
+  );
+  return { id: created.id, name: created.name };
 }

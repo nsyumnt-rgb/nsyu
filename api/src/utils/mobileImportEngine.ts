@@ -12,7 +12,7 @@ import {
   AuditLog,
 } from "../models";
 import { recordStockMovement } from "./inventory";
-import { ALLOWED_UNITS, UNIT_PRECISION, getCategorySpecByName } from "./mobileInventoryConfig";
+import { ALLOWED_UNITS, UNIT_PRECISION, getCategorySpecByName, resolveOrCreateProductGroup } from "./mobileInventoryConfig";
 import { normalizeBoxCode, normalizeRackCode } from "./boxStock";
 
 export type ImportMode = "create_only" | "create_and_update" | "update_only";
@@ -31,7 +31,7 @@ export const SYSTEM_IMPORT_FIELDS: SystemImportField[] = [
   { key: "product_code", label: "Product Code", required: false, group: "core", aliases: ["product code", "product_code", "prod code"] },
   { key: "category", label: "Category", required: false, group: "core", aliases: ["category", "category name", "category_name", "cat", "group"] },
   { key: "subcategory", label: "Subcategory", required: false, group: "core", aliases: ["subcategory", "sub category", "sub_category"] },
-  { key: "brand", label: "Brand", required: false, group: "core", aliases: ["brand", "make", "manufacturer", "company"] },
+  { key: "brand", label: "Brand / Product Group (Company)", required: false, group: "core", aliases: ["brand", "make", "manufacturer", "company", "product group", "product_group", "company name"] },
   { key: "barcode", label: "Barcode", required: false, group: "core", aliases: ["barcode", "upc", "ean", "gtin"] },
   { key: "unit", label: "Unit of Measurement", required: false, group: "core", aliases: ["unit", "uom", "unit of measurement"] },
   { key: "purchase_price", label: "Purchase Price", required: true, group: "pricing", aliases: ["purchase price", "purchase_price", "purchase rate", "purchase_rate", "cost price", "cost", "buy price", "rate"] },
@@ -761,6 +761,9 @@ export async function executeValidatedImport(params: {
       for (const row of batch) {
         const n = row.normalized;
         let product: Product | null = null;
+        const resolvedGroup = n.brand
+          ? await resolveOrCreateProductGroup({ ownerId, companyName: n.brand, transaction: t })
+          : null;
 
         if (row.status === "existing" && row.existingMatch && (importMode === "create_and_update" || importMode === "update_only")) {
           product = await Product.findOne({
@@ -773,7 +776,12 @@ export async function executeValidatedImport(params: {
           if (n.product_code) product.product_code = n.product_code;
           if (n.category_id) product.category_id = n.category_id;
           if (n.subcategory_id !== undefined) product.subcategory_id = n.subcategory_id ?? null;
-          if (n.brand !== undefined) product.brand = n.brand;
+          if (resolvedGroup) {
+            product.product_group_id = resolvedGroup.id;
+            product.brand = resolvedGroup.name;
+          } else if (n.brand !== undefined) {
+            product.brand = n.brand;
+          }
           if (n.barcode !== undefined) product.barcode = n.barcode;
           product.unit = n.unit;
           product.purchase_price = n.purchase_price;
@@ -810,7 +818,8 @@ export async function executeValidatedImport(params: {
               barcode: n.barcode,
               category_id: n.category_id,
               subcategory_id: n.subcategory_id ?? null,
-              brand: n.brand,
+              product_group_id: resolvedGroup?.id ?? null,
+              brand: resolvedGroup?.name ?? n.brand,
               unit: n.unit,
               description: n.description,
               purchase_price: n.purchase_price,

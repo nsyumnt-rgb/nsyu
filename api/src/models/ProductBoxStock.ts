@@ -12,6 +12,8 @@ export interface ProductBoxStockAttributes {
   owner_id: number;
   shop_id: number;
   product_id: number;
+  box_id?: number | null;
+  rack_id?: number | null;
   box_number: string;
   rack_number: string;
   quantity: number;
@@ -20,7 +22,7 @@ export interface ProductBoxStockAttributes {
 }
 
 export interface ProductBoxStockCreationAttributes
-  extends Optional<ProductBoxStockAttributes, "id" | "rack_number" | "quantity" | "created_at" | "updated_at"> {}
+  extends Optional<ProductBoxStockAttributes, "id" | "box_id" | "rack_id" | "rack_number" | "quantity" | "created_at" | "updated_at"> {}
 
 export class ProductBoxStock
   extends Model<ProductBoxStockAttributes, ProductBoxStockCreationAttributes>
@@ -30,6 +32,8 @@ export class ProductBoxStock
   public owner_id!: number;
   public shop_id!: number;
   public product_id!: number;
+  public box_id?: number | null;
+  public rack_id?: number | null;
   public box_number!: string;
   public rack_number!: string;
   public quantity!: number;
@@ -43,6 +47,8 @@ ProductBoxStock.init(
     owner_id: { type: DataTypes.INTEGER, allowNull: false },
     shop_id: { type: DataTypes.INTEGER, allowNull: false },
     product_id: { type: DataTypes.INTEGER, allowNull: false },
+    box_id: { type: DataTypes.INTEGER, allowNull: true },
+    rack_id: { type: DataTypes.INTEGER, allowNull: true },
     box_number: { type: DataTypes.STRING(60), allowNull: false },
     rack_number: { type: DataTypes.STRING(60), allowNull: false, defaultValue: "" },
     quantity: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },

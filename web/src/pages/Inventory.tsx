@@ -386,7 +386,14 @@ export default function Inventory({
         const mBarcode = p.barcode?.toLowerCase().includes(q);
         const mBrand = p.brand?.toLowerCase().includes(q);
         const mCode = p.product_code?.toLowerCase().includes(q);
-        if (!mName && !mSku && !mBarcode && !mBrand && !mCode) return false;
+        const mAttrModel = String(p.category_attributes?.model || "").toLowerCase().includes(q);
+        const mCompat = (p.compatibleModels || []).some((m) =>
+          `${m.brand} ${m.name} ${m.model_code || ""}`.toLowerCase().includes(q)
+        );
+        const mBoxRack = (p.boxStocks || []).some((b) =>
+          `${b.box_number} ${b.rack_number || ""}`.toLowerCase().includes(q)
+        );
+        if (!mName && !mSku && !mBarcode && !mBrand && !mCode && !mAttrModel && !mCompat && !mBoxRack) return false;
       }
       return true;
     });

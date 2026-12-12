@@ -21,9 +21,11 @@ import {
   MobileModel,
   ProductMobileModel,
   ProductBoxStock,
+  ProductGroup,
 } from "../models";
-import { Transaction } from "sequelize";
-import { ALLOWED_UNITS } from "../utils/mobileInventoryConfig";
+import { Transaction, Op } from "sequelize";
+import { ALLOWED_UNITS, resolveOrCreateProductGroup } from "../utils/mobileInventoryConfig";
+import { normalizeBoxCode, normalizeRackCode } from "../utils/boxStock";
 import { getAllowedFields, stripFields } from "../middleware/permission";
 import { removeImage, saveImage } from "../utils/mediaStorage";
 
@@ -102,6 +104,7 @@ export async function createProduct(req: Request, res: Response) {
     barcode,
     category_id,
     subcategory_id,
+    product_group_id,
     brand,
     unit,
     description,
@@ -178,6 +181,13 @@ export async function createProduct(req: Request, res: Response) {
 
   try {
     const result = await sequelize.transaction(async (t) => {
+      const resolvedGroup = await resolveOrCreateProductGroup({
+        ownerId: req.auth!.ownerId,
+        productGroupId: product_group_id ? Number(product_group_id) : undefined,
+        companyName: product_group_id ? undefined : (brand ? String(brand).trim() : undefined),
+        transaction: t,
+      });
+
       const product = await Product.create(
         {
           owner_id: req.auth!.ownerId,
@@ -187,7 +197,8 @@ export async function createProduct(req: Request, res: Response) {
           barcode: barcode ? String(barcode).trim() : undefined,
           category_id: category_id || null,
           subcategory_id: subcategory_id || null,
-          brand: brand ? String(brand).trim() : undefined,
+          product_group_id: resolvedGroup?.id ?? null,
+          brand: resolvedGroup?.name ?? (brand ? String(brand).trim() : undefined),
           unit: normUnit,
           description: description ? String(description).trim() : undefined,
           purchase_price: purchase_price || 0,
@@ -322,6 +333,20 @@ export async function updateProduct(req: Request, res: Response) {
 
   try {
     await sequelize.transaction(async (t) => {
+      if (req.body.product_group_id !== undefined || req.body.brand !== undefined) {
+        const resolvedGroup = await resolveOrCreateProductGroup({
+          ownerId: req.auth!.ownerId,
+          productGroupId: req.body.product_group_id ? Number(req.body.product_group_id) : undefined,
+          companyName: req.body.brand ? String(req.body.brand).trim() : undefined,
+          transaction: t,
+        });
+        if (resolvedGroup) {
+          product.product_group_id = resolvedGroup.id;
+          product.brand = resolvedGroup.name;
+        } else if (req.body.product_group_id === null || req.body.product_group_id === "") {
+          product.product_group_id = null;
+        }
+      }
       await product.save({ transaction: t });
       await syncProductCompatibility({
         ownerId: req.auth!.ownerId,
@@ -367,16 +392,43 @@ export async function listProductsOwnerView(req: Request, res: Response) {
     where.status = statusFilter;
   }
   if (req.query.categoryId) where.category_id = Number(req.query.categoryId);
-  if (req.query.brand) where.brand = String(req.query.brand);
+  if (req.query.productGroupId) where.product_group_id = Number(req.query.productGroupId);
+  if (req.query.brand || req.query.company) where.brand = String(req.query.company || req.query.brand);
+
+  let restrictedIds: Set<number> | null = null;
+  const intersectIds = (ids: number[]) => {
+    const next = new Set(ids);
+    if (restrictedIds === null) {
+      restrictedIds = next;
+    } else {
+      restrictedIds = new Set(Array.from(restrictedIds).filter((id) => next.has(id)));
+    }
+  };
 
   if (req.query.mobileModelId) {
     const links = await ProductMobileModel.findAll({
       where: { owner_id: req.auth!.ownerId, mobile_model_id: Number(req.query.mobileModelId) },
       attributes: ["product_id"],
     });
-    const ids = links.map((l) => l.product_id);
-    if (ids.length === 0) return res.json({ success: true, data: [] });
-    where.id = ids;
+    intersectIds(links.map((l) => l.product_id));
+  }
+
+  if (req.query.boxNumber || req.query.rackNumber) {
+    const boxWhere: any = { owner_id: req.auth!.ownerId };
+    if (targetShopId) boxWhere.shop_id = targetShopId;
+    if (req.query.boxNumber) boxWhere.box_number = normalizeBoxCode(String(req.query.boxNumber));
+    if (req.query.rackNumber) boxWhere.rack_number = normalizeRackCode(String(req.query.rackNumber));
+    const boxes = await ProductBoxStock.findAll({
+      where: { ...boxWhere, quantity: { [Op.gt]: 0 } },
+      attributes: ["product_id"],
+    });
+    intersectIds(boxes.map((b) => b.product_id));
+  }
+
+  if (restrictedIds !== null) {
+    const idList = Array.from(restrictedIds);
+    if (idList.length === 0) return res.json({ success: true, data: [] });
+    where.id = idList;
   }
 
   const products = await Product.findAll({
