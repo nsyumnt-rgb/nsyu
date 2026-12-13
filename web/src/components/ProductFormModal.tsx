@@ -26,6 +26,9 @@ export default function ProductFormModal({ open, onClose, onSaved, categories, s
   const [categoryId, setCategoryId] = useState<string>("");
   const [subcategoryId, setSubcategoryId] = useState<string>("");
   const [brand, setBrand] = useState("");
+  const [boxNumber, setBoxNumber] = useState("");
+  const [rackNumber, setRackNumber] = useState("");
+  const [modelName, setModelName] = useState("");
   const [barcode, setBarcode] = useState("");
   const [unit, setUnit] = useState("PCS");
   const [purchasePrice, setPurchasePrice] = useState("");
@@ -52,7 +55,10 @@ export default function ProductFormModal({ open, onClose, onSaved, categories, s
       setSku(editProduct.sku || "");
       setCategoryId(editProduct.category_id ? String(editProduct.category_id) : "");
       setSubcategoryId(editProduct.subcategory_id ? String(editProduct.subcategory_id) : "");
-      setBrand(editProduct.brand || "");
+      setBrand(String(editProduct.category_attributes?.company || editProduct.brand || ""));
+      setBoxNumber(String(editProduct.category_attributes?.box || editProduct.category_attributes?.box_number || ""));
+      setRackNumber(String(editProduct.category_attributes?.rack || editProduct.category_attributes?.rack_number || ""));
+      setModelName(String(editProduct.category_attributes?.model || ""));
       setBarcode(editProduct.barcode || "");
       setUnit(editProduct.unit || "PCS");
       setPurchasePrice(String(editProduct.purchase_price ?? 0));
@@ -72,6 +78,9 @@ export default function ProductFormModal({ open, onClose, onSaved, categories, s
       setCategoryId("");
       setSubcategoryId("");
       setBrand("");
+      setBoxNumber("");
+      setRackNumber("");
+      setModelName("");
       setBarcode("");
       setUnit("PCS");
       setPurchasePrice("");
@@ -102,9 +111,32 @@ export default function ProductFormModal({ open, onClose, onSaved, categories, s
       setError("Product Name and SKU are required.");
       return;
     }
+    const cleanComma = (raw: string, upper = false) =>
+      raw
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean)
+        .map((s) => (upper ? s.toUpperCase() : s))
+        .join(", ");
+
+    const normCompany = cleanComma(brand);
+    const normBox = cleanComma(boxNumber, true);
+    const normRack = cleanComma(rackNumber, true);
+    const normModel = cleanComma(modelName);
+
+    const mergedAttrs: Record<string, any> = { ...categoryAttributes };
+    if (normBox) mergedAttrs.box = normBox;
+    else delete mergedAttrs.box;
+    if (normRack) mergedAttrs.rack = normRack;
+    else delete mergedAttrs.rack;
+    if (normCompany) mergedAttrs.company = normCompany;
+    else delete mergedAttrs.company;
+    if (normModel) mergedAttrs.model = normModel;
+    else if (!mergedAttrs.model) delete mergedAttrs.model;
+
     if (categoryDef) {
       for (const f of categoryDef.fields) {
-        if (f.required && !String(categoryAttributes[f.key] || "").trim()) {
+        if (f.required && !String(mergedAttrs[f.key] || "").trim()) {
           setError(`${f.label} is required for ${selectedCategory?.name}`);
           return;
         }
@@ -120,7 +152,7 @@ export default function ProductFormModal({ open, onClose, onSaved, categories, s
         sku: sku.trim(),
         category_id: categoryId ? Number(categoryId) : null,
         subcategory_id: subcategoryId ? Number(subcategoryId) : null,
-        brand: brand.trim() || undefined,
+        brand: normCompany ? normCompany.slice(0, 100) : undefined,
         barcode: barcode.trim() || undefined,
         unit,
         purchase_price: Number(purchasePrice || 0),
@@ -131,7 +163,7 @@ export default function ProductFormModal({ open, onClose, onSaved, categories, s
         supplier_id: supplierId ? Number(supplierId) : null,
         status,
         description: description.trim() || undefined,
-        category_attributes: categoryAttributes,
+        category_attributes: mergedAttrs,
       };
 
       if (isEdit && editProduct) {
@@ -214,8 +246,30 @@ export default function ProductFormModal({ open, onClose, onSaved, categories, s
             </div>
 
             <div>
-              <label className="block font-bold text-slate-700 mb-1">Brand</label>
-              <input type="text" value={brand} onChange={(e) => setBrand(e.target.value)} placeholder="e.g. Apple, Samsung, Spigen" className="w-full px-3 py-2 rounded-xl border border-slate-200" />
+              <label className="block font-bold text-slate-700 mb-1">Company (comma-separated)</label>
+              <input type="text" value={brand} onChange={(e) => setBrand(e.target.value)} placeholder="e.g. Oppo, Vivo, Realme" className="w-full px-3 py-2 rounded-xl border border-slate-200" />
+            </div>
+            <div>
+              <label className="block font-bold text-slate-700 mb-1">Model (comma-separated)</label>
+              <input
+                type="text"
+                value={modelName}
+                onChange={(e) => {
+                  const v = e.target.value;
+                  setModelName(v);
+                  setCategoryAttributes((prev) => ({ ...prev, model: v }));
+                }}
+                placeholder="e.g. OPP11, Vivo11, RE112"
+                className="w-full px-3 py-2 rounded-xl border border-slate-200"
+              />
+            </div>
+            <div>
+              <label className="block font-bold text-slate-700 mb-1">Box</label>
+              <input type="text" value={boxNumber} onChange={(e) => setBoxNumber(e.target.value)} placeholder="e.g. 01" className="w-full px-3 py-2 rounded-xl border border-slate-200 uppercase font-mono" />
+            </div>
+            <div>
+              <label className="block font-bold text-slate-700 mb-1">Rack</label>
+              <input type="text" value={rackNumber} onChange={(e) => setRackNumber(e.target.value)} placeholder="e.g. 01" className="w-full px-3 py-2 rounded-xl border border-slate-200 uppercase font-mono" />
             </div>
             <div>
               <label className="block font-bold text-slate-700 mb-1">Barcode (Optional)</label>

@@ -3,6 +3,7 @@ import LastRefreshed from "../components/LastRefreshed";
 import { byRecentChange } from "../utils/productRecency";
 import { useCallback, useEffect, useMemo, useState, memo, startTransition } from "react";
 import { createPortal } from "react-dom";
+import * as XLSX from "xlsx";
 import {
   getInventoryHistory,
   recordMovement,
@@ -40,9 +41,45 @@ function formatINR(amount?: number | null): string {
   );
 }
 
+function splitCommaTags(raw: string): string[] {
+  return String(raw || "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+function normalizeCommaText(raw: string, uppercase = false): string {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const part of splitCommaTags(raw)) {
+    const clean = uppercase ? part.toUpperCase() : part;
+    const key = clean.toLowerCase();
+    if (!seen.has(key)) {
+      seen.add(key);
+      out.push(clean);
+    }
+  }
+  return out.join(", ");
+}
+function getProductBox(p: Product): string {
+  return String(p.category_attributes?.box || p.category_attributes?.box_number || "").trim();
+}
+function getProductRack(p: Product): string {
+  return String(p.category_attributes?.rack || p.category_attributes?.rack_number || "").trim();
+}
+function getProductCompany(p: Product): string {
+  return String(p.category_attributes?.company || p.brand || p.category_attributes?.brand || "").trim();
+}
+function getProductModel(p: Product): string {
+  return String(p.category_attributes?.model || "").trim();
+}
+
 interface InlineEditDraft {
   id: number;
   categoryId: number | null;
+  box: string;
+  rack: string;
+  company: string;
+  model: string;
   purchasePrice: string;
   sellingPrice: string;
   livePrice: string;
@@ -209,6 +246,9 @@ export default function Inventory({
     sku: "",
     barcode: "",
     brand: "",
+    box: "",
+    rack: "",
+    model: "",
     category_id: null as number | null,
     purchase_price: "",
     selling_price: "",
@@ -372,10 +412,12 @@ export default function Inventory({
         const mName = p.name.toLowerCase().includes(q);
         const mSku = p.sku.toLowerCase().includes(q);
         const mBarcode = p.barcode?.toLowerCase().includes(q);
-        const mBrand = p.brand?.toLowerCase().includes(q);
+        const mBrand = getProductCompany(p).toLowerCase().includes(q);
         const mCode = p.product_code?.toLowerCase().includes(q);
-        const mAttrModel = String(p.category_attributes?.model || "").toLowerCase().includes(q);
-        if (!mName && !mSku && !mBarcode && !mBrand && !mCode && !mAttrModel) return false;
+        const mAttrModel = getProductModel(p).toLowerCase().includes(q);
+        const mBox = getProductBox(p).toLowerCase().includes(q);
+        const mRack = getProductRack(p).toLowerCase().includes(q);
+        if (!mName && !mSku && !mBarcode && !mBrand && !mCode && !mAttrModel && !mBox && !mRack) return false;
       }
       return true;
     });
@@ -451,6 +493,10 @@ export default function Inventory({
     setInlineDraft({
       id: p.id,
       categoryId: p.category_id || p.category?.id || null,
+      box: getProductBox(p),
+      rack: getProductRack(p),
+      company: getProductCompany(p),
+      model: getProductModel(p),
       purchasePrice: String(pp),
       sellingPrice: String(sp),
       livePrice: lp,
@@ -473,6 +519,10 @@ export default function Inventory({
       | "marginPercent"
       | "stockQuantity"
       | "categoryId"
+      | "box"
+      | "rack"
+      | "company"
+      | "model"
       | "minStock",
     value: any
   ) {
@@ -527,6 +577,20 @@ export default function Inventory({
       const newMin = Math.max(0, Number(inlineDraft.minStock) || 5);
       const newCatId = inlineDraft.categoryId ? Number(inlineDraft.categoryId) : undefined;
 
+      const nextAttrs: Record<string, any> = { ...(product.category_attributes || {}) };
+      const normBox = normalizeCommaText(inlineDraft.box, true);
+      const normRack = normalizeCommaText(inlineDraft.rack, true);
+      const normCompany = normalizeCommaText(inlineDraft.company);
+      const normModel = normalizeCommaText(inlineDraft.model);
+      if (normBox) nextAttrs.box = normBox;
+      else delete nextAttrs.box;
+      if (normRack) nextAttrs.rack = normRack;
+      else delete nextAttrs.rack;
+      if (normCompany) nextAttrs.company = normCompany;
+      else delete nextAttrs.company;
+      if (normModel) nextAttrs.model = normModel;
+      else delete nextAttrs.model;
+
       // 1. Update product master attributes
       await updateProduct(product.id, {
         purchase_price: newPp,
@@ -534,6 +598,8 @@ export default function Inventory({
         live_price: newLp,
         min_stock: newMin,
         category_id: newCatId,
+        brand: normCompany ? normCompany.slice(0, 100) : undefined,
+        category_attributes: nextAttrs,
       });
 
       // 2. Check if stock quantity was modified inline
@@ -794,7 +860,10 @@ export default function Inventory({
       name: p.name || "",
       sku: p.sku || "",
       barcode: p.barcode || "",
-      brand: p.brand || "",
+      brand: getProductCompany(p),
+      box: getProductBox(p),
+      rack: getProductRack(p),
+      model: getProductModel(p),
       category_id: p.category_id ?? p.category?.id ?? null,
       purchase_price: String(pp),
       selling_price: String(sp),
@@ -814,6 +883,9 @@ export default function Inventory({
       | "sku"
       | "barcode"
       | "brand"
+      | "box"
+      | "rack"
+      | "model"
       | "category_id"
       | "purchase_price"
       | "selling_price"
@@ -877,13 +949,28 @@ export default function Inventory({
 
       // Photos are saved instantly by the photo manager above
 
+      const nextViewAttrs: Record<string, any> = { ...(viewProduct.category_attributes || {}) };
+      const normViewBox = normalizeCommaText(viewEditForm.box, true);
+      const normViewRack = normalizeCommaText(viewEditForm.rack, true);
+      const normViewCompany = normalizeCommaText(viewEditForm.brand);
+      const normViewModel = normalizeCommaText(viewEditForm.model);
+      if (normViewBox) nextViewAttrs.box = normViewBox;
+      else delete nextViewAttrs.box;
+      if (normViewRack) nextViewAttrs.rack = normViewRack;
+      else delete nextViewAttrs.rack;
+      if (normViewCompany) nextViewAttrs.company = normViewCompany;
+      else delete nextViewAttrs.company;
+      if (normViewModel) nextViewAttrs.model = normViewModel;
+      else delete nextViewAttrs.model;
+
       // 2. Update product attributes
       const payload: Partial<Product> = {
         name: viewEditForm.name.trim(),
         sku: viewEditForm.sku.trim(),
         barcode: viewEditForm.barcode.trim() || undefined,
-        brand: viewEditForm.brand.trim() || undefined,
+        brand: normViewCompany ? normViewCompany.slice(0, 100) : undefined,
         category_id: viewEditForm.category_id || undefined,
+        category_attributes: nextViewAttrs,
         purchase_price: Number(viewEditForm.purchase_price) || 0,
         selling_price: Number(viewEditForm.selling_price) || 0,
         live_price: viewEditForm.live_price ? Number(viewEditForm.live_price) : null,
@@ -951,49 +1038,74 @@ export default function Inventory({
     }
   }
 
-  // Export CSV
+  // Export Excel (.xlsx) matching table headers, blank ("") for empty fields, with header AutoFilter
   function handleExportCSV() {
     const headers = [
-      "Product Name",
-      "SKU",
+      "Product",
       "Category",
+      "SKU",
+      "Box",
+      "Rack",
+      "Company",
+      "Model",
+      "Show",
+      "Stock",
       "Purchase Price",
       "Selling Price",
-      "Margin %",
-      "Stock",
+      "SVG",
+      "Live Price",
+      "Margin (%)",
       "Stock Value",
-      "Status",
     ];
     const rows = filteredProducts.map((p) => {
       const s = getProductStock(p);
       const pp = Number(p.purchase_price || 0);
       const sp = Number(p.selling_price || 0);
-      const margin = sp > 0 ? (((sp - pp) / sp) * 100).toFixed(1) : "0.0";
+      const margin = sp > 0 ? Number((((sp - pp) / sp) * 100).toFixed(1)) : "";
+      const vis = p.status === "inactive" ? "HIDE" : effectiveVisibility(p);
+      const showLabel =
+        vis === "both"
+          ? "BOTH"
+          : vis === "marketplace"
+          ? "MKT"
+          : vis === "pos"
+          ? "POS"
+          : vis === "hidden" || vis === "HIDE"
+          ? "HIDE"
+          : "";
+      const lp =
+        p.live_price !== null && p.live_price !== undefined && String(p.live_price) !== ""
+          ? Number(p.live_price)
+          : "";
+      const stockVal = Number((Math.max(0, s) * pp).toFixed(2));
       return [
-        `"${p.name.replace(/"/g, '""')}"`,
-        p.sku,
-        p.category?.name || "—",
+        p.name || "",
+        p.category?.name || "",
+        p.sku || "",
+        getProductBox(p) || "",
+        getProductRack(p) || "",
+        getProductCompany(p) || "",
+        getProductModel(p) || "",
+        showLabel,
+        s,
         pp,
         sp,
-        `${margin}%`,
-        s,
-        (s * pp).toFixed(2),
-        p.status || "active",
+        "",
+        lp,
+        margin,
+        stockVal,
       ];
     });
-    const csvContent =
-      "data:text/csv;charset=utf-8," +
-      [headers.join(","), ...rows.map((e) => e.join(","))].join("\n");
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement("a");
-    link.setAttribute("href", encodedUri);
-    link.setAttribute(
-      "download",
-      `NSYU_Inventory_${new Date().toISOString().slice(0, 10)}.csv`
-    );
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+    const wb = XLSX.utils.book_new();
+    const ws = XLSX.utils.aoa_to_sheet([headers, ...rows]);
+    ws["!autofilter"] = { ref: `A1:O${Math.max(1, rows.length + 1)}` };
+    ws["!cols"] = [
+      { wch: 28 }, { wch: 18 }, { wch: 15 }, { wch: 10 }, { wch: 10 },
+      { wch: 15 }, { wch: 18 }, { wch: 10 }, { wch: 10 }, { wch: 14 },
+      { wch: 14 }, { wch: 8 }, { wch: 12 }, { wch: 12 }, { wch: 14 },
+    ];
+    XLSX.utils.book_append_sheet(wb, ws, "Inventory");
+    XLSX.writeFile(wb, `NSYU_Inventory_${new Date().toISOString().slice(0, 10)}.xlsx`);
   }
 
   return (
@@ -1637,6 +1749,10 @@ export default function Inventory({
                 {/* Requirement 4: Category column moved left immediately next to product */}
                 <th className="p-3 text-center w-16">Category</th>
                 <th className="p-3 w-20">SKU</th>
+                <th className="p-3 text-center w-16">Box</th>
+                <th className="p-3 text-center w-16">Rack</th>
+                <th className="p-3 w-24">Company</th>
+                <th className="p-3 w-28">Model</th>
                 {/* SHOW: Marketplace / POS visibility badge (click to change) */}
                 <th className="p-3 text-center w-16" title="BOTH = Marketplace + POS · MKT = Marketplace only · POS = POS billing only · HIDE = hidden">Show</th>
                 {/* Requirement 3: Editable fields: Quantity, Purchase, Selling, Margin */}
@@ -1681,7 +1797,7 @@ export default function Inventory({
             <tbody className="divide-y divide-slate-100">
               {paginatedProducts.length === 0 ? (
                 <tr>
-                  <td colSpan={12} className="p-12 text-center text-slate-400">
+                  <td colSpan={16} className="p-12 text-center text-slate-400">
                     No products match the selected inventory filter.
                   </td>
                 </tr>
@@ -1789,6 +1905,94 @@ export default function Inventory({
                       {/* SKU */}
                       <td className="p-2.5 font-mono text-slate-600 font-semibold max-w-[90px] truncate" title={p.sku}>
                         {p.sku}
+                      </td>
+
+                      {/* Box */}
+                      <td className="p-2.5 text-center">
+                        {isEditing ? (
+                          <input
+                            type="text"
+                            value={inlineDraft.box}
+                            onChange={(e) => handleDraftChange("box", e.target.value)}
+                            placeholder="Box"
+                            className="w-16 px-1.5 py-1 text-center font-mono font-bold text-xs bg-white border border-emerald-400 rounded-lg uppercase outline-none"
+                          />
+                        ) : (
+                          <span className="font-mono font-bold text-slate-700">
+                            {getProductBox(p) || "—"}
+                          </span>
+                        )}
+                      </td>
+
+                      {/* Rack */}
+                      <td className="p-2.5 text-center">
+                        {isEditing ? (
+                          <input
+                            type="text"
+                            value={inlineDraft.rack}
+                            onChange={(e) => handleDraftChange("rack", e.target.value)}
+                            placeholder="Rack"
+                            className="w-16 px-1.5 py-1 text-center font-mono font-bold text-xs bg-white border border-emerald-400 rounded-lg uppercase outline-none"
+                          />
+                        ) : (
+                          <span className="font-mono font-semibold text-slate-600">
+                            {getProductRack(p) || "—"}
+                          </span>
+                        )}
+                      </td>
+
+                      {/* Company */}
+                      <td className="p-2.5">
+                        {isEditing ? (
+                          <input
+                            type="text"
+                            value={inlineDraft.company}
+                            onChange={(e) => handleDraftChange("company", e.target.value)}
+                            placeholder="Oppo, Vivo, Realme"
+                            title="Comma-separated companies (e.g. Oppo, Vivo, Realme)"
+                            className="w-28 px-1.5 py-1 text-xs font-semibold bg-white border border-emerald-400 rounded-lg outline-none"
+                          />
+                        ) : splitCommaTags(getProductCompany(p)).length > 0 ? (
+                          <div className="flex flex-wrap gap-1 max-w-[140px]" title={getProductCompany(p)}>
+                            {splitCommaTags(getProductCompany(p)).map((comp) => (
+                              <span
+                                key={comp}
+                                className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-800 text-[10px] font-semibold border border-slate-200/70"
+                              >
+                                {comp}
+                              </span>
+                            ))}
+                          </div>
+                        ) : (
+                          <span className="text-slate-400">—</span>
+                        )}
+                      </td>
+
+                      {/* Model */}
+                      <td className="p-2.5">
+                        {isEditing ? (
+                          <input
+                            type="text"
+                            value={inlineDraft.model}
+                            onChange={(e) => handleDraftChange("model", e.target.value)}
+                            placeholder="OPP11, Vivo11, RE112"
+                            title="Comma-separated models (e.g. OPP11, Vivo11, RE112)"
+                            className="w-32 px-1.5 py-1 text-xs font-semibold bg-white border border-emerald-400 rounded-lg outline-none"
+                          />
+                        ) : splitCommaTags(getProductModel(p)).length > 0 ? (
+                          <div className="flex flex-wrap gap-1 max-w-[155px]" title={getProductModel(p)}>
+                            {splitCommaTags(getProductModel(p)).map((mod) => (
+                              <span
+                                key={mod}
+                                className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-900 text-[10px] font-semibold border border-emerald-200/70"
+                              >
+                                {mod}
+                              </span>
+                            ))}
+                          </div>
+                        ) : (
+                          <span className="text-slate-400">—</span>
+                        )}
                       </td>
 
                       {/* SHOW: where the product is offered (BOTH / MKT / POS / HIDE) */}
@@ -2203,7 +2407,14 @@ export default function Inventory({
                       >
                         {p.name}
                       </button>
-                      <div className="text-[11px] text-slate-400 mt-0.5 font-medium">{p.brand || "—"}</div>
+                      <div className="text-[11px] text-slate-400 mt-0.5 font-medium">
+                        {[
+                          getProductCompany(p),
+                          getProductModel(p),
+                          getProductBox(p) ? `Box ${getProductBox(p)}` : "",
+                          getProductRack(p) ? `Rack ${getProductRack(p)}` : "",
+                        ].filter(Boolean).join(" · ") || "—"}
+                      </div>
                     </div>
 
                     {/* SHOW badge */}
@@ -2812,13 +3023,47 @@ export default function Inventory({
                       />
                     </div>
                     <div>
-                      <label className="font-bold text-slate-700 block mb-1">Brand</label>
+                      <label className="font-bold text-slate-700 block mb-1">Company / Brand</label>
                       <input
                         type="text"
                         value={viewEditForm.brand}
                         onChange={(e) => handleViewEditFieldChange("brand", e.target.value)}
                         className="w-full px-3 py-2 border border-slate-200 rounded-xl font-medium text-slate-900 focus:ring-2 focus:ring-emerald-500 outline-none"
-                        placeholder="e.g. Amul"
+                        placeholder="e.g. Oppo, Vivo, Realme"
+                      />
+                    </div>
+                  </div>
+
+                  {/* Box, Rack, Model */}
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+                    <div>
+                      <label className="font-bold text-slate-700 block mb-1">Box</label>
+                      <input
+                        type="text"
+                        value={viewEditForm.box}
+                        onChange={(e) => handleViewEditFieldChange("box", e.target.value)}
+                        className="w-full px-3 py-2 border border-slate-200 rounded-xl font-mono uppercase text-slate-900 focus:ring-2 focus:ring-emerald-500 outline-none"
+                        placeholder="e.g. 01"
+                      />
+                    </div>
+                    <div>
+                      <label className="font-bold text-slate-700 block mb-1">Rack</label>
+                      <input
+                        type="text"
+                        value={viewEditForm.rack}
+                        onChange={(e) => handleViewEditFieldChange("rack", e.target.value)}
+                        className="w-full px-3 py-2 border border-slate-200 rounded-xl font-mono uppercase text-slate-900 focus:ring-2 focus:ring-emerald-500 outline-none"
+                        placeholder="e.g. 01"
+                      />
+                    </div>
+                    <div>
+                      <label className="font-bold text-slate-700 block mb-1">Model (comma-separated)</label>
+                      <input
+                        type="text"
+                        value={viewEditForm.model}
+                        onChange={(e) => handleViewEditFieldChange("model", e.target.value)}
+                        className="w-full px-3 py-2 border border-slate-200 rounded-xl font-medium text-slate-900 focus:ring-2 focus:ring-emerald-500 outline-none"
+                        placeholder="e.g. OPP11, Vivo11, RE112"
                       />
                     </div>
                   </div>

@@ -23,7 +23,7 @@ export interface SystemImportField {
 }
 
 export const SYSTEM_IMPORT_FIELDS: SystemImportField[] = [
-  { key: "name", label: "Product Name", required: true, group: "core", aliases: ["product name", "product_name", "name", "item name", "item_name", "title", "product"] },
+  { key: "name", label: "Product Name", required: false, group: "core", aliases: ["product name", "product_name", "name", "item name", "item_name", "title", "product"] },
   { key: "sku", label: "SKU", required: true, group: "core", aliases: ["sku", "sku code", "sku_code", "item code", "item_code", "code no", "code no."] },
   { key: "product_code", label: "Product Code", required: false, group: "core", aliases: ["product code", "product_code", "prod code"] },
   { key: "category", label: "Category", required: false, group: "core", aliases: ["category", "category name", "category_name", "cat", "group"] },
@@ -32,7 +32,7 @@ export const SYSTEM_IMPORT_FIELDS: SystemImportField[] = [
   { key: "barcode", label: "Barcode", required: false, group: "core", aliases: ["barcode", "upc", "ean", "gtin"] },
   { key: "unit", label: "Unit of Measurement", required: false, group: "core", aliases: ["unit", "uom", "unit of measurement"] },
   { key: "purchase_price", label: "Purchase Price", required: true, group: "pricing", aliases: ["purchase price", "purchase_price", "purchase rate", "purchase_rate", "cost price", "cost", "buy price", "rate"] },
-  { key: "selling_price", label: "Selling Price", required: true, group: "pricing", aliases: ["selling price", "selling_price", "selling rate", "selling_rate", "sale price", "retail price", "price"] },
+  { key: "selling_price", label: "Selling Price", required: false, group: "pricing", aliases: ["selling price", "selling_price", "selling rate", "selling_rate", "sale price", "retail price", "price"] },
   { key: "live_price", label: "Live Price", required: false, group: "pricing", aliases: ["live price", "live_price", "online price", "online rate"] },
   { key: "mrp", label: "MRP", required: false, group: "pricing", aliases: ["mrp", "list price", "max retail price"] },
   { key: "tax_percent", label: "Tax (%)", required: false, group: "pricing", aliases: ["tax", "tax %", "tax_percent", "gst", "gst %"] },
@@ -43,7 +43,7 @@ export const SYSTEM_IMPORT_FIELDS: SystemImportField[] = [
   { key: "supplier", label: "Supplier", required: false, group: "location", aliases: ["supplier", "supplier name", "vendor"] },
   { key: "box_number", label: "Box Number", required: false, group: "location", aliases: ["box number", "box_number", "box", "box no"] },
   { key: "rack_number", label: "Rack Number", required: false, group: "location", aliases: ["rack number", "rack_number", "rack", "rack no", "shelf"] },
-  { key: "status", label: "Status", required: false, group: "core", aliases: ["status", "show status", "active", "state"] },
+  { key: "status", label: "Show / Status", required: false, group: "core", aliases: ["status", "show", "show status", "active", "state"] },
   { key: "description", label: "Description", required: false, group: "core", aliases: ["description", "desc", "notes", "details"] },
   { key: "created_date", label: "Created Date", required: false, group: "core", aliases: ["created date", "created_date", "date"] },
   // Category-specific & compatibility columns
@@ -88,6 +88,25 @@ export function escapeFormulaForExport(val: any): string {
     return `'${s}`;
   }
   return s;
+}
+
+/** Normalizes comma-separated values like "Oppo,Vivo,Realme" -> "Oppo, Vivo, Realme". */
+function normalizeCommaList(val: string, uppercase = false): string {
+  const parts = String(val || "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const p of parts) {
+    const clean = uppercase ? p.toUpperCase() : p;
+    const key = clean.toLowerCase();
+    if (!seen.has(key)) {
+      seen.add(key);
+      out.push(clean);
+    }
+  }
+  return out.join(", ");
 }
 
 function normalizeHeader(h: string): string {
@@ -252,10 +271,12 @@ export interface ValidatedImportRow {
     box_number?: string | null;
     rack_number?: string | null;
     status: "active" | "inactive";
+    visibility?: "both" | "marketplace" | "pos" | "hidden";
     description?: string;
     compatible_model_ids: number[];
     compatible_model_names: string[];
     category_attributes: Record<string, any>;
+    providedFields?: string[];
   };
   existingMatch?: {
     productId: number;
@@ -346,26 +367,31 @@ export async function validateAndPreviewImport(params: {
     const errors: string[] = [];
     const warnings: string[] = [];
 
-    const rawName = sanitizeSpreadsheetText(getRaw(row.values, "name"));
+    const rawNameInput = sanitizeSpreadsheetText(getRaw(row.values, "name"));
     const rawSku = sanitizeSpreadsheetText(getRaw(row.values, "sku"));
     const rawProductCode = sanitizeSpreadsheetText(getRaw(row.values, "product_code"));
     const rawCat = sanitizeSpreadsheetText(getRaw(row.values, "category"));
     const rawSubcat = sanitizeSpreadsheetText(getRaw(row.values, "subcategory"));
-    const rawBrand = sanitizeSpreadsheetText(getRaw(row.values, "brand"));
+    const rawBrand = normalizeCommaList(sanitizeSpreadsheetText(getRaw(row.values, "brand")));
     const rawBarcode = sanitizeSpreadsheetText(getRaw(row.values, "barcode"));
-    const rawUnit = sanitizeSpreadsheetText(getRaw(row.values, "unit")).toUpperCase() || "PCS";
+    const rawUnitInput = sanitizeSpreadsheetText(getRaw(row.values, "unit")).toUpperCase();
+    const rawUnit = rawUnitInput || "PCS";
     const rawStatus = sanitizeSpreadsheetText(getRaw(row.values, "status")).toLowerCase();
     const rawDesc = sanitizeSpreadsheetText(getRaw(row.values, "description"));
     const rawSupplier = sanitizeSpreadsheetText(getRaw(row.values, "supplier"));
+    const rawBox = normalizeCommaList(sanitizeSpreadsheetText(getRaw(row.values, "box_number")), true);
+    const rawRack = normalizeCommaList(sanitizeSpreadsheetText(getRaw(row.values, "rack_number")), true);
     const rawCreatedDate = getRaw(row.values, "created_date");
 
-    // 1. Required fields
-    if (!rawName) errors.push("Product Name is required");
-    if (!rawSku) errors.push("SKU is required");
+    // 1. Required fields: SKU and Purchase Price (Product Name & all other fields are optional)
+    if (!rawSku) {
+      errors.push("SKU is required");
+    }
+    let rawName = rawNameInput;
 
-    // 2. Category validation
+    // 2. Category validation (optional if blank)
     let resolvedCat: Category | undefined;
-    if (rawCat) {
+    if (rawCat && rawCat !== "—") {
       resolvedCat = catByLower.get(rawCat.toLowerCase());
       if (!resolvedCat) {
         errors.push(`Category not found: "${rawCat}"`);
@@ -377,8 +403,6 @@ export async function validateAndPreviewImport(params: {
       if (resolvedCat.status !== "active") {
         errors.push(`Target category "${resolvedCat.name}" is inactive`);
       }
-    } else {
-      errors.push("Category is required");
     }
 
     let resolvedSubcatId: number | null = null;
@@ -412,11 +436,9 @@ export async function validateAndPreviewImport(params: {
           : `Purchase Price cannot be negative (${ppParse.value})`
       );
     }
-    if (!spParse.valid || spParse.empty || Number(spParse.value) < 0) {
+    if (!spParse.valid || (!spParse.empty && Number(spParse.value) < 0)) {
       errors.push(
-        spParse.empty
-          ? "Selling Price is required"
-          : !spParse.valid
+        !spParse.valid
           ? `Invalid Selling Price: "${getRaw(row.values, "selling_price")}"`
           : `Selling Price cannot be negative (${spParse.value})`
       );
@@ -453,15 +475,24 @@ export async function validateAndPreviewImport(params: {
       }
     }
 
-    // 5. Status validation
+    // 5. Status & Show visibility validation (optional)
     let normalizedStatus: "active" | "inactive" = "active";
+    let normalizedVisibility: "both" | "marketplace" | "pos" | "hidden" = "both";
     if (rawStatus) {
-      if (["active", "live", "show", "enabled", "yes", "1", "true"].includes(rawStatus)) {
+      if (["active", "live", "show", "enabled", "yes", "1", "true", "both"].includes(rawStatus)) {
         normalizedStatus = "active";
-      } else if (["inactive", "offline", "hide", "hidden", "disabled", "no", "0", "false"].includes(rawStatus)) {
+        normalizedVisibility = "both";
+      } else if (["mkt", "marketplace"].includes(rawStatus)) {
+        normalizedStatus = "active";
+        normalizedVisibility = "marketplace";
+      } else if (rawStatus === "pos") {
+        normalizedStatus = "active";
+        normalizedVisibility = "pos";
+      } else if (["inactive", "offline", "hide", "hidden", "none", "disabled", "no", "0", "false"].includes(rawStatus)) {
         normalizedStatus = "inactive";
+        normalizedVisibility = "hidden";
       } else {
-        errors.push(`Invalid status "${rawStatus}". Use Active or Inactive`);
+        errors.push(`Invalid status "${rawStatus}". Use Active, Inactive, BOTH, MKT, POS, or HIDE`);
       }
     }
 
@@ -486,6 +517,9 @@ export async function validateAndPreviewImport(params: {
 
     // 8. Category-specific attribute extraction & validation
     const categoryAttributes: Record<string, any> = {};
+    if (rawBox) categoryAttributes.box = rawBox;
+    if (rawRack) categoryAttributes.rack = rawRack;
+    if (rawBrand) categoryAttributes.company = rawBrand;
     const catSpec = resolvedCat ? getCategorySpecByName(resolvedCat.name) : undefined;
     const attrKeys = [
       "model",
@@ -519,18 +553,15 @@ export async function validateAndPreviewImport(params: {
           } else {
             categoryAttributes[ak] = n.value;
           }
+        } else if (ak === "model") {
+          categoryAttributes[ak] = normalizeCommaList(v);
         } else {
           categoryAttributes[ak] = v;
         }
       }
     }
-    if (catSpec) {
-      for (const fieldDef of catSpec.fields) {
-        if (fieldDef.required && !categoryAttributes[fieldDef.key]) {
-          errors.push(`${fieldDef.label} is required for category "${resolvedCat!.name}"`);
-        }
-      }
-    }
+    // Category-specific attributes are optional during spreadsheet import (no blocking errors on empty fields)
+    void catSpec;
 
     // 11. Duplicate SKU in-file & DB existing SKU check
     const normSkuUpper = rawSku.toUpperCase();
@@ -545,6 +576,9 @@ export async function validateAndPreviewImport(params: {
     }
 
     const dbMatch = normSkuUpper ? productBySkuUpper.get(normSkuUpper) : undefined;
+    if (!rawName) {
+      rawName = dbMatch ? dbMatch.name : rawSku || "";
+    }
     let existingMatch: ValidatedImportRow["existingMatch"] | undefined;
     if (dbMatch) {
       existingMatch = {
@@ -562,12 +596,40 @@ export async function validateAndPreviewImport(params: {
       errors.push(`SKU "${rawSku}" does not exist in database (update-only mode)`);
     }
 
-    // Calculate margin & stock value strictly on backend
+    const providedFields: string[] = [];
+    if (rawNameInput) providedFields.push("name");
+    if (rawProductCode) providedFields.push("product_code");
+    if (resolvedCat) providedFields.push("category");
+    if (resolvedSubcatId) providedFields.push("subcategory");
+    if (rawBrand) providedFields.push("brand");
+    if (rawBarcode) providedFields.push("barcode");
+    if (rawUnitInput) providedFields.push("unit");
+    if (!ppParse.empty) providedFields.push("purchase_price");
+    if (!spParse.empty) providedFields.push("selling_price");
+    if (!lpParse.empty) providedFields.push("live_price");
+    if (!mrpParse.empty) providedFields.push("mrp");
+    if (!taxParse.empty) providedFields.push("tax_percent");
+    if (!stockParse.empty) providedFields.push("opening_stock");
+    if (!minParse.empty) providedFields.push("min_stock");
+    if (!maxParse.empty) providedFields.push("max_stock");
+    if (supplierId) providedFields.push("supplier");
+    if (rawStatus) providedFields.push("status");
+    if (rawDesc) providedFields.push("description");
+
+    // Calculate margin & stock value strictly on backend (preserve existing values in preview if omitted)
     const pp = ppParse.value !== null && ppParse.valid ? Math.max(0, ppParse.value) : 0;
-    const sp = spParse.value !== null && spParse.valid ? Math.max(0, spParse.value) : 0;
+    const sp = !spParse.empty && spParse.value !== null && spParse.valid
+      ? Math.max(0, spParse.value)
+      : dbMatch
+      ? Number(dbMatch.selling_price || 0)
+      : 0;
     const lp = lpParse.value !== null && lpParse.valid ? Math.max(0, lpParse.value) : null;
     const mrpVal = mrpParse.value !== null && mrpParse.valid ? Math.max(0, mrpParse.value) : Math.round(sp * 1.25 * 100) / 100;
-    const openingStockVal = stockParse.value !== null && stockParse.valid ? Math.max(0, Math.trunc(stockParse.value)) : 0;
+    const openingStockVal = !stockParse.empty && stockParse.value !== null && stockParse.valid
+      ? Math.max(0, Math.trunc(stockParse.value))
+      : dbMatch
+      ? stockByProductId.get(dbMatch.id) ?? 0
+      : 0;
     const marginPercent = sp > 0 ? Math.round(((sp - pp) / sp) * 1000) / 10 : 0;
     const stockValue = Math.round(openingStockVal * pp * 100) / 100;
 
@@ -611,7 +673,7 @@ export async function validateAndPreviewImport(params: {
         category_id: resolvedCat ? resolvedCat.id : null,
         category_name: resolvedCat ? resolvedCat.name : rawCat || "",
         subcategory_id: resolvedSubcatId,
-        brand: rawBrand || undefined,
+        brand: rawBrand ? rawBrand.slice(0, 100) : undefined,
         barcode: rawBarcode || undefined,
         unit: ALLOWED_UNITS.includes(rawUnit) ? rawUnit : "PCS",
         purchase_price: pp,
@@ -629,10 +691,12 @@ export async function validateAndPreviewImport(params: {
         box_number: null,
         rack_number: null,
         status: normalizedStatus,
+        visibility: normalizedVisibility,
         description: rawDesc || undefined,
         compatible_model_ids: [],
         compatible_model_names: [],
         category_attributes: categoryAttributes,
+        providedFields,
       },
       existingMatch,
     });
@@ -738,28 +802,37 @@ export async function executeValidatedImport(params: {
           });
           if (!product) continue;
 
-          product.name = n.name;
-          if (n.product_code) product.product_code = n.product_code;
-          if (n.category_id) product.category_id = n.category_id;
-          if (n.subcategory_id !== undefined) product.subcategory_id = n.subcategory_id ?? null;
-          if (resolvedGroup) {
-            product.product_group_id = resolvedGroup.id;
-            product.brand = resolvedGroup.name;
-          } else if (n.brand !== undefined) {
-            product.brand = n.brand;
+          // Only update fields that were explicitly non-empty in the uploaded row;
+          // empty/unmapped fields preserve existing database values unchanged.
+          const provided = new Set(n.providedFields || []);
+
+          if (provided.has("name") && n.name) product.name = n.name;
+          if (provided.has("product_code") && n.product_code) product.product_code = n.product_code;
+          if (provided.has("category") && n.category_id) product.category_id = n.category_id;
+          if (provided.has("subcategory") && n.subcategory_id !== undefined) product.subcategory_id = n.subcategory_id ?? null;
+          if (provided.has("brand")) {
+            if (resolvedGroup) {
+              product.product_group_id = resolvedGroup.id;
+              product.brand = resolvedGroup.name;
+            } else if (n.brand !== undefined) {
+              product.brand = n.brand;
+            }
           }
-          if (n.barcode !== undefined) product.barcode = n.barcode;
-          product.unit = n.unit;
-          product.purchase_price = n.purchase_price;
-          product.selling_price = n.selling_price;
-          if (n.live_price !== undefined) product.live_price = n.live_price;
-          product.mrp = n.mrp;
-          product.tax_percent = n.tax_percent;
-          product.min_stock = n.min_stock;
-          if (n.max_stock !== undefined) product.max_stock = n.max_stock;
-          if (n.supplier_id !== undefined) product.supplier_id = n.supplier_id;
-          product.status = n.status;
-          if (n.description !== undefined) product.description = n.description;
+          if (provided.has("barcode") && n.barcode !== undefined) product.barcode = n.barcode;
+          if (provided.has("unit") && n.unit) product.unit = n.unit;
+          if (provided.has("purchase_price")) product.purchase_price = n.purchase_price;
+          if (provided.has("selling_price")) product.selling_price = n.selling_price;
+          if (provided.has("live_price")) product.live_price = n.live_price ?? null;
+          if (provided.has("mrp")) product.mrp = n.mrp;
+          if (provided.has("tax_percent")) product.tax_percent = n.tax_percent;
+          if (provided.has("min_stock")) product.min_stock = n.min_stock;
+          if (provided.has("max_stock")) product.max_stock = n.max_stock ?? null;
+          if (provided.has("supplier")) product.supplier_id = n.supplier_id ?? null;
+          if (provided.has("status")) {
+            product.status = n.status;
+            if (n.visibility) product.visibility = n.visibility;
+          }
+          if (provided.has("description") && n.description !== undefined) product.description = n.description;
           if (Object.keys(n.category_attributes).length > 0) {
             product.category_attributes = { ...(product.category_attributes || {}), ...n.category_attributes };
           }
@@ -791,6 +864,7 @@ export async function executeValidatedImport(params: {
               max_stock: n.max_stock ?? null,
               supplier_id: n.supplier_id ?? null,
               status: n.status,
+              visibility: n.visibility || (n.status === "inactive" ? "hidden" : "both"),
               category_attributes: Object.keys(n.category_attributes).length > 0 ? n.category_attributes : null,
             },
             { transaction: t }

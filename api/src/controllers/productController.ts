@@ -125,12 +125,22 @@ export async function createProduct(req: Request, res: Response) {
 
   try {
     const result = await sequelize.transaction(async (t) => {
+      const fullBrand = brand ? String(brand).trim() : "";
+      const safeBrand = fullBrand ? fullBrand.slice(0, 100) : undefined;
       const resolvedGroup = await resolveOrCreateProductGroup({
         ownerId: req.auth!.ownerId,
         productGroupId: product_group_id ? Number(product_group_id) : undefined,
-        companyName: product_group_id ? undefined : (brand ? String(brand).trim() : undefined),
+        companyName: product_group_id ? undefined : safeBrand,
         transaction: t,
       });
+
+      const mergedCreateAttrs =
+        category_attributes && typeof category_attributes === "object"
+          ? { ...category_attributes }
+          : ({} as Record<string, any>);
+      if (fullBrand && !mergedCreateAttrs.company) {
+        mergedCreateAttrs.company = fullBrand;
+      }
 
       const product = await Product.create(
         {
@@ -142,7 +152,7 @@ export async function createProduct(req: Request, res: Response) {
           category_id: category_id || null,
           subcategory_id: subcategory_id || null,
           product_group_id: resolvedGroup?.id ?? null,
-          brand: resolvedGroup?.name ?? (brand ? String(brand).trim() : undefined),
+          brand: (resolvedGroup?.name ?? safeBrand)?.slice(0, 100),
           unit: normUnit,
           description: description ? String(description).trim() : undefined,
           purchase_price: purchase_price || 0,
@@ -158,7 +168,7 @@ export async function createProduct(req: Request, res: Response) {
           status: status === "inactive" ? "inactive" : "active",
           visibility: visibility && isProductVisibility(visibility) ? visibility : "both",
           video_url: video_url || null,
-          category_attributes: category_attributes && typeof category_attributes === "object" ? category_attributes : null,
+          category_attributes: Object.keys(mergedCreateAttrs).length > 0 ? mergedCreateAttrs : null,
         },
         { transaction: t }
       );
@@ -268,17 +278,26 @@ export async function updateProduct(req: Request, res: Response) {
   try {
     await sequelize.transaction(async (t) => {
       if (req.body.product_group_id !== undefined || req.body.brand !== undefined) {
+        const fullUpdateBrand = req.body.brand ? String(req.body.brand).trim() : "";
+        const safeUpdateBrand = fullUpdateBrand ? fullUpdateBrand.slice(0, 100) : undefined;
         const resolvedGroup = await resolveOrCreateProductGroup({
           ownerId: req.auth!.ownerId,
           productGroupId: req.body.product_group_id ? Number(req.body.product_group_id) : undefined,
-          companyName: req.body.brand ? String(req.body.brand).trim() : undefined,
+          companyName: safeUpdateBrand,
           transaction: t,
         });
         if (resolvedGroup) {
           product.product_group_id = resolvedGroup.id;
-          product.brand = resolvedGroup.name;
+          product.brand = resolvedGroup.name.slice(0, 100);
         } else if (req.body.product_group_id === null || req.body.product_group_id === "") {
           product.product_group_id = null;
+        }
+        if (fullUpdateBrand) {
+          const curAttrs = product.category_attributes && typeof product.category_attributes === "object"
+            ? { ...product.category_attributes }
+            : {};
+          if (!curAttrs.company) curAttrs.company = fullUpdateBrand;
+          product.category_attributes = curAttrs;
         }
       }
       await product.save({ transaction: t });

@@ -352,7 +352,12 @@ function BillingInner() {
     return (
       p.name.toLowerCase().includes(q) ||
       p.sku.toLowerCase().includes(q) ||
-      String(p.barcode || "").toLowerCase().includes(q)
+      String(p.barcode || "").toLowerCase().includes(q) ||
+      String(p.brand || "").toLowerCase().includes(q) ||
+      String(p.category_attributes?.company || "").toLowerCase().includes(q) ||
+      String(p.category_attributes?.model || "").toLowerCase().includes(q) ||
+      String(p.category_attributes?.box || "").toLowerCase().includes(q) ||
+      String(p.category_attributes?.rack || "").toLowerCase().includes(q)
     );
   });
 

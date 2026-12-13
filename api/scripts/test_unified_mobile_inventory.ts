@@ -147,7 +147,7 @@ async function run() {
     const validExcelBuf = buildXlsxBuffer(customHeaders, [
       ["iPhone 15 128GB", "MOB-15", "Mobile Phones", "Apple", "iPhone 15", "", 60000, 72000, 5, "B-MOB", "R1", "Active"],
       ["iPhone 15 Tempered Glass", "TG-001", "Tempered Glass", "Spigen", "", "iPhone 15, iPhone 15 Plus, iPhone 16", 30, 150, 50, "B-TG-1", "R2", "Active"],
-      ["Samsung S24 Folder", "FL-001", "Folder / Back Cover", "Ringke", "", "Samsung Galaxy S24", 100, 350, 20, "B-FL-1", "R2", "Active"],
+      ["Samsung S24 Folder", "FL-001", "Folder / Back Cover", "Oppo,Vivo,Realme", "OPP11,Vivo11,RE112", "Samsung Galaxy S24", 100, 350, 20, "B-FL-1", "R2", "Active"],
       ["20W PD Charger", "CH-001", "Charger", "Anker", "Nano 20W", "", 300, 699, 15, "B-CH-1", "R3", "Active"],
     ]);
 
@@ -210,14 +210,14 @@ async function run() {
       ["", "", "", "", "", "", "", "", ""], // TC11: blank row (skipped safely)
       ["Valid Earphone", "EP-001", "Earphones", "", 200, 599, 10, "PCS", "Active"], // valid
       ["Dup Earphone", "EP-001", "Earphones", "", 200, 599, 10, "PCS", "Active"], // TC4: duplicate SKU in file
-      ["", "NO-NAME", "Charger", "", 100, 250, 5, "PCS", "Active"], // TC5: blank Product Name
-      ["No SKU Item", "", "Charger", "", 100, 250, 5, "PCS", "Active"], // TC5: blank SKU
+      ["No SKU Name", "", "Charger", "", 100, 250, 5, "PCS", "Active"], // TC5: blank SKU -> flagged
+      ["No Purchase Price", "NPP-001", "Charger", "", "", 250, 5, "PCS", "Active"], // TC5: blank Purchase Price -> flagged
+      ["", "ONLY-REQ-001", "", "", 45, "", "", "", ""], // ONLY SKU + Purchase Price -> valid!
       ["Bad Price Item", "BP-001", "Charger", "", "abc", 250, 5, "PCS", "Active"], // TC6: invalid numeric
       ["Neg Stock Item", "NS-001", "Charger", "", 100, 250, -3, "PCS", "Active"], // TC7: negative stock
       ["Frac PCS Item", "FP-001", "Charger", "", 100, 250, 2.5, "PCS", "Active"], // fractional PCS rejected
       ["Unknown Cat Item", "UC-001", "Refrigerator", "", 100, 250, 5, "PCS", "Active"], // TC8: unknown category
       ["Inactive Cat Item", "IC-001", "Discontinued Gear", "", 100, 250, 5, "PCS", "Active"], // inactive category
-      ["Phone No Model", "PM-001", "Mobile Phones", "", 10000, 12000, 1, "PCS", "Active"], // missing mandatory Mobile model
       ["=CMD|'/C calc'!A0", "INJ-001", "Charger", "", 100, 250, 5, "PCS", "Active"], // formula injection sanitization
     ]);
 
@@ -226,12 +226,15 @@ async function run() {
     const rows = badPreview.json.data.rows;
     check("TC11: Blank row skipped safely (totalRows=11, not 12)", bs.totalRows === 11, bs);
     check("TC4: Duplicate SKU in file flagged (duplicateRows >= 1)", bs.duplicateRows >= 1 && rows.some((r: any) => r.status === "duplicate" && r.errors.join(" ").includes("Duplicate SKU")));
-    check("TC5: Blank required fields flagged", rows.some((r: any) => r.errors.join(" ").includes("Product Name is required")) && rows.some((r: any) => r.errors.join(" ").includes("SKU is required")));
+    check("TC5: Missing SKU or Purchase Price flagged, while SKU+Purchase Price only row passes",
+      rows.some((r: any) => r.errors.join(" ").includes("SKU is required")) &&
+      rows.some((r: any) => r.errors.join(" ").includes("Purchase Price is required")) &&
+      rows.some((r: any) => r.normalized.sku === "ONLY-REQ-001" && r.status === "valid")
+    );
     check("TC6: Invalid numeric text flagged", rows.some((r: any) => r.errors.join(" ").includes("Invalid Purchase Price")));
     check("TC7: Negative stock flagged", rows.some((r: any) => r.errors.join(" ").includes("Stock quantity cannot be negative")));
     check("Decimal precision check rejects 2.5 for PCS", rows.some((r: any) => r.errors.join(" ").includes("allows at most 0 decimal")));
     check("TC8: Unknown & inactive categories flagged", rows.some((r: any) => r.errors.join(" ").includes("Category not found")) && rows.some((r: any) => r.errors.join(" ").includes("is inactive")));
-    check("Mandatory category-specific field (Model for Mobile Phones) enforced", rows.some((r: any) => r.errors.join(" ").includes("Model is required")));
     const injRow = rows.find((r: any) => r.normalized.sku === "INJ-001");
     check("Formula injection stripped from text", injRow && !injRow.normalized.name.startsWith("="), injRow?.normalized?.name);
 
@@ -243,7 +246,7 @@ async function run() {
       confirmOverwrite: false,
       preview: badPreview.json.data,
     });
-    check("Safe commit inserts ONLY valid rows (2) and skips invalid/duplicates", commitBad.status === 200 && commitBad.json.data.inserted === 2 && commitBad.json.data.failed === 8 && commitBad.json.data.duplicate === 1, commitBad.json?.data);
+    check("Safe commit inserts ONLY valid rows (3) and skips invalid/duplicates", commitBad.status === 200 && commitBad.json.data.inserted === 3 && commitBad.json.data.failed === 7 && commitBad.json.data.duplicate === 1, commitBad.json?.data);
 
     // TC19: Import History & Downloadable Error Report
     const histRes = await callJson("GET", "/products/import/history", tokOwner);
@@ -253,7 +256,7 @@ async function run() {
     });
     const errWb = xlsx.read(Buffer.from(await errDl.arrayBuffer()), { type: "buffer" });
     const errSheetRows = xlsx.utils.sheet_to_json(errWb.Sheets["Error Report"]);
-    check("TC19: Downloadable Excel error report contains failed rows & reasons", errDl.status === 200 && errSheetRows.length === 9, errSheetRows.length);
+    check("TC19: Downloadable Excel error report contains failed rows & reasons", errDl.status === 200 && errSheetRows.length === 8, errSheetRows.length);
 
     // TC13: Retry after fixing errors
     const fixedBuf = buildXlsxBuffer(badHeaders, [
@@ -300,6 +303,37 @@ async function run() {
     });
     check("TC10: Confirmed update-existing updates TG-001 cleanly without duplicating SKU", withConfirm.status === 200 && withConfirm.json.data.updated === 1 && withConfirm.json.data.inserted === 0);
 
+    // Partial update: upload ONLY SKU + Purchase Price (all other fields empty -> existing DB fields preserved!)
+    const partialBuf = buildXlsxBuffer(
+      ["SKU", "Purchase Price", "Selling Price", "Product Name", "Box", "Company"],
+      [["TG-001", 34, "", "", "", ""]]
+    );
+    const valPartial = await callFile("/products/import/validate", tokOwner, partialBuf, "partial_update.xlsx", { importMode: "update_only" });
+    const commitPartial = await callJson("POST", "/products/import/commit", tokOwner, {
+      filename: "partial_update.xlsx",
+      fileFormat: "xlsx",
+      importMode: "update_only",
+      confirmOverwrite: true,
+      preview: valPartial.json.data,
+    });
+    const tgAfterPartial = await Product.findOne({ where: { owner_id: owner.id, sku: "TG-001" } });
+    check("Partial update changes ONLY non-empty Purchase Price (34) and preserves existing DB Name, Selling Price (169), Brand, Box & Rack",
+      commitPartial.status === 200 &&
+      Number(tgAfterPartial.purchase_price) === 34 &&
+      Number(tgAfterPartial.selling_price) === 169 &&
+      tgAfterPartial.name === "iPhone 15 Tempered Glass Pro" &&
+      tgAfterPartial.brand === "Spigen" &&
+      tgAfterPartial.category_attributes?.box === "B-TG-1" &&
+      tgAfterPartial.category_attributes?.rack === "R2",
+      {
+        pp: tgAfterPartial?.purchase_price,
+        sp: tgAfterPartial?.selling_price,
+        name: tgAfterPartial?.name,
+        brand: tgAfterPartial?.brand,
+        attrs: tgAfterPartial?.category_attributes,
+      }
+    );
+
     console.log("\n=== 6. Test Case 12: Large File Batch Import (250 rows) ===");
     const largeRows: any[][] = [];
     for (let i = 1; i <= 250; i++) {
@@ -320,9 +354,14 @@ async function run() {
     // TC15: Check TG-001 in normal Inventory listing
     const listRes = await callJson("GET", "/products", tokOwner);
     const tgProd = listRes.json.data.find((p: any) => p.sku === "TG-001");
-    check("TC15: Imported product TG-001 appears in Inventory listing with stock=50",
-      tgProd && tgProd.current_stock === 50 && Number(tgProd.selling_price) === 169,
-      { stock: tgProd?.current_stock, sp: tgProd?.selling_price }
+    const flProd = listRes.json.data.find((p: any) => p.sku === "FL-001");
+    check("TC15: Imported product TG-001 appears in Inventory listing with stock=50 and FL-001 keeps comma-separated Company & Model",
+      tgProd &&
+      tgProd.current_stock === 50 &&
+      Number(tgProd.selling_price) === 169 &&
+      flProd?.category_attributes?.company === "Oppo, Vivo, Realme" &&
+      flProd?.category_attributes?.model === "OPP11, Vivo11, RE112",
+      { stock: tgProd?.current_stock, sp: tgProd?.selling_price, flAttrs: flProd?.category_attributes }
     );
 
     // TC16: Sale deducts SKU TG-001 from 50 -> 48!

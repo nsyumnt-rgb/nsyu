@@ -147,22 +147,20 @@ export default function ProductImportWizardModal({ open, onClose, onSuccess, cat
     }
   }
 
-  // Required mappings check (frontend validation before preview)
+  // Required mappings: ONLY SKU and Purchase Price (all other fields are optional)
   const requiredFieldStatus = useMemo(() => {
     const mappedValues = new Set(Object.values(columnMapping).filter(Boolean));
-    const requiredKeys = ["name", "sku", "purchase_price", "selling_price"];
-    if (!targetCategoryId) requiredKeys.push("category");
-
+    const requiredKeys = ["sku", "purchase_price"];
     const missing = requiredKeys.filter((k) => !mappedValues.has(k));
     return {
       missing,
       isComplete: missing.length === 0,
     };
-  }, [columnMapping, targetCategoryId]);
+  }, [columnMapping]);
 
   async function handleRunValidation() {
     if (!requiredFieldStatus.isComplete) {
-      setError(`Map all required fields before previewing: ${requiredFieldStatus.missing.join(", ")}`);
+      setError(`Map required fields before validating: ${requiredFieldStatus.missing.join(", ")} (all other fields are optional).`);
       return;
     }
     setBusy(true);
@@ -487,7 +485,8 @@ export default function ProductImportWizardModal({ open, onClose, onSuccess, cat
                     Missing required mappings:{" "}
                     {requiredFieldStatus.missing
                       .map((k) => inspectResult.systemFields.find((f) => f.key === k)?.label || k)
-                      .join(", ")}
+                      .join(", ")}{" "}
+                    (all other fields are optional)
                   </div>
                 )}
               </div>
