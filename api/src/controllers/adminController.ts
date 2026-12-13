@@ -728,16 +728,28 @@ export async function getAdminCategories(req: Request, res: Response) {
 
     const categoryIds = categories.map((c) => c.id);
     const countMap: Record<number, number> = {};
+    const subCountMap: Record<number, number> = {};
     if (categoryIds.length > 0) {
-      const counts = (await Product.findAll({
-        attributes: ["category_id", [sequelize.fn("COUNT", sequelize.col("id")), "product_count"]],
-        where: { category_id: categoryIds },
-        group: ["category_id"],
-        raw: true,
-      })) as any[];
+      const [counts, subCounts] = await Promise.all([
+        Product.findAll({
+          attributes: ["category_id", [sequelize.fn("COUNT", sequelize.col("id")), "product_count"]],
+          where: { category_id: categoryIds },
+          group: ["category_id"],
+          raw: true,
+        }) as Promise<any[]>,
+        Product.findAll({
+          attributes: ["subcategory_id", [sequelize.fn("COUNT", sequelize.col("id")), "product_count"]],
+          where: { category_id: categoryIds },
+          group: ["subcategory_id"],
+          raw: true,
+        }) as Promise<any[]>,
+      ]);
 
       for (const r of counts) {
         if (r.category_id) countMap[Number(r.category_id)] = Number(r.product_count);
+      }
+      for (const r of subCounts) {
+        if (r.subcategory_id) subCountMap[Number(r.subcategory_id)] = Number(r.product_count);
       }
     }
 
@@ -745,6 +757,11 @@ export async function getAdminCategories(req: Request, res: Response) {
       const json = c.toJSON() as any;
       json.alias = json.alias || getCategoryAlias(json.name);
       json.product_count = countMap[c.id] || 0;
+      if (Array.isArray(json.subcategories)) {
+        json.subcategories = json.subcategories
+          .map((s: any) => ({ ...s, product_count: subCountMap[s.id] || 0 }))
+          .sort((a: any, b: any) => String(a.name).localeCompare(String(b.name)));
+      }
       return json;
     });
 
@@ -875,6 +892,113 @@ export async function deleteAdminCategory(req: Request, res: Response) {
   } catch (error: any) {
     console.error("Error deleting category:", error);
     return res.status(500).json({ success: false, message: "Failed to delete category" });
+  }
+}
+
+/**
+ * 15b. POST /api/admin/categories/:id/subcategories
+ * Create a subcategory under a master or owner category.
+ */
+export async function createAdminSubcategory(req: Request, res: Response) {
+  try {
+    const categoryId = Number(req.params.id);
+    const trimmedName = String(req.body?.name ?? "").trim();
+    if (!trimmedName) {
+      return res.status(400).json({ success: false, message: "Subcategory name is required" });
+    }
+
+    const category = await Category.findByPk(categoryId);
+    if (!category) {
+      return res.status(404).json({ success: false, message: "Category not found" });
+    }
+
+    const existing = await Subcategory.findAll({ where: { category_id: category.id } });
+    if (existing.some((s) => s.name.trim().toLowerCase() === trimmedName.toLowerCase())) {
+      return res.status(409).json({ success: false, message: `Subcategory "${trimmedName}" already exists in ${category.name}` });
+    }
+
+    const subcategory = await Subcategory.create({
+      owner_id: category.owner_id,
+      category_id: category.id,
+      name: trimmedName.slice(0, 100),
+      status: req.body?.status === "inactive" ? "inactive" : "active",
+    });
+
+    await logSuperAdminAction(req, "CREATE_SUBCATEGORY", "subcategory", subcategory.id, subcategory.name, {
+      category_id: category.id,
+      category_name: category.name,
+    });
+
+    return res.status(201).json({ success: true, message: "Subcategory created successfully", data: subcategory });
+  } catch (error: any) {
+    console.error("Error creating admin subcategory:", error);
+    return res.status(500).json({ success: false, message: error.message || "Failed to create subcategory" });
+  }
+}
+
+/**
+ * 15c. PUT /api/admin/subcategories/:subId
+ * Rename or toggle status of a subcategory.
+ */
+export async function updateAdminSubcategory(req: Request, res: Response) {
+  try {
+    const subId = Number(req.params.subId);
+    const subcategory = await Subcategory.findByPk(subId);
+    if (!subcategory) {
+      return res.status(404).json({ success: false, message: "Subcategory not found" });
+    }
+
+    const { name, status } = req.body || {};
+    if (name !== undefined) {
+      const trimmedName = String(name).trim();
+      if (!trimmedName) {
+        return res.status(400).json({ success: false, message: "Subcategory name cannot be empty" });
+      }
+      const siblings = await Subcategory.findAll({ where: { category_id: subcategory.category_id } });
+      if (siblings.some((s) => s.id !== subcategory.id && s.name.trim().toLowerCase() === trimmedName.toLowerCase())) {
+        return res.status(409).json({ success: false, message: `Subcategory "${trimmedName}" already exists in this category` });
+      }
+      subcategory.name = trimmedName.slice(0, 100);
+    }
+
+    if (status === "active" || status === "inactive") {
+      subcategory.status = status;
+    }
+
+    await subcategory.save();
+    await logSuperAdminAction(req, "UPDATE_SUBCATEGORY", "subcategory", subcategory.id, subcategory.name, {
+      status: subcategory.status,
+    });
+
+    return res.json({ success: true, message: "Subcategory updated successfully", data: subcategory });
+  } catch (error: any) {
+    console.error("Error updating admin subcategory:", error);
+    return res.status(500).json({ success: false, message: "Failed to update subcategory" });
+  }
+}
+
+/**
+ * 15d. DELETE /api/admin/subcategories/:subId
+ * Delete a subcategory and unassign any products pointing to it.
+ */
+export async function deleteAdminSubcategory(req: Request, res: Response) {
+  try {
+    const subId = Number(req.params.subId);
+    const subcategory = await Subcategory.findByPk(subId);
+    if (!subcategory) {
+      return res.status(404).json({ success: false, message: "Subcategory not found" });
+    }
+
+    await Product.update({ subcategory_id: null }, { where: { subcategory_id: subId } });
+    const subName = subcategory.name;
+    await subcategory.destroy();
+
+    await logSuperAdminAction(req, "DELETE_SUBCATEGORY", "subcategory", subId, subName);
+
+    return res.json({ success: true, message: "Subcategory deleted successfully", data: { id: subId } });
+  } catch (error: any) {
+    console.error("Error deleting admin subcategory:", error);
+    return res.status(500).json({ success: false, message: "Failed to delete subcategory" });
   }
 }
 

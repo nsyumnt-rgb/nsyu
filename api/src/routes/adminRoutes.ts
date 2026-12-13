@@ -20,6 +20,9 @@ import {
   updateAdminCategory,
   deleteAdminCategory,
   uploadAdminCategoryImage,
+  createAdminSubcategory,
+  updateAdminSubcategory,
+  deleteAdminSubcategory,
   getAdminNotifications,
   broadcastAdminNotification,
 } from "../controllers/adminController";
@@ -80,6 +83,9 @@ router.post("/categories", createAdminCategory);
 router.put("/categories/:id", updateAdminCategory);
 router.delete("/categories/:id", deleteAdminCategory);
 router.post("/categories/:id/image", productImageUpload.single("image"), uploadAdminCategoryImage);
+router.post("/categories/:id/subcategories", createAdminSubcategory);
+router.put("/subcategories/:subId", updateAdminSubcategory);
+router.delete("/subcategories/:subId", deleteAdminSubcategory);
 
 // Platform Notifications & Broadcasts
 router.get("/notifications", getAdminNotifications);

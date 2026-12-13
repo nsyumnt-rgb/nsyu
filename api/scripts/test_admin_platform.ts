@@ -229,6 +229,23 @@ async function main() {
   r = await call("GET", "/admin/analytics");
   check("analytics shows subscription revenue", r.j?.data?.totals?.subscriptionRevenue === 2999, r.j?.data?.totals);
 
+  console.log("Master Categories & Subcategories");
+  r = await call("POST", "/admin/categories", { name: "Accessories", alias: "ACC" });
+  const masterCat = r.j?.data;
+  check("master category created", r.s === 201 && masterCat?.name === "Accessories", r);
+  r = await call("POST", `/admin/categories/${masterCat.id}/subcategories`, { name: "Tempered Glass" });
+  const masterSub = r.j?.data;
+  check("master subcategory created", r.s === 201 && masterSub?.name === "Tempered Glass", r);
+  r = await call("POST", `/admin/categories/${masterCat.id}/subcategories`, { name: "tempered glass" });
+  check("duplicate master subcategory rejected with 409", r.s === 409, r);
+  r = await call("PUT", `/admin/subcategories/${masterSub.id}`, { name: "9H Tempered Glass", status: "inactive" });
+  check("master subcategory updated", r.s === 200 && r.j?.data?.name === "9H Tempered Glass" && r.j?.data?.status === "inactive", r);
+  r = await call("GET", "/admin/categories");
+  const fetchedMaster = r.j?.data?.find((c: any) => c.id === masterCat.id);
+  check("admin categories includes subcategories", fetchedMaster?.subcategories?.some((s: any) => s.id === masterSub.id), fetchedMaster);
+  r = await call("DELETE", `/admin/subcategories/${masterSub.id}`);
+  check("master subcategory deleted", r.s === 200, r);
+
   console.log("Audit");
   const logs = await PlatformAuditLog.count();
   check("admin actions are written to the audit log", logs >= 15, logs);

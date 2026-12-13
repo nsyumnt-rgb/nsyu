@@ -122,6 +122,15 @@ export function rejectAdminShop(id: number, reason: string) {
   return api.post<ApiEnvelope<AdminShopItem>>(`/admin/shops/${id}/reject`, { reason });
 }
 
+export interface AdminSubcategoryItem {
+  id: number;
+  owner_id: number;
+  category_id: number;
+  name: string;
+  status: "active" | "inactive";
+  product_count?: number;
+}
+
 export interface AdminCategoryItem {
   id: number;
   owner_id: number;
@@ -137,6 +146,7 @@ export interface AdminCategoryItem {
     name: string;
     email: string;
   };
+  subcategories?: AdminSubcategoryItem[];
 }
 
 export function fetchAdminCategories() {
@@ -179,6 +189,27 @@ export function uploadAdminCategoryImage(id: number, file: File) {
     form,
     { headers: { "Content-Type": "multipart/form-data" } }
   );
+}
+
+export function createAdminSubcategory(
+  categoryId: number,
+  data: { name: string; status?: "active" | "inactive" }
+) {
+  return api.post<ApiEnvelope<AdminSubcategoryItem>>(
+    `/admin/categories/${categoryId}/subcategories`,
+    data
+  );
+}
+
+export function updateAdminSubcategory(
+  subId: number,
+  data: { name?: string; status?: "active" | "inactive" }
+) {
+  return api.put<ApiEnvelope<AdminSubcategoryItem>>(`/admin/subcategories/${subId}`, data);
+}
+
+export function deleteAdminSubcategory(subId: number) {
+  return api.delete<ApiEnvelope<{ id: number }>>(`/admin/subcategories/${subId}`);
 }
 
 export interface AdminNotificationItem {
