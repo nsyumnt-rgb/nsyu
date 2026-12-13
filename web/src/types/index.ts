@@ -204,6 +204,10 @@ export interface Subcategory {
   category_id: number;
   name: string;
   status: "active" | "inactive";
+  alias?: string | null;
+  image_url?: string | null;
+  icon?: string | null;
+  product_count?: number;
 }
 
 export interface Supplier {

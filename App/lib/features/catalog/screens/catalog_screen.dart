@@ -29,6 +29,11 @@ class _CatalogScreenState extends State<CatalogScreen> {
   final Debouncer _debouncer = Debouncer(delay: const Duration(milliseconds: 250));
 
   String _selectedCategory = 'All';
+  String _selectedSubcategory = 'All';
+  Set<String> _selectedCompanies = {};
+  Set<String> _selectedModels = {};
+  String _selectedBox = 'All';
+  String _selectedRack = 'All';
   String _searchQuery = '';
   CatalogStockFilter _stockFilter = CatalogStockFilter.all;
   CatalogSortOrder _sortOrder = CatalogSortOrder.none;
@@ -57,16 +62,79 @@ class _CatalogScreenState extends State<CatalogScreen> {
   void _onCategorySelected(String cat) {
     setState(() {
       _selectedCategory = cat;
+      _selectedSubcategory = 'All';
+      _selectedCompanies = {};
+      _selectedModels = {};
     });
   }
 
-  void _openFilterSheet() {
+  void _openFilterSheet(List<Product> allProducts) {
+    final posProducts = allProducts.where((p) => p.isPosVisible).toList();
+    final catFiltered = posProducts.where((p) {
+      if (_selectedCategory == 'All' || _selectedCategory.isEmpty) return true;
+      return p.category.toLowerCase() == _selectedCategory.toLowerCase();
+    }).toList();
+
+    final subcats = <String>{};
+    final companies = <String>{};
+    final models = <String>{};
+    final boxes = <String>{};
+    final racks = <String>{};
+
+    for (final p in catFiltered) {
+      if ((p.subcategory ?? '').trim().isNotEmpty) subcats.add(p.subcategory!.trim());
+      if (_selectedSubcategory != 'All' && (p.subcategory ?? '').trim().toLowerCase() != _selectedSubcategory.toLowerCase()) {
+        continue;
+      }
+      companies.addAll(p.companies);
+      if ((p.boxNumber ?? '').trim().isNotEmpty) boxes.add(p.boxNumber!.trim());
+      if ((p.rackNumber ?? '').trim().isNotEmpty) racks.add(p.rackNumber!.trim());
+    }
+    for (final p in catFiltered) {
+      if (_selectedCompanies.isNotEmpty) {
+        final hasComp = p.companies.any((c) => _selectedCompanies.contains(c));
+        if (!hasComp) continue;
+      }
+      models.addAll(p.models);
+    }
+
+    final sortedSubs = subcats.toList()..sort();
+    final sortedComps = companies.toList()..sort();
+    final sortedModels = models.toList()..sort();
+    final sortedBoxes = boxes.toList()..sort();
+    final sortedRacks = racks.toList()..sort();
+
     CatalogFilterSheet.show(
       context,
       currentStockFilter: _stockFilter,
       currentSortOrder: _sortOrder,
+      availableSubcategories: sortedSubs,
+      selectedSubcategory: _selectedSubcategory,
+      availableCompanies: sortedComps,
+      selectedCompanies: _selectedCompanies,
+      availableModels: sortedModels,
+      selectedModels: _selectedModels,
+      availableBoxes: sortedBoxes,
+      selectedBox: _selectedBox,
+      availableRacks: sortedRacks,
+      selectedRack: _selectedRack,
       onStockFilterChanged: (filter) => setState(() => _stockFilter = filter),
       onSortOrderChanged: (sort) => setState(() => _sortOrder = sort),
+      onSubcategoryChanged: (sub) => setState(() => _selectedSubcategory = sub),
+      onCompaniesChanged: (comps) => setState(() => _selectedCompanies = comps),
+      onModelsChanged: (mods) => setState(() => _selectedModels = mods),
+      onBoxChanged: (b) => setState(() => _selectedBox = b),
+      onRackChanged: (r) => setState(() => _selectedRack = r),
+      onResetAll: () => setState(() {
+        _selectedCategory = 'All';
+        _selectedSubcategory = 'All';
+        _selectedCompanies = {};
+        _selectedModels = {};
+        _selectedBox = 'All';
+        _selectedRack = 'All';
+        _stockFilter = CatalogStockFilter.all;
+        _sortOrder = CatalogSortOrder.none;
+      }),
     );
   }
 
@@ -110,28 +178,44 @@ class _CatalogScreenState extends State<CatalogScreen> {
       });
     }
 
-    // Filter by search & category
+    // Filter by search, category, subcategory, multi-select company & model, box & rack
     final query = _searchQuery;
     final cleanQuery = query.replaceAll(RegExp(r'[\s\-_]'), '');
     // Products set to "Marketplace only" or "Hidden" are not offered for billing.
     final filtered = allProducts.where((p) {
       if (!p.isPosVisible) return false;
+      if (!_selectedCategory.startsWith('All') && _selectedCategory.isNotEmpty) {
+        if (p.category.toLowerCase() != _selectedCategory.toLowerCase()) return false;
+      }
+      if (_selectedSubcategory != 'All' && _selectedSubcategory.isNotEmpty) {
+        if ((p.subcategory ?? '').trim().toLowerCase() != _selectedSubcategory.toLowerCase()) return false;
+      }
+      if (_selectedCompanies.isNotEmpty) {
+        final hasCompany = p.companies.any(
+          (c) => _selectedCompanies.any((sel) => sel.toLowerCase() == c.toLowerCase()),
+        );
+        if (!hasCompany) return false;
+      }
+      if (_selectedModels.isNotEmpty) {
+        final hasModel = p.models.any(
+          (m) => _selectedModels.any((sel) => sel.toLowerCase() == m.toLowerCase()),
+        );
+        if (!hasModel) return false;
+      }
+      if (_selectedBox != 'All' && _selectedBox.isNotEmpty) {
+        if ((p.boxNumber ?? '').trim().toLowerCase() != _selectedBox.toLowerCase()) return false;
+      }
+      if (_selectedRack != 'All' && _selectedRack.isNotEmpty) {
+        if ((p.rackNumber ?? '').trim().toLowerCase() != _selectedRack.toLowerCase()) return false;
+      }
       if (query.isNotEmpty) {
         final codeClean = p.code.toLowerCase().replaceAll(RegExp(r'[\s\-_]'), '');
         final descClean = p.desc.toLowerCase().replaceAll(RegExp(r'[\s\-_]'), '');
         final barcodeClean = (p.barcode ?? '').toLowerCase().replaceAll(RegExp(r'[\s\-_]'), '');
 
-        final matches = p.desc.toLowerCase().contains(query) ||
-            p.code.toLowerCase().contains(query) ||
-            p.spec.toLowerCase().contains(query) ||
-            p.category.toLowerCase().contains(query) ||
-            (p.brand != null && p.brand!.toLowerCase().contains(query)) ||
+        final matches = p.matchesQuery(query) ||
             (cleanQuery.isNotEmpty && (codeClean.contains(cleanQuery) || descClean.contains(cleanQuery) || barcodeClean.contains(cleanQuery)));
         if (!matches) return false;
-      } else {
-        if (!_selectedCategory.startsWith('All') && _selectedCategory.isNotEmpty) {
-          if (p.category.toLowerCase() != _selectedCategory.toLowerCase()) return false;
-        }
       }
       if (_stockFilter == CatalogStockFilter.inStock && p.stock <= 0) return false;
       if (_stockFilter == CatalogStockFilter.outOfStock && p.stock > 0) return false;
@@ -141,9 +225,9 @@ class _CatalogScreenState extends State<CatalogScreen> {
     if (_sortOrder == CatalogSortOrder.nameAsc) {
       filtered.sort((a, b) => a.desc.toLowerCase().compareTo(b.desc.toLowerCase()));
     } else if (_sortOrder == CatalogSortOrder.priceAsc) {
-      filtered.sort((a, b) => a.slPrice.compareTo(b.slPrice));
+      filtered.sort((a, b) => provider.displayPriceFor(a).compareTo(provider.displayPriceFor(b)));
     } else if (_sortOrder == CatalogSortOrder.priceDesc) {
-      filtered.sort((a, b) => b.slPrice.compareTo(a.slPrice));
+      filtered.sort((a, b) => provider.displayPriceFor(b).compareTo(provider.displayPriceFor(a)));
     }
 
     final totalItems = filtered.length;
@@ -157,7 +241,14 @@ class _CatalogScreenState extends State<CatalogScreen> {
       (c) => c.toLowerCase() == _selectedCategory.toLowerCase(),
       orElse: () => 'All',
     );
-    final filtersOn = _stockFilter != CatalogStockFilter.all || _sortOrder != CatalogSortOrder.none;
+    final activeFilterCount = (_stockFilter != CatalogStockFilter.all ? 1 : 0) +
+        (_sortOrder != CatalogSortOrder.none ? 1 : 0) +
+        (_selectedSubcategory != 'All' ? 1 : 0) +
+        (_selectedCompanies.isNotEmpty ? 1 : 0) +
+        (_selectedModels.isNotEmpty ? 1 : 0) +
+        (_selectedBox != 'All' ? 1 : 0) +
+        (_selectedRack != 'All' ? 1 : 0);
+    final filtersOn = activeFilterCount > 0;
     final outOfStock = allProducts.where((p) => p.stock <= 0).length;
 
     return Scaffold(
@@ -192,7 +283,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
                 Expanded(
                   child: AppSearchField(
                     controller: _searchCtrl,
-                    hint: 'Search name, code or barcode',
+                    hint: 'Search name, SKU, company, model, box, rack',
                     onChanged: (v) {
                       _debouncer.run(() {
                         if (mounted) setState(() => _searchQuery = v.toLowerCase().trim());
@@ -205,8 +296,8 @@ class _CatalogScreenState extends State<CatalogScreen> {
                   icon: Icons.tune_rounded,
                   tooltip: 'Filter & sort',
                   active: filtersOn,
-                  badge: filtersOn ? 1 : 0,
-                  onTap: _openFilterSheet,
+                  badge: activeFilterCount,
+                  onTap: () => _openFilterSheet(allProducts),
                 ),
               ],
             ),
@@ -230,6 +321,66 @@ class _CatalogScreenState extends State<CatalogScreen> {
                 ],
               ),
             ),
+          // Billing Rate Mode Toggle: Selling Price (Counter) vs Live Price (Online)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+            child: Container(
+              padding: const EdgeInsets.all(3),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: AppColors.border),
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: InkWell(
+                      onTap: () => provider.setUseLivePrice(false),
+                      borderRadius: BorderRadius.circular(8),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(vertical: 6),
+                        decoration: BoxDecoration(
+                          color: !provider.useLivePrice ? AppColors.brand600 : Colors.transparent,
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Text(
+                          'Selling Price (Counter)',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w700,
+                            color: !provider.useLivePrice ? Colors.white : AppColors.textSecondary,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  Expanded(
+                    child: InkWell(
+                      onTap: () => provider.setUseLivePrice(true),
+                      borderRadius: BorderRadius.circular(8),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(vertical: 6),
+                        decoration: BoxDecoration(
+                          color: provider.useLivePrice ? AppColors.brand600 : Colors.transparent,
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Text(
+                          'Live Price (Online)',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w700,
+                            color: provider.useLivePrice ? Colors.white : AppColors.textSecondary,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
           if (categories.length > 1)
             Padding(
               padding: const EdgeInsets.only(top: 10, bottom: 2),
@@ -276,6 +427,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
                                   final max = provider.maxCartQtyFor(item);
                                   return ProductGridCard.product(
                                     item,
+                                    priceOverride: provider.displayPriceFor(item),
                                     onTap: () => AppNavigation.openProductDetails(context, product: item),
                                     isFav: _favorites.contains(item.code),
                                     onToggleFav: () => setState(() {
@@ -334,6 +486,11 @@ class _CatalogScreenState extends State<CatalogScreen> {
         _onCategorySelected('All');
         setState(() {
           _searchQuery = '';
+          _selectedSubcategory = 'All';
+          _selectedCompanies = {};
+          _selectedModels = {};
+          _selectedBox = 'All';
+          _selectedRack = 'All';
           _stockFilter = CatalogStockFilter.all;
           _sortOrder = CatalogSortOrder.none;
         });

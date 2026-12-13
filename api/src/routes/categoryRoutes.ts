@@ -11,6 +11,7 @@ import {
   setCategoryStatus,
   createSubcategory,
   updateSubcategory,
+  uploadSubcategoryImage,
   deleteSubcategory,
   setSubcategoryStatus,
   seedMobileCategories,
@@ -30,6 +31,7 @@ router.patch("/:categoryId/status", requirePermission("products", "edit"), setCa
 
 router.post("/subcategories", requirePermission("products", "create"), createSubcategory);
 router.put("/subcategories/:subcategoryId", requirePermission("products", "edit"), updateSubcategory);
+router.post("/subcategories/:subcategoryId/image", requirePermission("products", "edit"), productImageUpload.single("image"), uploadSubcategoryImage);
 router.delete("/subcategories/:subcategoryId", requirePermission("products", "delete"), deleteSubcategory);
 router.patch("/subcategories/:subcategoryId/status", requirePermission("products", "edit"), setSubcategoryStatus);
 

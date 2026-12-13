@@ -97,7 +97,13 @@ class OrdersProvider extends ChangeNotifier {
       final identifier = (target.id != null && target.id! < 1000000000)
           ? target.id
           : target.orderNumber;
-      await _supabaseService.updateOrderStatus(identifier, status);
+      final updated = await _supabaseService.updateOrderStatus(identifier, status);
+      if (updated != null) {
+        final idx = orders.indexWhere((o) => o.orderNumber == orderNumber);
+        if (idx != -1) orders[idx] = updated;
+        await _store.saveOrders(orders);
+        notifyListeners();
+      }
     } catch (e) {
       target.status = prevStatus;
       await _store.saveOrders(orders);
@@ -105,6 +111,62 @@ class OrdersProvider extends ChangeNotifier {
       lastDriveSyncError = e.toString();
       rethrow;
     }
+  }
+
+  /// Updates an order's independent Payment Status without mutating Order Status.
+  Future<void> setPaymentStatus(String orderNumber, String paymentStatus) async {
+    SavedOrder? target;
+    for (final o in orders) {
+      if (o.orderNumber == orderNumber) {
+        target = o;
+        break;
+      }
+    }
+    if (target == null) return;
+    final prevPay = target.paymentStatus;
+    target.paymentStatus = paymentStatus;
+    await _store.saveOrders(orders);
+    notifyListeners();
+    try {
+      final identifier = (target.id != null && target.id! < 1000000000) ? target.id : target.orderNumber;
+      final updated = await _supabaseService.updateOrderStatus(identifier, null, paymentStatus: paymentStatus);
+      if (updated != null) {
+        final idx = orders.indexWhere((o) => o.orderNumber == orderNumber);
+        if (idx != -1) orders[idx] = updated;
+        await _store.saveOrders(orders);
+        notifyListeners();
+      }
+    } catch (e) {
+      target.paymentStatus = prevPay;
+      await _store.saveOrders(orders);
+      notifyListeners();
+      rethrow;
+    }
+  }
+
+  /// Records a partial or full payment against an order using Payment Methods Master.
+  Future<SavedOrder?> recordPayment(
+    SavedOrder order, {
+    required double amount,
+    required String paymentMethod,
+    String? notes,
+  }) async {
+    final identifier = (order.id != null && order.id! < 1000000000) ? order.id : order.orderNumber;
+    final updated = await _supabaseService.recordOrderPayment(
+      identifier,
+      amount: amount,
+      paymentMethod: paymentMethod,
+      notes: notes,
+    );
+    if (updated != null) {
+      final idx = orders.indexWhere(
+        (o) => (order.id != null && o.id == order.id) || o.orderNumber == order.orderNumber,
+      );
+      if (idx != -1) orders[idx] = updated;
+      await _store.saveOrders(orders);
+      notifyListeners();
+    }
+    return updated;
   }
 
   /// Atomically converts [order] into a bill on the backend (strictly one-time).

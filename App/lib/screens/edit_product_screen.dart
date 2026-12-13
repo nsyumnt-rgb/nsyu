@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 
 import '../models/catalog_item.dart';
 import '../providers/catalog_provider.dart';
+import '../services/business_service.dart';
 import '../services/supabase_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/animated_feedback_dialog.dart';
@@ -41,38 +42,37 @@ class _EditProductScreenState extends State<EditProductScreen> {
   late final TextEditingController _nameCtrl;
   late final TextEditingController _shortDescCtrl;
   late final TextEditingController _fullDescCtrl;
+  late final TextEditingController _companyCtrl;
+  late final TextEditingController _modelCtrl;
+  late final TextEditingController _boxCtrl;
+  late final TextEditingController _rackCtrl;
   late final TextEditingController _stdPkgCtrl;
   late final TextEditingController _qtyCtrl;
   late final TextEditingController _priceCtrl;
   late final TextEditingController _marginCtrl;
   late final TextEditingController _slPriceCtrl;
+  late final TextEditingController _livePriceCtrl;
 
   late bool _isActive;
   late String _category;
-  late String _brand;
+  int? _categoryId;
+  int? _subcategoryId;
+  String _subcategory = '';
   late String _unit;
   late String _hsnSac;
+  late String _visibility;
+
+  List<Map<String, dynamic>> _apiCategories = [];
 
   bool _isAutoCalculating = false;
 
-  final List<String> _categories = [
+  final List<String> _fallbackCategories = [
     'Mobile Accessories',
     'Chargers',
     'Cables',
     'Stationery',
     'Earphones',
     'Others',
-  ];
-
-  final List<String> _brands = [
-    'ERD',
-    'Samsung',
-    'Apple',
-    'Boat',
-    'Noise',
-    'Realme',
-    'Xiaomi',
-    'Generic',
   ];
 
   final List<String> _units = [
@@ -92,33 +92,86 @@ class _EditProductScreenState extends State<EditProductScreen> {
     '8471',
   ];
 
+  static const _visibilityLabels = <String, String>{
+    'both': 'BOTH (POS + Marketplace)',
+    'pos': 'POS Only',
+    'marketplace': 'Marketplace Only',
+    'hidden': 'HIDE',
+  };
+
   @override
   void initState() {
     super.initState();
     final it = widget.item;
 
     _imageUrlCtrl = TextEditingController(text: it?.imageUrl ?? '');
-    _codeCtrl = TextEditingController(text: it?.code ?? 'TC001');
-    _nameCtrl = TextEditingController(text: it?.name ?? 'ERD TC-30 USB-A DOCK CHARGER BLK');
-    _shortDescCtrl = TextEditingController(text: it?.specs ?? '5V DC - 500mA (2.5W)');
-    _fullDescCtrl = TextEditingController(
-      text: it?.description ??
-          'ERD TC-30 USB-A Dock Charger. 5V DC - 500mA (2.5W).\nSuitable for mobile phones and other devices.',
+    _codeCtrl = TextEditingController(text: it?.code ?? '');
+    _nameCtrl = TextEditingController(text: it?.name ?? '');
+    _shortDescCtrl = TextEditingController(text: it?.specs ?? '');
+    _fullDescCtrl = TextEditingController(text: it?.description ?? '');
+    _companyCtrl = TextEditingController(text: it?.brand ?? '');
+    _modelCtrl = TextEditingController(text: it?.model ?? '');
+    _boxCtrl = TextEditingController(text: it?.boxNumber ?? '');
+    _rackCtrl = TextEditingController(text: it?.rackNumber ?? '');
+    _stdPkgCtrl = TextEditingController(text: '${it?.stdPkg ?? 1}');
+    _qtyCtrl = TextEditingController(text: '${it?.qty ?? 0}');
+    _priceCtrl = TextEditingController(text: it != null ? it.price.toStringAsFixed(2) : '');
+    _marginCtrl = TextEditingController(text: it != null && it.margin.isNotEmpty ? it.margin : '0.00');
+    _slPriceCtrl = TextEditingController(text: it != null ? it.slPrice.toStringAsFixed(2) : '');
+    _livePriceCtrl = TextEditingController(
+      text: it?.livePrice != null ? it!.livePrice!.toStringAsFixed(2) : '',
     );
-    _stdPkgCtrl = TextEditingController(text: '${it?.stdPkg ?? 20}');
-    _qtyCtrl = TextEditingController(text: '${it?.qty ?? 10}');
-    _priceCtrl = TextEditingController(text: it != null ? it.price.toStringAsFixed(2) : '67.00');
-    _marginCtrl = TextEditingController(text: it != null && it.margin.isNotEmpty ? it.margin : '10.00');
-    _slPriceCtrl = TextEditingController(text: it != null ? it.slPrice.toStringAsFixed(2) : '77.00');
 
     _isActive = it?.isActive ?? true;
-    _category = _categories.contains(it?.category) ? it!.category : 'Mobile Accessories';
-    _brand = _brands.contains(it?.brand) ? it!.brand : 'ERD';
+    _category = (it?.category.trim().isNotEmpty ?? false) ? it!.category : 'Mobile Accessories';
+    _categoryId = it?.categoryId;
+    _subcategoryId = it?.subcategoryId;
+    _subcategory = it?.subcategory ?? '';
     _unit = _units.contains(it?.unit) ? it!.unit : 'PCS';
     _hsnSac = _hsnCodes.contains(it?.hsnSac) ? it!.hsnSac : '8504';
+    _visibility = _visibilityLabels.containsKey(it?.visibility) ? it!.visibility : 'both';
 
     _priceCtrl.addListener(_onPriceOrMarginChanged);
     _marginCtrl.addListener(_onPriceOrMarginChanged);
+    _loadApiCategories();
+  }
+
+  Future<void> _loadApiCategories() async {
+    try {
+      final cats = await BusinessService().categories();
+      if (!mounted) return;
+      setState(() {
+        _apiCategories = cats;
+        if (_categoryId != null) {
+          final match = cats.cast<Map<String, dynamic>?>().firstWhere(
+                (c) => (c?['id'] as num?)?.toInt() == _categoryId,
+                orElse: () => null,
+              );
+          if (match != null) {
+            _category = match['name']?.toString() ?? _category;
+          }
+        } else {
+          final byName = cats.cast<Map<String, dynamic>?>().firstWhere(
+                (c) => (c?['name']?.toString().toLowerCase() ?? '') == _category.toLowerCase(),
+                orElse: () => null,
+              );
+          if (byName != null) {
+            _categoryId = (byName['id'] as num?)?.toInt();
+          }
+        }
+      });
+    } catch (_) {}
+  }
+
+  List<Map<String, dynamic>> get _availableSubcategories {
+    if (_categoryId == null) return const [];
+    final cat = _apiCategories.cast<Map<String, dynamic>?>().firstWhere(
+          (c) => (c?['id'] as num?)?.toInt() == _categoryId,
+          orElse: () => null,
+        );
+    final subs = cat?['subcategories'];
+    if (subs is! List) return const [];
+    return subs.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
   }
 
   @override
@@ -128,11 +181,16 @@ class _EditProductScreenState extends State<EditProductScreen> {
     _nameCtrl.dispose();
     _shortDescCtrl.dispose();
     _fullDescCtrl.dispose();
+    _companyCtrl.dispose();
+    _modelCtrl.dispose();
+    _boxCtrl.dispose();
+    _rackCtrl.dispose();
     _stdPkgCtrl.dispose();
     _qtyCtrl.dispose();
     _priceCtrl.dispose();
     _marginCtrl.dispose();
     _slPriceCtrl.dispose();
+    _livePriceCtrl.dispose();
     super.dispose();
   }
 
@@ -145,6 +203,16 @@ class _EditProductScreenState extends State<EditProductScreen> {
     final sl = p + m;
 
     _slPriceCtrl.text = sl.toStringAsFixed(2);
+    _isAutoCalculating = false;
+  }
+
+  void _onSellingPriceChanged(String val) {
+    if (_isAutoCalculating) return;
+    _isAutoCalculating = true;
+    final p = double.tryParse(_priceCtrl.text.trim()) ?? 0.0;
+    final sl = double.tryParse(val.trim()) ?? 0.0;
+    final m = sl - p;
+    _marginCtrl.text = m.toStringAsFixed(2);
     _isAutoCalculating = false;
   }
 
@@ -215,21 +283,28 @@ class _EditProductScreenState extends State<EditProductScreen> {
     final name = _nameCtrl.text.trim();
 
     if (code.isEmpty || name.isEmpty) {
-      showAppSnackBar(context, 'Please enter Product Code and Product Name', isError: true);
+      showAppSnackBar(context, 'Please enter SKU / Code and Product Name', isError: true);
       return;
     }
 
     final price = double.tryParse(_priceCtrl.text.trim()) ?? 0.0;
-    if (price <= 0) {
-      showAppSnackBar(context, 'Please enter a valid Price (Incl GST)', isError: true);
+    if (price < 0 || _priceCtrl.text.trim().isEmpty) {
+      showAppSnackBar(context, 'Please enter a valid Purchase Price', isError: true);
       return;
     }
 
-    final margin = _marginCtrl.text.trim().isNotEmpty ? _marginCtrl.text.trim() : '0.00';
-    final marginVal = double.tryParse(margin) ?? 0.0;
-    final slPrice = price + marginVal;
-    final stdPkg = int.tryParse(_stdPkgCtrl.text.trim()) ?? 20;
+    final marginVal = double.tryParse(_marginCtrl.text.trim()) ?? 0.0;
+    final parsedSl = double.tryParse(_slPriceCtrl.text.trim());
+    final slPrice = parsedSl ?? (price + marginVal);
+    final margin = (slPrice - price).toStringAsFixed(2);
+    final livePriceText = _livePriceCtrl.text.trim();
+    final livePrice = livePriceText.isNotEmpty ? double.tryParse(livePriceText) : null;
+    final stdPkg = int.tryParse(_stdPkgCtrl.text.trim()) ?? 1;
     final qty = int.tryParse(_qtyCtrl.text.trim()) ?? 0;
+    final company = _companyCtrl.text.trim();
+    final model = _modelCtrl.text.trim();
+    final boxNumber = _boxCtrl.text.trim();
+    final rackNumber = _rackCtrl.text.trim();
 
     setState(() => _isSaving = true);
 
@@ -240,28 +315,51 @@ class _EditProductScreenState extends State<EditProductScreen> {
         newProductId = await supabaseService.addProduct(
           code: code,
           desc: name,
-          spec: _shortDescCtrl.text.trim(),
+          spec: _shortDescCtrl.text.trim().isNotEmpty ? _shortDescCtrl.text.trim() : _fullDescCtrl.text.trim(),
           category: _category,
+          categoryId: _categoryId,
+          subcategoryId: _subcategoryId,
+          brand: company.isNotEmpty ? company : null,
+          model: model.isNotEmpty ? model : null,
+          boxNumber: boxNumber.isNotEmpty ? boxNumber : null,
+          rackNumber: rackNumber.isNotEmpty ? rackNumber : null,
+          visibility: _visibility,
+          unit: _unit,
           pkg: stdPkg,
           purchase: price,
-          marginPrice: marginVal,
+          marginPrice: slPrice - price,
           sellingPrice: slPrice,
+          livePrice: livePrice,
           stock: qty,
         );
       } else {
         await supabaseService.updateProductDetails(
           productCode: widget.item?.code ?? code,
+          productId: widget.item?.id,
           newCode: code,
           name: name,
+          description: _shortDescCtrl.text.trim().isNotEmpty ? _shortDescCtrl.text.trim() : _fullDescCtrl.text.trim(),
           category: _category,
+          categoryId: _categoryId,
+          subcategoryId: _subcategoryId,
+          clearSubcategory: _subcategoryId == null,
+          brand: company,
+          model: model,
+          boxNumber: boxNumber,
+          rackNumber: rackNumber,
+          unit: _unit,
           purchasePrice: price,
           sellingPrice: slPrice,
+          livePrice: livePrice,
+          clearLivePrice: livePriceText.isEmpty,
+          visibility: _visibility,
           stock: qty,
         );
       }
 
       final updated = CatalogItem(
         sNo: widget.item?.sNo ?? 1,
+        id: newProductId ?? widget.item?.id,
         code: code,
         name: name,
         specs: _shortDescCtrl.text.trim(),
@@ -270,20 +368,28 @@ class _EditProductScreenState extends State<EditProductScreen> {
         price: price,
         margin: margin,
         slPrice: slPrice,
+        livePrice: livePrice,
         category: _category,
-        brand: _brand,
+        categoryId: _categoryId,
+        subcategoryId: _subcategoryId,
+        subcategory: _subcategory,
+        brand: company,
+        model: model,
+        boxNumber: boxNumber,
+        rackNumber: rackNumber,
         unit: _unit,
         hsnSac: _hsnSac,
         description: _fullDescCtrl.text.trim(),
         imageUrl: _imageUrlCtrl.text.trim(),
+        visibility: _visibility,
         isActive: _isActive,
       );
 
       String? photoError;
-      if (_pickedPhoto != null) {
+      if (_pickedPhoto != null && mounted) {
         final catalog = context.read<CatalogProvider>();
         final existing = catalog.products.where((p) => p.code == (widget.item?.code ?? code));
-        final productId = newProductId ?? (existing.isNotEmpty ? existing.first.id : null);
+        final productId = newProductId ?? widget.item?.id ?? (existing.isNotEmpty ? existing.first.id : null);
         try {
           if (productId == null) throw Exception('Product not found');
           await supabaseService.uploadProductPhoto(productId, _pickedPhoto!.path);
@@ -503,21 +609,49 @@ class _EditProductScreenState extends State<EditProductScreen> {
                       ),
                       const SizedBox(height: 14),
 
-                      // 4. Dropdowns 2x2 Grid: Category & Brand, Unit & HSN/SAC
+                      // 4. Category, Subcategory, Company, Model, Box, Rack, Show, Unit
                       Row(
                         children: [
                           Expanded(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                _buildFieldLabel('Category', isRequired: true),
+                                _buildFieldLabel('Category'),
                                 const SizedBox(height: 4),
-                                _buildDropdown<String>(
-                                  value: _category,
-                                  items: _categories,
-                                  onChanged: (v) {
-                                    if (v != null) setState(() => _category = v);
-                                  },
+                                _buildCategoryDropdown(),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 14),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                _buildFieldLabel('Subcategory'),
+                                const SizedBox(height: 4),
+                                _buildSubcategoryDropdown(),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                _buildFieldLabel('Company (Brand)'),
+                                const SizedBox(height: 4),
+                                SizedBox(
+                                  height: 38,
+                                  child: TextField(
+                                    controller: _companyCtrl,
+                                    style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: Color(0xFF0F172A)),
+                                    decoration: _inputDecoration(hint: 'e.g. Oppo, Vivo'),
+                                  ),
                                 ),
                               ],
                             ),
@@ -527,24 +661,84 @@ class _EditProductScreenState extends State<EditProductScreen> {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                _buildFieldLabel('Brand', isRequired: true),
+                                _buildFieldLabel('Model'),
                                 const SizedBox(height: 4),
-                                _buildDropdown<String>(
-                                  value: _brand,
-                                  items: _brands,
-                                  onChanged: (v) {
-                                    if (v != null) setState(() => _brand = v);
-                                  },
+                                SizedBox(
+                                  height: 38,
+                                  child: TextField(
+                                    controller: _modelCtrl,
+                                    style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: Color(0xFF0F172A)),
+                                    decoration: _inputDecoration(hint: 'e.g. A15, Y21'),
+                                  ),
                                 ),
                               ],
                             ),
                           ),
                         ],
                       ),
-                      const SizedBox(height: 14),
+                      const SizedBox(height: 12),
 
                       Row(
                         children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                _buildFieldLabel('Box'),
+                                const SizedBox(height: 4),
+                                SizedBox(
+                                  height: 38,
+                                  child: TextField(
+                                    controller: _boxCtrl,
+                                    style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: Color(0xFF0F172A)),
+                                    decoration: _inputDecoration(hint: 'e.g. 01 or B266'),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 14),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                _buildFieldLabel('Rack'),
+                                const SizedBox(height: 4),
+                                SizedBox(
+                                  height: 38,
+                                  child: TextField(
+                                    controller: _rackCtrl,
+                                    style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: Color(0xFF0F172A)),
+                                    decoration: _inputDecoration(hint: 'e.g. 01 or R267'),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                _buildFieldLabel('Show (Visibility)'),
+                                const SizedBox(height: 4),
+                                _buildDropdown<String>(
+                                  value: _visibility,
+                                  items: _visibilityLabels.keys.toList(),
+                                  labelBuilder: (k) => _visibilityLabels[k] ?? k,
+                                  onChanged: (v) {
+                                    if (v != null) setState(() => _visibility = v);
+                                  },
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 14),
                           Expanded(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
@@ -556,23 +750,6 @@ class _EditProductScreenState extends State<EditProductScreen> {
                                   items: _units,
                                   onChanged: (v) {
                                     if (v != null) setState(() => _unit = v);
-                                  },
-                                ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(width: 14),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                _buildFieldLabel('HSN/SAC', isRequired: true),
-                                const SizedBox(height: 4),
-                                _buildDropdown<String>(
-                                  value: _hsnSac,
-                                  items: _hsnCodes,
-                                  onChanged: (v) {
-                                    if (v != null) setState(() => _hsnSac = v);
                                   },
                                 ),
                               ],
@@ -699,16 +876,14 @@ class _EditProductScreenState extends State<EditProductScreen> {
                       ),
                       const SizedBox(height: 16),
 
-                      // 6. Pricing 2-Column Row matching Reference Screenshot 3:
-                      // Left: Price (Incl GST) * | Right: Margin (without % symbol)
+                      // 6. Pricing Grid: Purchase Price, MRG (Margin in ₹), Selling Price, Live Price
                       Row(
                         children: [
-                          // Price (Incl GST) *
                           Expanded(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                _buildFieldLabel('Price (Incl GST)', isRequired: true),
+                                _buildFieldLabel('Purchase Price', isRequired: true),
                                 const SizedBox(height: 4),
                                 SizedBox(
                                   height: 38,
@@ -723,13 +898,11 @@ class _EditProductScreenState extends State<EditProductScreen> {
                             ),
                           ),
                           const SizedBox(width: 14),
-
-                          // Margin (No % symbol, exact match to Screen 3)
                           Expanded(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                _buildFieldLabel('Margin'),
+                                _buildFieldLabel('MRG (Margin ₹)'),
                                 const SizedBox(height: 4),
                                 SizedBox(
                                   height: 38,
@@ -737,7 +910,50 @@ class _EditProductScreenState extends State<EditProductScreen> {
                                     controller: _marginCtrl,
                                     keyboardType: const TextInputType.numberWithOptions(decimal: true),
                                     style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Color(0xFF0F172A)),
-                                    decoration: _inputDecoration(),
+                                    decoration: _pricingDecoration('₹'),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                _buildFieldLabel('Selling Price'),
+                                const SizedBox(height: 4),
+                                SizedBox(
+                                  height: 38,
+                                  child: TextField(
+                                    controller: _slPriceCtrl,
+                                    onChanged: _onSellingPriceChanged,
+                                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                                    style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Color(0xFF0F172A)),
+                                    decoration: _pricingDecoration('₹'),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 14),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                _buildFieldLabel('Live Price (Online)'),
+                                const SizedBox(height: 4),
+                                SizedBox(
+                                  height: 38,
+                                  child: TextField(
+                                    controller: _livePriceCtrl,
+                                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                                    style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Color(0xFF0F172A)),
+                                    decoration: _pricingDecoration('₹'),
                                   ),
                                 ),
                               ],
@@ -883,8 +1099,10 @@ class _EditProductScreenState extends State<EditProductScreen> {
     );
   }
 
-  InputDecoration _inputDecoration() {
+  InputDecoration _inputDecoration({String? hint}) {
     return InputDecoration(
+      hintText: hint,
+      hintStyle: const TextStyle(fontSize: 11.5, color: Color(0xFF94A3B8)),
       contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(8),
@@ -927,10 +1145,115 @@ class _EditProductScreenState extends State<EditProductScreen> {
     );
   }
 
+  Widget _buildCategoryDropdown() {
+    if (_apiCategories.isNotEmpty) {
+      final ids = _apiCategories.map((c) => (c['id'] as num).toInt()).toList();
+      final selected = ids.contains(_categoryId) ? _categoryId : null;
+      return Container(
+        height: 38,
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: const Color(0xFFCBD5E1)),
+        ),
+        child: DropdownButtonHideUnderline(
+          child: DropdownButton<int?>(
+            value: selected,
+            isExpanded: true,
+            hint: const Text('Select category', style: TextStyle(fontSize: 12, color: Color(0xFF94A3B8))),
+            icon: const Icon(Icons.keyboard_arrow_down_rounded, color: Color(0xFF64748B), size: 19),
+            style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: Color(0xFF0F172A)),
+            items: [
+              const DropdownMenuItem<int?>(value: null, child: Text('None')),
+              ..._apiCategories.map((c) {
+                final id = (c['id'] as num).toInt();
+                return DropdownMenuItem<int?>(
+                  value: id,
+                  child: Text('${c['name']}', overflow: TextOverflow.ellipsis),
+                );
+              }),
+            ],
+            onChanged: (v) {
+              setState(() {
+                _categoryId = v;
+                _subcategoryId = null;
+                _subcategory = '';
+                if (v != null) {
+                  final match = _apiCategories.firstWhere((c) => (c['id'] as num).toInt() == v);
+                  _category = match['name']?.toString() ?? 'Others';
+                }
+              });
+            },
+          ),
+        ),
+      );
+    }
+    final items = _fallbackCategories.contains(_category) ? _fallbackCategories : [_category, ..._fallbackCategories];
+    return _buildDropdown<String>(
+      value: _category,
+      items: items,
+      onChanged: (v) {
+        if (v != null) setState(() => _category = v);
+      },
+    );
+  }
+
+  Widget _buildSubcategoryDropdown() {
+    final subs = _availableSubcategories;
+    final ids = subs.map((s) => (s['id'] as num).toInt()).toList();
+    final selected = ids.contains(_subcategoryId) ? _subcategoryId : null;
+    return Container(
+      height: 38,
+      padding: const EdgeInsets.symmetric(horizontal: 10),
+      decoration: BoxDecoration(
+        color: subs.isEmpty ? const Color(0xFFF8FAFC) : Colors.white,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: const Color(0xFFCBD5E1)),
+      ),
+      child: DropdownButtonHideUnderline(
+        child: DropdownButton<int?>(
+          value: selected,
+          isExpanded: true,
+          hint: Text(
+            subs.isEmpty ? 'No subcategories' : 'Select subcategory',
+            style: const TextStyle(fontSize: 12, color: Color(0xFF94A3B8)),
+          ),
+          icon: const Icon(Icons.keyboard_arrow_down_rounded, color: Color(0xFF64748B), size: 19),
+          style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: Color(0xFF0F172A)),
+          items: [
+            const DropdownMenuItem<int?>(value: null, child: Text('None')),
+            ...subs.map((s) {
+              final id = (s['id'] as num).toInt();
+              return DropdownMenuItem<int?>(
+                value: id,
+                child: Text('${s['name']}', overflow: TextOverflow.ellipsis),
+              );
+            }),
+          ],
+          onChanged: subs.isEmpty
+              ? null
+              : (v) {
+                  setState(() {
+                    _subcategoryId = v;
+                    if (v != null) {
+                      final match = subs.firstWhere((s) => (s['id'] as num).toInt() == v);
+                      _subcategory = match['name']?.toString() ?? '';
+                    } else {
+                      _subcategory = '';
+                    }
+                  });
+                },
+        ),
+      ),
+    );
+  }
+
   Widget _buildDropdown<T>({
     required T value,
     required List<T> items,
     required ValueChanged<T?> onChanged,
+    String Function(T)? labelBuilder,
   }) {
     return Container(
       height: 38,
@@ -946,7 +1269,7 @@ class _EditProductScreenState extends State<EditProductScreen> {
           isExpanded: true,
           icon: const Icon(Icons.keyboard_arrow_down_rounded, color: Color(0xFF64748B), size: 19),
           style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: Color(0xFF0F172A)),
-          items: items.map((e) => DropdownMenuItem(value: e, child: Text('$e'))).toList(),
+          items: items.map((e) => DropdownMenuItem(value: e, child: Text(labelBuilder != null ? labelBuilder(e) : '$e'))).toList(),
           onChanged: onChanged,
         ),
       ),

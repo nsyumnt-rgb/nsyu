@@ -32,6 +32,9 @@ class _InventoryScreenState extends State<InventoryScreen> {
   final Debouncer _debouncer = Debouncer(delay: const Duration(milliseconds: 250));
 
   String _selectedCategory = 'All';
+  String _selectedSubcategory = 'All';
+  String _selectedCompany = 'All';
+  String _selectedShow = 'All';
   int _selectedThumbnail = 0;
   /// Per-product favourites and "add to bill" quantities, keyed by product code.
   final Set<String> _favorites = {};
@@ -55,11 +58,12 @@ class _InventoryScreenState extends State<InventoryScreen> {
     });
   }
 
-  List<CatalogItem> _productsToCatalog(List<dynamic> products) {
+  List<CatalogItem> _productsToCatalog(List<Product> products) {
     if (products.isEmpty) return [];
     return products
         .map((p) => CatalogItem(
               sNo: p.sno,
+              id: p.id,
               code: p.code,
               name: p.desc,
               specs: p.spec,
@@ -68,12 +72,20 @@ class _InventoryScreenState extends State<InventoryScreen> {
               price: p.purchase,
               margin: p.marginAmount.toStringAsFixed(2),
               slPrice: p.sellingPrice,
+              livePrice: p.livePrice,
               category: p.category.toString().isNotEmpty ? p.category.toString() : 'General',
-              brand: p.brand ?? 'ERD',
+              categoryId: p.categoryId,
+              subcategoryId: p.subcategoryId,
+              subcategory: p.subcategory ?? '',
+              brand: p.brand ?? '',
+              model: p.model ?? '',
+              boxNumber: p.boxNumber ?? '',
+              rackNumber: p.rackNumber ?? '',
               unit: 'PCS',
               hsnSac: '8504',
-              description: '${p.desc} (${p.spec}). High quality and durable components.',
-              isActive: true,
+              description: p.spec.isNotEmpty ? '${p.desc} (${p.spec})' : p.desc,
+              isActive: p.status != 'inactive',
+              visibility: p.showIn,
               imageUrl: p.imageUrl ?? '',
             ))
         .toList();
@@ -95,20 +107,35 @@ class _InventoryScreenState extends State<InventoryScreen> {
             item.code.toLowerCase().contains(query) ||
             item.specs.toLowerCase().contains(query) ||
             item.category.toLowerCase().contains(query) ||
-            item.brand.toLowerCase().contains(query);
+            item.subcategory.toLowerCase().contains(query) ||
+            item.brand.toLowerCase().contains(query) ||
+            item.model.toLowerCase().contains(query) ||
+            item.boxNumber.toLowerCase().contains(query) ||
+            item.rackNumber.toLowerCase().contains(query);
         if (!matches) return false;
       }
 
-      if (_selectedCategory.startsWith('All') || _selectedCategory.isEmpty) {
-        return true;
+      if (!_selectedCategory.startsWith('All') && _selectedCategory.isNotEmpty) {
+        if (item.category.toLowerCase() != _selectedCategory.toLowerCase()) return false;
       }
-      return item.category.toLowerCase() == _selectedCategory.toLowerCase();
+      if (_selectedSubcategory != 'All' && _selectedSubcategory.isNotEmpty) {
+        if (item.subcategory.toLowerCase() != _selectedSubcategory.toLowerCase()) return false;
+      }
+      if (_selectedCompany != 'All' && _selectedCompany.isNotEmpty) {
+        final hasCompany = item.companies.any((c) => c.toLowerCase() == _selectedCompany.toLowerCase());
+        if (!hasCompany) return false;
+      }
+      if (_selectedShow != 'All' && _selectedShow.isNotEmpty) {
+        if (item.visibility.toLowerCase() != _selectedShow.toLowerCase()) return false;
+      }
+      return true;
     }).toList();
   }
 
   void _onCategorySelected(String cat) {
     setState(() {
       _selectedCategory = cat;
+      _selectedSubcategory = 'All';
       _selectedThumbnail = 0;
       _qtyCtrl.text = '1';
     });
@@ -194,71 +221,179 @@ class _InventoryScreenState extends State<InventoryScreen> {
 
   void _openFilterSheet() {
     final categories = _categories;
+    final subcats = <String>{'All'};
+    final companies = <String>{'All'};
+    for (final item in _catalog) {
+      if (!_selectedCategory.startsWith('All') && item.category.toLowerCase() != _selectedCategory.toLowerCase()) {
+        continue;
+      }
+      if (item.subcategory.trim().isNotEmpty) subcats.add(item.subcategory.trim());
+      for (final c in item.companies) {
+        companies.add(c);
+      }
+    }
+    const shows = [
+      ('All', 'All'),
+      ('both', 'BOTH'),
+      ('pos', 'POS'),
+      ('marketplace', 'MKT'),
+      ('hidden', 'HIDE'),
+    ];
 
     showModalBottomSheet(
       context: context,
+      isScrollControlled: true,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setSheetState) => Padding(
-          padding: const EdgeInsets.all(20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  const Text('Filter Products',
-                      style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
-                  IconButton(
-                      icon: const Icon(Icons.close),
-                      onPressed: () => Navigator.pop(ctx)),
-                ],
-              ),
-              const SizedBox(height: 12),
-              const Text('Select Category',
-                  style: TextStyle(
-                      fontSize: 12.5, fontWeight: FontWeight.w700, color: Color(0xFF64748B))),
-              const SizedBox(height: 10),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: categories.map((cat) {
-                  final isSelected = _selectedCategory == cat;
-                  return ChoiceChip(
-                    label: Text(cat),
-                    selected: isSelected,
-                    selectedColor: const Color(0xFF2563EB),
-                    labelStyle: TextStyle(
-                      color: isSelected ? Colors.white : const Color(0xFF1E293B),
-                      fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
-                      fontSize: 12,
+        builder: (ctx, setSheetState) => SafeArea(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Text('Filter Inventory', style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        TextButton(
+                          onPressed: () {
+                            setState(() {
+                              _selectedCategory = categories.isNotEmpty ? categories.first : 'All';
+                              _selectedSubcategory = 'All';
+                              _selectedCompany = 'All';
+                              _selectedShow = 'All';
+                            });
+                            setSheetState(() {});
+                          },
+                          child: const Text('Reset'),
+                        ),
+                        IconButton(icon: const Icon(Icons.close), onPressed: () => Navigator.pop(ctx)),
+                      ],
                     ),
-                    onSelected: (_) {
-                      setSheetState(() {});
-                      _onCategorySelected(cat);
-                    },
-                  );
-                }).toList(),
-              ),
-              const SizedBox(height: 24),
-              SizedBox(
-                width: double.infinity,
-                height: 44,
-                child: ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF2563EB),
-                    foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                  ),
-                  onPressed: () => Navigator.pop(ctx),
-                  child: const Text('Apply Filter',
-                      style: TextStyle(fontWeight: FontWeight.bold)),
+                  ],
                 ),
-              ),
-            ],
+                const SizedBox(height: 8),
+                const Text('Category', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: Color(0xFF64748B))),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  children: categories.map((cat) {
+                    final isSelected = _selectedCategory == cat;
+                    return ChoiceChip(
+                      label: Text(cat),
+                      selected: isSelected,
+                      selectedColor: const Color(0xFF2563EB),
+                      labelStyle: TextStyle(
+                        color: isSelected ? Colors.white : const Color(0xFF1E293B),
+                        fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+                        fontSize: 12,
+                      ),
+                      onSelected: (_) {
+                        _onCategorySelected(cat);
+                        setSheetState(() {});
+                      },
+                    );
+                  }).toList(),
+                ),
+                if (subcats.length > 1) ...[
+                  const SizedBox(height: 14),
+                  const Text('Subcategory', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: Color(0xFF64748B))),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
+                    children: subcats.map((sub) {
+                      final isSelected = _selectedSubcategory == sub;
+                      return ChoiceChip(
+                        label: Text(sub),
+                        selected: isSelected,
+                        selectedColor: const Color(0xFF047857),
+                        labelStyle: TextStyle(
+                          color: isSelected ? Colors.white : const Color(0xFF1E293B),
+                          fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+                          fontSize: 12,
+                        ),
+                        onSelected: (_) {
+                          setState(() => _selectedSubcategory = sub);
+                          setSheetState(() {});
+                        },
+                      );
+                    }).toList(),
+                  ),
+                ],
+                if (companies.length > 1) ...[
+                  const SizedBox(height: 14),
+                  const Text('Company', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: Color(0xFF64748B))),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
+                    children: companies.take(20).map((comp) {
+                      final isSelected = _selectedCompany == comp;
+                      return ChoiceChip(
+                        label: Text(comp),
+                        selected: isSelected,
+                        selectedColor: const Color(0xFF0F2756),
+                        labelStyle: TextStyle(
+                          color: isSelected ? Colors.white : const Color(0xFF1E293B),
+                          fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+                          fontSize: 12,
+                        ),
+                        onSelected: (_) {
+                          setState(() => _selectedCompany = comp);
+                          setSheetState(() {});
+                        },
+                      );
+                    }).toList(),
+                  ),
+                ],
+                const SizedBox(height: 14),
+                const Text('Show (Visibility)', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: Color(0xFF64748B))),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  children: shows.map((s) {
+                    final isSelected = _selectedShow == s.$1;
+                    return ChoiceChip(
+                      label: Text(s.$2),
+                      selected: isSelected,
+                      selectedColor: const Color(0xFF047857),
+                      labelStyle: TextStyle(
+                        color: isSelected ? Colors.white : const Color(0xFF1E293B),
+                        fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+                        fontSize: 12,
+                      ),
+                      onSelected: (_) {
+                        setState(() => _selectedShow = s.$1);
+                        setSheetState(() {});
+                      },
+                    );
+                  }).toList(),
+                ),
+                const SizedBox(height: 22),
+                SizedBox(
+                  width: double.infinity,
+                  height: 44,
+                  child: ElevatedButton(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFF2563EB),
+                      foregroundColor: Colors.white,
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                    ),
+                    onPressed: () => Navigator.pop(ctx),
+                    child: const Text('Apply Filter', style: TextStyle(fontWeight: FontWeight.bold)),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -332,6 +467,12 @@ class _InventoryScreenState extends State<InventoryScreen> {
       buttonLabel: 'Reset Filters',
       onButtonPressed: () {
         _searchCtrl.clear();
+        setState(() {
+          _searchQuery = '';
+          _selectedSubcategory = 'All';
+          _selectedCompany = 'All';
+          _selectedShow = 'All';
+        });
         _onCategorySelected('All (${_catalog.length})');
       },
     );
@@ -438,6 +579,35 @@ class _InventoryScreenState extends State<InventoryScreen> {
                             ),
                           ),
 
+                          // Card / Table toggle button
+                          InkWell(
+                            onTap: () => setState(() => _isTableView = !_isTableView),
+                            borderRadius: BorderRadius.circular(18),
+                            child: Container(
+                              height: 32,
+                              padding: const EdgeInsets.symmetric(horizontal: 9),
+                              margin: const EdgeInsets.only(right: 6),
+                              decoration: BoxDecoration(
+                                color: Colors.white.withValues(alpha: 0.14),
+                                borderRadius: BorderRadius.circular(18),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    _isTableView ? Icons.grid_view_rounded : Icons.table_chart_outlined,
+                                    size: 15,
+                                    color: Colors.white,
+                                  ),
+                                  const SizedBox(width: 4),
+                                  Text(
+                                    _isTableView ? 'Cards' : 'Table',
+                                    style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w700),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
                           // + Add Product Pill Button
                           InkWell(
                             onTap: _showAddProductDialog,
@@ -690,9 +860,24 @@ class _InventoryScreenState extends State<InventoryScreen> {
                   ? InventorySpreadsheetTable(
                       items: filtered,
                       onSelectIndex: (i) {
-                        setState(() {
-                          _isTableView = false;
-                        });
+                        final it = filtered[i];
+                        final product = productByCode[it.code];
+                        if (product != null) {
+                          AppNavigation.openProductDetails(context, product: product);
+                        } else {
+                          setState(() => _isTableView = false);
+                        }
+                      },
+                      onViewItem: (it) {
+                        final product = productByCode[it.code];
+                        if (product != null) {
+                          AppNavigation.openProductDetails(context, product: product);
+                        }
+                      },
+                      onEditItem: _onEditProduct,
+                      onChangeShowIn: (it) {
+                        final product = productByCode[it.code];
+                        if (product != null) _changeShowIn(product);
                       },
                     )
                   : (totalItems == 0
@@ -705,6 +890,10 @@ class _InventoryScreenState extends State<InventoryScreen> {
                             itemBuilder: (ctx, idx) {
                               final item = filtered[idx];
                               final product = productByCode[item.code];
+                              final boxRack = [
+                                if (item.boxNumber.isNotEmpty) 'B:${item.boxNumber}',
+                                if (item.rackNumber.isNotEmpty) 'R:${item.rackNumber}',
+                              ].join(' ');
                               return ProductGridCard(
                                 topLeft: product == null || product.id == null
                                     ? null
@@ -714,11 +903,23 @@ class _InventoryScreenState extends State<InventoryScreen> {
                                         onTap: () => _changeShowIn(product),
                                       ),
                                 name: item.name,
-                                spec: ProductGridCard.specLine([item.specs, item.code, item.category]),
+                                spec: ProductGridCard.specLine([
+                                  item.code,
+                                  if (boxRack.isNotEmpty) boxRack,
+                                  item.brand,
+                                  if (item.model.isNotEmpty) item.model,
+                                  'MRG ₹${item.marginAmount.toStringAsFixed(0)}',
+                                ]),
                                 imageUrl: item.imageUrl,
                                 price: item.slPrice,
                                 stock: item.qty,
-                                onTap: () => _openFullscreenImage(item),
+                                onTap: () {
+                                  if (product != null) {
+                                    AppNavigation.openProductDetails(context, product: product);
+                                  } else {
+                                    _openFullscreenImage(item);
+                                  }
+                                },
                                 isFav: _favorites.contains(item.code),
                                 onToggleFav: () => setState(() {
                                   if (!_favorites.remove(item.code)) _favorites.add(item.code);

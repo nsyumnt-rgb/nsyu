@@ -123,7 +123,10 @@ class _CartItemCardState extends State<CartItemCard> {
                       overflow: TextOverflow.ellipsis,
                     ),
                     const SizedBox(height: 3),
-                    Row(
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
                         Text(
                           it.code,
@@ -133,7 +136,46 @@ class _CartItemCardState extends State<CartItemCard> {
                             fontWeight: FontWeight.w500,
                           ),
                         ),
-                        const SizedBox(width: 6),
+                        if ((it.boxNumber ?? '').isNotEmpty || (it.rackNumber ?? '').isNotEmpty)
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFEFF6FF),
+                              borderRadius: BorderRadius.circular(4),
+                            ),
+                            child: Text(
+                              [
+                                if ((it.boxNumber ?? '').isNotEmpty) 'Box ${it.boxNumber}',
+                                if ((it.rackNumber ?? '').isNotEmpty) 'Rack ${it.rackNumber}',
+                              ].join(' · '),
+                              style: const TextStyle(
+                                fontSize: 9.5,
+                                fontWeight: FontWeight.w700,
+                                color: Color(0xFF1E3A8A),
+                              ),
+                            ),
+                          ),
+                        if ((it.brand ?? '').isNotEmpty || (it.model ?? '').isNotEmpty)
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFECFDF5),
+                              borderRadius: BorderRadius.circular(4),
+                            ),
+                            child: Text(
+                              [
+                                if ((it.brand ?? '').isNotEmpty) it.brand!,
+                                if ((it.model ?? '').isNotEmpty) it.model!,
+                              ].join(' · '),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 9.5,
+                                fontWeight: FontWeight.w700,
+                                color: Color(0xFF065F46),
+                              ),
+                            ),
+                          ),
                         Container(
                           padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
                           decoration: BoxDecoration(
@@ -143,9 +185,7 @@ class _CartItemCardState extends State<CartItemCard> {
                             borderRadius: BorderRadius.circular(4),
                           ),
                           child: Text(
-                            it.availableStock > 0
-                                ? 'Stock: ${it.availableStock}'
-                                : (it.availableStock == 0 ? 'Stock: 0' : 'Stock: ${it.availableStock}'),
+                            'Stock: ${it.availableStock}',
                             style: TextStyle(
                               fontSize: 10,
                               fontWeight: FontWeight.w700,

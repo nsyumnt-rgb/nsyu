@@ -61,6 +61,47 @@ class BusinessService {
       _body(await _api.authedPatch(_u('/categories/$id/status'), {'status': active ? 'active' : 'inactive'}));
   Future<void> deleteCategory(int id) async => _body(await _api.authedDelete(_u('/categories/$id')));
 
+  /* ── Subcategories (parent-child hierarchy under Categories) ── */
+  Future<int?> createSubcategory({
+    required int categoryId,
+    required String name,
+    String? alias,
+    String? icon,
+  }) async {
+    final b = _body(await _api.authedPost(_u('/categories/subcategories'), {
+      'category_id': categoryId,
+      'name': name.trim(),
+      'status': 'active',
+      if (alias != null && alias.trim().isNotEmpty) 'alias': alias.trim().toUpperCase(),
+      if (icon != null && icon.trim().isNotEmpty) 'icon': icon.trim(),
+    }));
+    final id = (b['data'] is Map) ? (b['data'] as Map)['id'] : null;
+    return id is num ? id.toInt() : int.tryParse('$id');
+  }
+
+  Future<void> updateSubcategory(
+    int id, {
+    required String name,
+    String? alias,
+    String? icon,
+    int? categoryId,
+  }) async =>
+      _body(await _api.authedPut(_u('/categories/subcategories/$id'), {
+        'name': name.trim(),
+        if (categoryId != null) 'category_id': categoryId,
+        if (alias != null) 'alias': alias.trim().toUpperCase(),
+        if (icon != null && icon.trim().isNotEmpty) 'icon': icon.trim(),
+      }));
+
+  Future<void> uploadSubcategoryImage(int id, String filePath) async =>
+      _body(await _api.authedMultipart(_u('/categories/subcategories/$id/image'), fileField: 'image', filePath: filePath));
+
+  Future<void> setSubcategoryStatus(int id, bool active) async =>
+      _body(await _api.authedPatch(_u('/categories/subcategories/$id/status'), {'status': active ? 'active' : 'inactive'}));
+
+  Future<void> deleteSubcategory(int id) async =>
+      _body(await _api.authedDelete(_u('/categories/subcategories/$id')));
+
   /* ── Suppliers ── */
   Future<List<Map<String, dynamic>>> suppliers() async => _list(await _api.authedGet(_u('/suppliers')));
   Future<Map<String, dynamic>> supplier(int id) async =>

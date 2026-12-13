@@ -38,12 +38,14 @@ class _BillScreenState extends State<BillScreen> {
   bool _saving = false;
 
   final List<String> _paymentModes = [
-    'UPI',
     'Cash',
-    'Card',
+    'UPI',
     'Bank Transfer',
+    'Credit / Debit Card',
     'Cheque',
-    'Unpaid',
+    'Wallet',
+    'Khata (Pay Later)',
+    'Other',
   ];
 
   @override
@@ -60,10 +62,11 @@ class _BillScreenState extends State<BillScreen> {
     }
     _paymentRefCtrl.text = provider.paymentReference;
     _remarksCtrl.text = provider.paymentRemarks;
-    _selectedPaymentMode = provider.paymentMethod.toUpperCase();
-    if (!_paymentModes.contains(_selectedPaymentMode)) {
-      _selectedPaymentMode = 'UPI';
-    }
+    final matchedMode = _paymentModes.firstWhere(
+      (m) => m.toLowerCase() == provider.paymentMethod.toLowerCase(),
+      orElse: () => 'UPI',
+    );
+    _selectedPaymentMode = matchedMode;
   }
 
   @override

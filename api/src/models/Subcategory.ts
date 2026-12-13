@@ -8,9 +8,13 @@ interface SubcategoryAttributes {
   name: string;
   status: "active" | "inactive";
   reference_code?: string | null;
+  alias?: string | null;
+  image_url?: string | null;
+  icon?: string | null;
 }
 
-interface SubcategoryCreationAttributes extends Optional<SubcategoryAttributes, "id" | "status" | "reference_code"> {}
+interface SubcategoryCreationAttributes
+  extends Optional<SubcategoryAttributes, "id" | "status" | "reference_code" | "alias" | "image_url" | "icon"> {}
 
 export class Subcategory
   extends Model<SubcategoryAttributes, SubcategoryCreationAttributes>
@@ -22,6 +26,9 @@ export class Subcategory
   public name!: string;
   public status!: "active" | "inactive";
   public reference_code?: string | null;
+  public alias?: string | null;
+  public image_url?: string | null;
+  public icon?: string | null;
 }
 
 Subcategory.init(
@@ -32,6 +39,9 @@ Subcategory.init(
     name: { type: DataTypes.STRING(100), allowNull: false },
     status: { type: DataTypes.ENUM("active", "inactive"), defaultValue: "active" },
     reference_code: { type: DataTypes.STRING(50), allowNull: true },
+    alias: { type: DataTypes.STRING(20), allowNull: true },
+    image_url: { type: DataTypes.TEXT, allowNull: true },
+    icon: { type: DataTypes.STRING(100), allowNull: true },
   },
   {
     sequelize,

@@ -12,11 +12,18 @@ class Product {
   final String spec;
   final int pkg;
   final String category;
+  final int? categoryId;
+  final int? subcategoryId;
+  final String? subcategory;
   final String? brand;
+  final String? model;
+  final String? boxNumber;
+  final String? rackNumber;
   final String? barcode;
   final double purchase;
   final double marginPrice;
   final double sellingPrice;
+  final double? livePrice;
   final int stock;
 
   /// Cover photo (primary first, as the website orders them), if any.
@@ -38,11 +45,18 @@ class Product {
     required this.spec,
     required this.pkg,
     required this.category,
+    this.categoryId,
+    this.subcategoryId,
+    this.subcategory,
     this.brand,
+    this.model,
+    this.boxNumber,
+    this.rackNumber,
     this.barcode,
     required this.purchase,
     required this.marginPrice,
     required this.sellingPrice,
+    this.livePrice,
     required this.stock,
     this.imageUrl,
     this.visibility = 'both',
@@ -64,6 +78,33 @@ class Product {
   /// sell at" — this is the Selling Price column
   /// (Purchase Price + Margin Price).
   double get slPrice => sellingPrice;
+
+  /// Effective price for online vs counter
+  double get effectiveLivePrice => livePrice ?? sellingPrice;
+
+  /// Comma-separated companies (single or multiple)
+  List<String> get companies {
+    final raw = (brand ?? '').trim();
+    if (raw.isEmpty) return const [];
+    return raw.split(',').map((s) => s.trim()).where((s) => s.isNotEmpty).toList();
+  }
+
+  /// Comma-separated compatible phone models (single or multiple)
+  List<String> get models {
+    final raw = (model ?? '').trim();
+    if (raw.isEmpty) return const [];
+    return raw.split(',').map((s) => s.trim()).where((s) => s.isNotEmpty).toList();
+  }
+
+  /// Clean Box & Rack location label
+  String get boxRackLabel {
+    final b = (boxNumber ?? '').trim();
+    final r = (rackNumber ?? '').trim();
+    if (b.isNotEmpty && r.isNotEmpty) return 'Box $b · Rack $r';
+    if (b.isNotEmpty) return 'Box $b';
+    if (r.isNotEmpty) return 'Rack $r';
+    return '';
+  }
 
   /// Margin amount in ₹ (Selling Price - Purchase Price)
   double get marginAmount => marginPrice > 0 ? marginPrice : (sellingPrice - purchase);
@@ -110,6 +151,12 @@ class Product {
       'moq',
     ]);
     final categoryFromSheet = readCell(row, col, ['category', 'cat', 'group']);
+    final subcatFromSheet = readCell(row, col, ['subcategory', 'sub_category', 'sub category', 'subcat']);
+    final boxFromSheet = readCell(row, col, ['box', 'box_number', 'box no', 'box number']);
+    final rackFromSheet = readCell(row, col, ['rack', 'rack_number', 'rack no', 'rack number']);
+    final companyFromSheet = readCell(row, col, ['company', 'brand']);
+    final modelFromSheet = readCell(row, col, ['model', 'models']);
+    final showFromSheet = readCell(row, col, ['show', 'visibility', 'show in']).toLowerCase();
     final purchaseStr = readCell(row, col, [
       'purchase',
       'purchase price',
@@ -135,12 +182,19 @@ class Product {
       'sl price',
       'slprice',
     ]);
-    final stockStr = readCell(row, col, ['stock', 'qty', 'quantity', 'in stock']);
+    final liveFromSheet = double.tryParse(readCell(row, col, ['live price', 'live_price', 'live']).replaceAll(',', ''));
+    final stockStr = readCell(row, col, ['stock', 'current stock', 'opening stock', 'qty', 'quantity', 'in stock']);
 
     final purchase = double.tryParse(purchaseStr.replaceAll(',', '')) ?? 0;
     final margin = double.tryParse(marginStr.replaceAll(',', '')) ?? 0;
     final sellingFromSheet = double.tryParse(sellingStr.replaceAll(',', ''));
     final selling = sellingFromSheet ?? (purchase + margin);
+    final normShow = switch (showFromSheet) {
+      'mkt' || 'marketplace' => 'marketplace',
+      'pos' => 'pos',
+      'hide' || 'hidden' => 'hidden',
+      _ => 'both',
+    };
 
     return Product(
       sno: int.tryParse(snoStr) ?? 0,
@@ -168,10 +222,17 @@ class Product {
       ]),
       pkg: int.tryParse(pkgStr) ?? 0,
       category: categoryFromSheet.isNotEmpty ? categoryFromSheet : (fallbackCategory ?? 'Other'),
+      subcategory: subcatFromSheet.isNotEmpty ? subcatFromSheet : null,
+      brand: companyFromSheet.isNotEmpty ? companyFromSheet : null,
+      model: modelFromSheet.isNotEmpty ? modelFromSheet : null,
+      boxNumber: boxFromSheet.isNotEmpty ? boxFromSheet : null,
+      rackNumber: rackFromSheet.isNotEmpty ? rackFromSheet : null,
       purchase: purchase,
       marginPrice: margin,
       sellingPrice: selling,
+      livePrice: liveFromSheet,
       stock: int.tryParse(stockStr) ?? 0,
+      visibility: normShow,
     );
   }
 
@@ -199,19 +260,88 @@ class Product {
     }
 
     String categoryName = 'Other';
+    int? categoryIdVal = json['category_id'] is int
+        ? json['category_id'] as int
+        : int.tryParse(json['category_id']?.toString() ?? '');
     if (json['category'] is Map) {
       categoryName = json['category']['name']?.toString() ?? 'Other';
+      categoryIdVal ??= int.tryParse(json['category']['id']?.toString() ?? '');
     } else if (json['category'] != null && json['category'].toString().isNotEmpty) {
       categoryName = json['category'].toString();
     } else if (json['brand'] != null && json['brand'].toString().isNotEmpty) {
       categoryName = json['brand'].toString();
     }
 
+    String? subcategoryName;
+    int? subcategoryIdVal = json['subcategory_id'] is int
+        ? json['subcategory_id'] as int
+        : int.tryParse(json['subcategory_id']?.toString() ?? '');
+    if (json['subcategory'] is Map) {
+      subcategoryName = json['subcategory']['name']?.toString();
+      subcategoryIdVal ??= int.tryParse(json['subcategory']['id']?.toString() ?? '');
+    } else if (json['subcategory'] != null && json['subcategory'].toString().trim().isNotEmpty) {
+      subcategoryName = json['subcategory'].toString().trim();
+    }
+
+    final attrs = json['category_attributes'] is Map ? json['category_attributes'] as Map : const {};
+    final firstStock = (json['stocks'] is List && (json['stocks'] as List).isNotEmpty && (json['stocks'] as List).first is Map)
+        ? (json['stocks'] as List).first as Map
+        : const {};
+    final firstBoxStock = (json['boxStocks'] is List && (json['boxStocks'] as List).isNotEmpty && (json['boxStocks'] as List).first is Map)
+        ? (json['boxStocks'] as List).first as Map
+        : const {};
+
+    final boxVal = (json['box_number'] ??
+            json['boxNumber'] ??
+            attrs['box'] ??
+            attrs['box_number'] ??
+            firstStock['box_number'] ??
+            firstBoxStock['box_number'] ??
+            '')
+        .toString()
+        .trim();
+    final rackVal = (json['rack_number'] ??
+            json['rackNumber'] ??
+            attrs['rack'] ??
+            attrs['rack_number'] ??
+            firstStock['rack_number'] ??
+            firstBoxStock['rack_number'] ??
+            '')
+        .toString()
+        .trim();
+
+    final rawCompany = (attrs['company'] ?? json['brand'] ?? attrs['brand'] ?? '').toString().trim();
+    final rawModel = (attrs['model'] ?? json['model'] ?? '').toString().trim();
+    final compatModels = <String>[];
+    if (json['compatibleModels'] is List) {
+      for (final m in json['compatibleModels'] as List) {
+        if (m is Map && (m['name']?.toString().trim().isNotEmpty ?? false)) {
+          compatModels.add(m['name'].toString().trim());
+        } else if (m != null && m.toString().trim().isNotEmpty) {
+          compatModels.add(m.toString().trim());
+        }
+      }
+    }
+    final combinedModels = <String>[];
+    final seenModels = <String>{};
+    for (final part in [
+      ...rawModel.split(',').map((e) => e.trim()).where((e) => e.isNotEmpty),
+      ...compatModels,
+    ]) {
+      if (seenModels.add(part.toLowerCase())) {
+        combinedModels.add(part);
+      }
+    }
+    final modelVal = combinedModels.join(', ');
+
+    final livePriceVal = json['live_price'] != null && json['live_price'].toString().trim().isNotEmpty
+        ? double.tryParse(json['live_price'].toString())
+        : (json['livePrice'] != null ? double.tryParse(json['livePrice'].toString()) : null);
+
     final idVal = json['id'];
     final snoVal = index ?? (idVal is int ? idVal : int.tryParse(idVal?.toString() ?? '')) ?? 1;
     final refCode = json['reference_code']?.toString() ?? json['referenceCode']?.toString();
     final barcodeVal = json['barcode']?.toString();
-    final brandVal = json['brand']?.toString();
 
     return Product(
       sno: snoVal,
@@ -222,11 +352,18 @@ class Product {
       spec: json['description']?.toString() ?? json['spec']?.toString() ?? '',
       pkg: int.tryParse(json['min_stock']?.toString() ?? json['pkg']?.toString() ?? '1') ?? 1,
       category: categoryName,
-      brand: brandVal,
+      categoryId: categoryIdVal,
+      subcategoryId: subcategoryIdVal,
+      subcategory: subcategoryName,
+      brand: rawCompany.isNotEmpty ? rawCompany : null,
+      model: modelVal.isNotEmpty ? modelVal : null,
+      boxNumber: boxVal.isNotEmpty ? boxVal : null,
+      rackNumber: rackVal.isNotEmpty ? rackVal : null,
       barcode: barcodeVal,
       purchase: purchase,
       marginPrice: margin,
       sellingPrice: selling,
+      livePrice: livePriceVal,
       stock: currentStock,
       imageUrl: _coverImage(json),
       visibility: json['visibility']?.toString() ?? 'both',
@@ -245,10 +382,17 @@ class Product {
         'description': spec,
         'min_stock': pkg,
         'category': category,
+        'category_id': categoryId,
+        'subcategory_id': subcategoryId,
+        'subcategory': subcategory,
         'brand': brand,
+        'model': model,
+        'box_number': boxNumber,
+        'rack_number': rackNumber,
         'barcode': barcode,
         'purchase_price': purchase,
         'selling_price': sellingPrice,
+        'live_price': livePrice,
         'current_stock': stock,
         'imageUrl': imageUrl,
         'visibility': visibility,
@@ -281,10 +425,19 @@ class Product {
   Product copyWith({
     double? marginPrice,
     double? sellingPrice,
+    double? livePrice,
     int? stock,
     String? referenceCode,
     String? visibility,
     String? status,
+    String? category,
+    int? categoryId,
+    int? subcategoryId,
+    String? subcategory,
+    String? brand,
+    String? model,
+    String? boxNumber,
+    String? rackNumber,
   }) =>
       Product(
         sno: sno,
@@ -294,12 +447,19 @@ class Product {
         desc: desc,
         spec: spec,
         pkg: pkg,
-        category: category,
-        brand: brand,
+        category: category ?? this.category,
+        categoryId: categoryId ?? this.categoryId,
+        subcategoryId: subcategoryId ?? this.subcategoryId,
+        subcategory: subcategory ?? this.subcategory,
+        brand: brand ?? this.brand,
+        model: model ?? this.model,
+        boxNumber: boxNumber ?? this.boxNumber,
+        rackNumber: rackNumber ?? this.rackNumber,
         barcode: barcode,
         purchase: purchase,
         marginPrice: marginPrice ?? this.marginPrice,
         sellingPrice: sellingPrice ?? this.sellingPrice,
+        livePrice: livePrice ?? this.livePrice,
         stock: stock ?? this.stock,
         imageUrl: imageUrl,
         visibility: visibility ?? this.visibility,
@@ -313,7 +473,12 @@ class Product {
         (referenceCode?.toLowerCase().contains(needle) ?? false) ||
         desc.toLowerCase().contains(needle) ||
         spec.toLowerCase().contains(needle) ||
+        category.toLowerCase().contains(needle) ||
+        (subcategory?.toLowerCase().contains(needle) ?? false) ||
         (brand?.toLowerCase().contains(needle) ?? false) ||
+        (model?.toLowerCase().contains(needle) ?? false) ||
+        (boxNumber?.toLowerCase().contains(needle) ?? false) ||
+        (rackNumber?.toLowerCase().contains(needle) ?? false) ||
         (barcode?.toLowerCase().contains(needle) ?? false);
   }
 }

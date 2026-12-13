@@ -427,14 +427,32 @@ class SupabaseService {
     required String desc,
     String spec = '',
     String category = '',
+    int? categoryId,
+    int? subcategoryId,
+    String? brand,
+    String? model,
+    String? boxNumber,
+    String? rackNumber,
+    String? visibility,
+    String unit = 'PCS',
     int pkg = 1,
     required double purchase,
     double marginPrice = 0,
     required double sellingPrice,
+    double? livePrice,
     int stock = 0,
   }) async {
     await ensureAuth();
     final url = Uri.parse('${SupabaseConfig.apiUrl}/products');
+    final cleanBrand = (brand != null && brand.trim().isNotEmpty)
+        ? brand.trim()
+        : (category.isNotEmpty ? category : 'NSYU');
+    final attrs = <String, dynamic>{
+      if (cleanBrand.isNotEmpty) 'company': cleanBrand,
+      if (model != null && model.trim().isNotEmpty) 'model': model.trim(),
+      if (boxNumber != null && boxNumber.trim().isNotEmpty) 'box': boxNumber.trim(),
+      if (rackNumber != null && rackNumber.trim().isNotEmpty) 'rack': rackNumber.trim(),
+    };
     final res = await http.post(
       url,
       headers: _headers,
@@ -442,10 +460,16 @@ class SupabaseService {
         'sku': code,
         'name': desc,
         'description': spec,
-        'brand': category.isNotEmpty ? category : 'NSYU',
+        if (categoryId != null) 'category_id': categoryId,
+        if (subcategoryId != null) 'subcategory_id': subcategoryId,
+        'brand': cleanBrand,
+        'unit': unit,
+        if (visibility != null && visibility.isNotEmpty) 'visibility': visibility,
+        if (attrs.isNotEmpty) 'category_attributes': attrs,
         'purchase_price': purchase,
         'selling_price': sellingPrice,
-        'mrp': purchase + marginPrice,
+        if (livePrice != null) 'live_price': livePrice,
+        'mrp': sellingPrice > 0 ? sellingPrice : (purchase + marginPrice),
         'min_stock': pkg,
         'opening_stock': {'quantity': stock, 'shopId': SupabaseConfig.shopId},
       }),
@@ -1014,18 +1038,26 @@ class SupabaseService {
     return order;
   }
 
-  /// Updates an order status in Supabase PostgreSQL
-  Future<void> updateOrderStatus(dynamic orderIdOrNumber, OrderStatus status) async {
+  /// Updates an order status and/or independent payment status in Supabase PostgreSQL
+  Future<SavedOrder?> updateOrderStatus(
+    dynamic orderIdOrNumber,
+    OrderStatus? status, {
+    String? paymentStatus,
+    String? remarks,
+  }) async {
     await ensureAuth();
     final url = Uri.parse('${SupabaseConfig.apiUrl}/orders/$orderIdOrNumber/status');
-    final statusName = switch (status) {
-      OrderStatus.pending => 'pending',
-      OrderStatus.confirmed => 'confirmed',
-      OrderStatus.delivered => 'delivered',
-      OrderStatus.cancelled => 'cancelled',
-      OrderStatus.convertedToBill => 'converted_to_bill',
-    };
-    final res = await _putWithRetry(url, {'status': statusName, 'force': true});
+    final body = <String, dynamic>{'force': true};
+    if (status != null) {
+      body['status'] = status.apiKey;
+    }
+    if (paymentStatus != null && paymentStatus.trim().isNotEmpty) {
+      body['payment_status'] = paymentStatus.trim();
+    }
+    if (remarks != null && remarks.trim().isNotEmpty) {
+      body['remarks'] = remarks.trim();
+    }
+    final res = await _putWithRetry(url, body);
     if (res.statusCode >= 300) {
       String errMsg = 'Failed to update order status (HTTP ${res.statusCode})';
       try {
@@ -1035,6 +1067,46 @@ class SupabaseService {
       debugPrint('⚠️ Warning: updateOrderStatus returned ${res.statusCode}: ${res.body}');
       throw Exception(errMsg);
     }
+    try {
+      final decoded = jsonDecode(res.body);
+      if (decoded is Map && decoded['data'] is Map<String, dynamic>) {
+        return SavedOrder.fromJson(decoded['data'] as Map<String, dynamic>);
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  /// Records a payment transaction against an order (recomputes Paid / Partially Paid / Overpaid / Due cleanly on backend)
+  Future<SavedOrder?> recordOrderPayment(
+    dynamic orderIdOrNumber, {
+    required double amount,
+    String paymentMethod = 'cash',
+    String? notes,
+  }) async {
+    await ensureAuth();
+    final url = Uri.parse('${SupabaseConfig.apiUrl}/orders/$orderIdOrNumber/payments');
+    final res = await http.post(
+      url,
+      headers: _headers,
+      body: jsonEncode({
+        'amount': amount,
+        'payment_method': paymentMethod,
+        if (notes != null && notes.trim().isNotEmpty) 'notes': notes.trim(),
+      }),
+    );
+    Map<String, dynamic> decoded = {};
+    try {
+      decoded = jsonDecode(res.body) as Map<String, dynamic>;
+    } catch (_) {}
+    if (res.statusCode >= 300) {
+      throw Exception(decoded['message']?.toString() ?? 'Failed to record order payment (HTTP ${res.statusCode})');
+    }
+    final data = decoded['data'];
+    if (data is Map<String, dynamic>) {
+      final orderMap = data['order'] is Map<String, dynamic> ? data['order'] as Map<String, dynamic> : data;
+      return SavedOrder.fromJson(orderMap);
+    }
+    return null;
   }
 
   /// Atomically converts an order into a bill on Supabase PostgreSQL (strictly one-time).
@@ -1369,40 +1441,109 @@ class SupabaseService {
     };
   }
 
-  /// Updates a product's full attributes (code, desc, category, prices, stock, status)
+  /// Updates a product's full attributes (code, desc, category, subcategory, box, rack, company, model, prices, live price, visibility, status)
   Future<void> updateProductDetails({
     required String productCode,
+    int? productId,
     String? newCode,
     String? name,
+    String? description,
     String? category,
+    int? categoryId,
+    int? subcategoryId,
+    bool clearSubcategory = false,
+    String? brand,
+    String? model,
+    String? boxNumber,
+    String? rackNumber,
+    String? unit,
     double? purchasePrice,
     double? sellingPrice,
+    double? livePrice,
+    bool clearLivePrice = false,
     int? stock,
+    String? visibility,
     String? status,
   }) async {
     await ensureAuth();
+    int? resolvedId = productId;
+    Map<String, dynamic> existingAttrs = {};
+
     final lookupUrl = Uri.parse('${SupabaseConfig.apiUrl}/products/${Uri.encodeComponent(productCode)}');
     final lookupRes = await _getWithRetry(lookupUrl);
-
-    int? productId;
     if (lookupRes.statusCode == 200) {
       final decoded = jsonDecode(lookupRes.body);
-      productId = decoded['data']?['id'];
+      final data = decoded['data'];
+      if (data is Map<String, dynamic>) {
+        resolvedId ??= data['id'] is int ? data['id'] as int : int.tryParse(data['id']?.toString() ?? '');
+        if (data['category_attributes'] is Map) {
+          existingAttrs = Map<String, dynamic>.from(data['category_attributes'] as Map);
+        }
+      }
     }
 
-    if (productId != null) {
+    if (resolvedId != null) {
       final body = <String, dynamic>{};
       if (newCode != null && newCode.isNotEmpty) body['sku'] = newCode;
       if (name != null && name.isNotEmpty) body['name'] = name;
-      if (category != null && category.isNotEmpty) body['brand'] = category;
+      if (description != null) body['description'] = description;
+      if (categoryId != null) body['category_id'] = categoryId;
+      if (clearSubcategory) {
+        body['subcategory_id'] = null;
+      } else if (subcategoryId != null) {
+        body['subcategory_id'] = subcategoryId;
+      }
+      if (brand != null) {
+        body['brand'] = brand;
+        if (brand.trim().isNotEmpty) {
+          existingAttrs['company'] = brand.trim();
+        } else {
+          existingAttrs.remove('company');
+        }
+      } else if (category != null && category.isNotEmpty && existingAttrs['company'] == null) {
+        body['brand'] = category;
+      }
+      if (model != null) {
+        if (model.trim().isNotEmpty) {
+          existingAttrs['model'] = model.trim();
+        } else {
+          existingAttrs.remove('model');
+        }
+      }
+      if (boxNumber != null) {
+        if (boxNumber.trim().isNotEmpty) {
+          existingAttrs['box'] = boxNumber.trim();
+        } else {
+          existingAttrs.remove('box');
+          existingAttrs.remove('box_number');
+        }
+      }
+      if (rackNumber != null) {
+        if (rackNumber.trim().isNotEmpty) {
+          existingAttrs['rack'] = rackNumber.trim();
+        } else {
+          existingAttrs.remove('rack');
+          existingAttrs.remove('rack_number');
+        }
+      }
+      if (brand != null || model != null || boxNumber != null || rackNumber != null) {
+        body['category_attributes'] = existingAttrs;
+      }
+      if (unit != null && unit.isNotEmpty) body['unit'] = unit;
       if (purchasePrice != null) body['purchase_price'] = purchasePrice;
       if (sellingPrice != null) {
         body['selling_price'] = sellingPrice;
         body['mrp'] = sellingPrice;
       }
+      if (clearLivePrice) {
+        body['live_price'] = null;
+      } else if (livePrice != null) {
+        body['live_price'] = livePrice;
+      }
+      if (visibility != null && visibility.isNotEmpty) body['visibility'] = visibility;
       if (status != null) body['status'] = status.toLowerCase();
 
-      final updateUrl = Uri.parse('${SupabaseConfig.apiUrl}/products/$productId');
+      final updateUrl = Uri.parse('${SupabaseConfig.apiUrl}/products/$resolvedId');
       final updateRes = await _putWithRetry(updateUrl, body);
       if (updateRes.statusCode >= 300) {
         throw Exception('Failed to update product: ${updateRes.body}');

@@ -174,74 +174,195 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
   }
 
   void _showStatusPicker(BuildContext context, SavedOrder order) {
+    final statusOptions = <(String, OrderStatus, IconData, Color)>[
+      ('Draft', OrderStatus.draft, Icons.edit_note_outlined, const Color(0xFF475569)),
+      ('Pending', OrderStatus.pending, Icons.hourglass_top, const Color(0xFFD97706)),
+      ('Confirmed', OrderStatus.confirmed, Icons.check_circle_outline, const Color(0xFF0D9488)),
+      ('Processing', OrderStatus.processing, Icons.inventory_2_outlined, const Color(0xFF0284C7)),
+      ('Ready for Pickup', OrderStatus.readyForPickup, Icons.storefront_outlined, const Color(0xFF0891B2)),
+      ('Dispatched', OrderStatus.dispatched, Icons.local_shipping_outlined, const Color(0xFF2563EB)),
+      ('Shipped', OrderStatus.shipped, Icons.flight_takeoff_outlined, const Color(0xFF4F46E5)),
+      ('Delivered', OrderStatus.delivered, Icons.done_all_rounded, const Color(0xFF16A34A)),
+      ('On Hold', OrderStatus.onHold, Icons.pause_circle_outline, const Color(0xFFEA580C)),
+      ('Returned', OrderStatus.returned, Icons.keyboard_return_rounded, const Color(0xFF7C3AED)),
+      ('Cancelled', OrderStatus.cancelled, Icons.cancel_outlined, const Color(0xFFDC2626)),
+    ];
+
     showModalBottomSheet(
       context: context,
+      isScrollControlled: true,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
       builder: (ctx) {
         return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 18),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    const Text(
-                      'Update Order Status',
-                      style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
+          child: DraggableScrollableSheet(
+            initialChildSize: 0.65,
+            minChildSize: 0.4,
+            maxChildSize: 0.88,
+            expand: false,
+            builder: (ctx, sc) => Padding(
+              padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 18),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Text(
+                        'Update Order Status',
+                        style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.close, size: 20),
+                        onPressed: () => Navigator.pop(ctx),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Expanded(
+                    child: ListView(
+                      controller: sc,
+                      children: [
+                        for (final opt in statusOptions)
+                          _buildStatusOption(
+                            ctx,
+                            label: opt.$1,
+                            status: opt.$2,
+                            current: order.status,
+                            icon: opt.$3,
+                            color: opt.$4,
+                            onSelect: () => _updateStatus(order, opt.$2),
+                          ),
+                      ],
                     ),
-                    IconButton(
-                      icon: const Icon(Icons.close, size: 20),
-                      onPressed: () => Navigator.pop(ctx),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                _buildStatusOption(
-                  ctx,
-                  label: 'Pending',
-                  status: OrderStatus.pending,
-                  current: order.status,
-                  icon: Icons.hourglass_top,
-                  color: const Color(0xFFD97706),
-                  onSelect: () => _updateStatus(order, OrderStatus.pending),
-                ),
-                _buildStatusOption(
-                  ctx,
-                  label: 'Confirmed',
-                  status: OrderStatus.confirmed,
-                  current: order.status,
-                  icon: Icons.check_circle_outline,
-                  color: const Color(0xFF0284C7),
-                  onSelect: () => _updateStatus(order, OrderStatus.confirmed),
-                ),
-                _buildStatusOption(
-                  ctx,
-                  label: 'Delivered',
-                  status: OrderStatus.delivered,
-                  current: order.status,
-                  icon: Icons.local_shipping_outlined,
-                  color: const Color(0xFF16A34A),
-                  onSelect: () => _updateStatus(order, OrderStatus.delivered),
-                ),
-                _buildStatusOption(
-                  ctx,
-                  label: 'Cancelled',
-                  status: OrderStatus.cancelled,
-                  current: order.status,
-                  icon: Icons.cancel_outlined,
-                  color: const Color(0xFFDC2626),
-                  onSelect: () => _updateStatus(order, OrderStatus.cancelled),
-                ),
-              ],
+                  ),
+                ],
+              ),
             ),
           ),
         );
       },
+    );
+  }
+
+  Future<void> _showPaymentSheet(BuildContext context, SavedOrder order) async {
+    final amountCtrl = TextEditingController(
+      text: order.dueAmount > 0 ? order.dueAmount.toStringAsFixed(0) : '',
+    );
+    var selectedMethod = order.paymentMethod;
+    var selectedStatus = order.paymentStatus;
+
+    await showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setD) => SafeArea(
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(18, 16, 18, MediaQuery.of(ctx).viewInsets.bottom + 18),
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text('Payment · ${order.displayOrderNumber}', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+                      IconButton(icon: const Icon(Icons.close), onPressed: () => Navigator.pop(ctx)),
+                    ],
+                  ),
+                  Text(
+                    'Total: ₹${_money.format(order.total)}  ·  Paid: ₹${_money.format(order.paidAmount)}  ·  Due: ₹${_money.format(order.dueAmount)}',
+                    style: const TextStyle(fontSize: 12, color: Color(0xFF64748B), fontWeight: FontWeight.w600),
+                  ),
+                  const SizedBox(height: 14),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: amountCtrl,
+                          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                          decoration: const InputDecoration(labelText: 'Amount (₹)', prefixText: '₹ '),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: DropdownButtonFormField<String>(
+                          initialValue: PaymentMethodMaster.all.any((m) => m.code == selectedMethod) ? selectedMethod : 'cash',
+                          decoration: const InputDecoration(labelText: 'Method'),
+                          items: PaymentMethodMaster.all
+                              .map((m) => DropdownMenuItem(value: m.code, child: Text(m.label, overflow: TextOverflow.ellipsis)))
+                              .toList(),
+                          onChanged: (v) {
+                            if (v != null) setD(() => selectedMethod = v);
+                          },
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  FilledButton(
+                    style: FilledButton.styleFrom(backgroundColor: const Color(0xFF047857)),
+                    onPressed: () async {
+                      final amt = double.tryParse(amountCtrl.text.trim()) ?? 0;
+                      if (amt <= 0) return;
+                      final provider = this.context.read<OrdersProvider>();
+                      final messenger = ScaffoldMessenger.of(this.context);
+                      Navigator.pop(ctx);
+                      try {
+                        final updated = await provider.recordPayment(order, amount: amt, paymentMethod: selectedMethod);
+                        if (updated != null && mounted) {
+                          setState(() => _order = updated);
+                        }
+                        messenger.showSnackBar(
+                          SnackBar(content: Text('Recorded ₹${amt.toStringAsFixed(0)} via ${PaymentMethodMaster.labelFor(selectedMethod)}')),
+                        );
+                      } catch (e) {
+                        messenger.showSnackBar(SnackBar(content: Text('Payment failed: $e')));
+                      }
+                    },
+                    child: const Text('Record Payment'),
+                  ),
+                  const Divider(height: 24),
+                  const Text('Or Set Payment Status Directly', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: PaymentStatusCatalog.all.map((ps) {
+                      final active = ps == selectedStatus;
+                      return ChoiceChip(
+                        label: Text(ps, style: const TextStyle(fontSize: 11.5)),
+                        selected: active,
+                        selectedColor: const Color(0xFFD1FAE5),
+                        onSelected: (_) async {
+                          setD(() => selectedStatus = ps);
+                          final provider = this.context.read<OrdersProvider>();
+                          final messenger = ScaffoldMessenger.of(this.context);
+                          Navigator.pop(ctx);
+                          try {
+                            await provider.setPaymentStatus(order.orderNumber, ps);
+                            if (mounted) {
+                              setState(() {
+                                order.paymentStatus = ps;
+                                _order?.paymentStatus = ps;
+                              });
+                            }
+                          } catch (e) {
+                            messenger.showSnackBar(SnackBar(content: Text('Failed: $e')));
+                          }
+                        },
+                      );
+                    }).toList(),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 
@@ -849,7 +970,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                           const Icon(Icons.description_outlined, size: 12, color: Color(0xFF64748B)),
                           const SizedBox(width: 4),
                           Text(
-                            '${o.items.length} items',
+                            '${o.unitsLabel} · ${o.paymentMethodLabel}',
                             style: const TextStyle(fontSize: 11, color: Color(0xFF64748B), fontWeight: FontWeight.w500),
                           ),
                         ],
@@ -860,41 +981,70 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
-                    InkWell(
-                      onTap: (o.isBilled || o.status == OrderStatus.cancelled)
-                          ? null
-                          : () => _showStatusPicker(context, o),
-                      borderRadius: BorderRadius.circular(6),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3.5),
-                        decoration: BoxDecoration(
-                          color: statusBg,
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        InkWell(
+                          onTap: () => _showPaymentSheet(context, o),
                           borderRadius: BorderRadius.circular(6),
-                          border: Border.all(color: statusColor.withValues(alpha: 0.3)),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              statusText,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3.5),
+                            margin: const EdgeInsets.only(right: 6),
+                            decoration: BoxDecoration(
+                              color: o.paymentStatus == 'Paid' || o.paymentStatus == 'Overpaid'
+                                  ? const Color(0xFFDCFCE7)
+                                  : (o.paymentStatus == 'Partially Paid' ? const Color(0xFFFEF3C7) : const Color(0xFFFEE2E2)),
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: Text(
+                              '${o.paymentStatus} ▾',
                               style: TextStyle(
-                                color: statusColor,
-                                fontSize: 11,
+                                color: o.paymentStatus == 'Paid' || o.paymentStatus == 'Overpaid'
+                                    ? const Color(0xFF16A34A)
+                                    : (o.paymentStatus == 'Partially Paid' ? const Color(0xFFD97706) : const Color(0xFFDC2626)),
+                                fontSize: 10.5,
                                 fontWeight: FontWeight.w800,
                               ),
                             ),
-                            if (!o.isBilled && o.status != OrderStatus.cancelled) ...[
-                              const SizedBox(width: 4),
-                              Icon(Icons.arrow_drop_down, size: 14, color: statusColor),
-                            ],
-                          ],
+                          ),
                         ),
-                      ),
+                        InkWell(
+                          onTap: (o.isBilled || o.status == OrderStatus.cancelled)
+                              ? null
+                              : () => _showStatusPicker(context, o),
+                          borderRadius: BorderRadius.circular(6),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3.5),
+                            decoration: BoxDecoration(
+                              color: statusBg,
+                              borderRadius: BorderRadius.circular(6),
+                              border: Border.all(color: statusColor.withValues(alpha: 0.3)),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  statusText,
+                                  style: TextStyle(
+                                    color: statusColor,
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                                if (!o.isBilled && o.status != OrderStatus.cancelled) ...[
+                                  const SizedBox(width: 4),
+                                  Icon(Icons.arrow_drop_down, size: 14, color: statusColor),
+                                ],
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                     const SizedBox(height: 5),
-                    const Text(
-                      'Total Amount',
-                      style: TextStyle(fontSize: 9.5, color: Color(0xFF64748B), fontWeight: FontWeight.w600),
+                    Text(
+                      o.dueAmount > 0 ? 'Paid ₹${o.paidAmount.toStringAsFixed(0)} · Due ₹${o.dueAmount.toStringAsFixed(0)}' : 'Total Amount',
+                      style: const TextStyle(fontSize: 9.5, color: Color(0xFF64748B), fontWeight: FontWeight.w600),
                     ),
                     const SizedBox(height: 1),
                     Text(

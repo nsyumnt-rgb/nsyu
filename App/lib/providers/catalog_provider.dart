@@ -31,6 +31,7 @@ class CatalogProvider extends ChangeNotifier {
   String searchQuery = '';
   String? categoryFilter;
   bool showPrice = false; // hidden by default — toggle from Settings
+  bool useLivePrice = false; // Counter (Selling Price) vs Online (Live Price)
 
   // ---- Bill state ----
   int _billCounter = 1;
@@ -132,7 +133,7 @@ class CatalogProvider extends ChangeNotifier {
       if (existing != null) {
         existing.qty += qty;
       } else {
-        final item = BillItem.fromProduct(p);
+        final item = BillItem.fromProduct(p, useLivePrice: useLivePrice);
         item.qty = qty;
         orderItems.add(item);
       }
@@ -141,7 +142,7 @@ class CatalogProvider extends ChangeNotifier {
       if (existing != null) {
         existing.qty += qty;
       } else {
-        final item = BillItem.fromProduct(p);
+        final item = BillItem.fromProduct(p, useLivePrice: useLivePrice);
         item.qty = qty;
         billItems.add(item);
       }
@@ -387,25 +388,45 @@ class CatalogProvider extends ChangeNotifier {
     required String desc,
     String spec = '',
     String category = '',
+    int? categoryId,
+    int? subcategoryId,
+    String? subcategory,
+    String? brand,
+    String? model,
+    String? boxNumber,
+    String? rackNumber,
+    String? visibility,
+    String unit = 'PCS',
     int pkg = 1,
     required double purchase,
     double marginPrice = 0,
+    double? sellingPrice,
+    double? livePrice,
     int stock = 0,
   }) async {
     savingProduct = true;
     productSaveError = null;
     notifyListeners();
     try {
-      final sellingPrice = purchase + marginPrice;
+      final resolvedSelling = sellingPrice ?? (purchase + marginPrice);
       final sno = await _supabaseService.addProduct(
         code: code,
         desc: desc,
         spec: spec,
         category: category,
+        categoryId: categoryId,
+        subcategoryId: subcategoryId,
+        brand: brand,
+        model: model,
+        boxNumber: boxNumber,
+        rackNumber: rackNumber,
+        visibility: visibility,
+        unit: unit,
         pkg: pkg,
         purchase: purchase,
         marginPrice: marginPrice,
-        sellingPrice: sellingPrice,
+        sellingPrice: resolvedSelling,
+        livePrice: livePrice,
         stock: stock,
       );
       _allProducts.add(Product(
@@ -415,10 +436,19 @@ class CatalogProvider extends ChangeNotifier {
         spec: spec,
         pkg: pkg,
         category: category.isEmpty ? 'Other' : category,
+        categoryId: categoryId,
+        subcategoryId: subcategoryId,
+        subcategory: subcategory,
+        brand: brand,
+        model: model,
+        boxNumber: boxNumber,
+        rackNumber: rackNumber,
         purchase: purchase,
         marginPrice: marginPrice,
-        sellingPrice: sellingPrice,
+        sellingPrice: resolvedSelling,
+        livePrice: livePrice,
         stock: stock,
+        visibility: visibility ?? 'both',
       ));
       _saveProductsCache(_allProducts);
       savingProduct = false;
@@ -471,12 +501,27 @@ class CatalogProvider extends ChangeNotifier {
     return null;
   }
 
+  void setUseLivePrice(bool live) {
+    if (useLivePrice == live) return;
+    useLivePrice = live;
+    // Update prices of existing cart items to match the selected rate mode
+    for (final p in _allProducts) {
+      final item = cartItemFor(p.code);
+      if (item != null) {
+        item.price = live ? p.effectiveLivePrice : p.slPrice;
+      }
+    }
+    notifyListeners();
+  }
+
+  double displayPriceFor(Product p) => useLivePrice ? p.effectiveLivePrice : p.slPrice;
+
   void addToBill(Product p) {
     final existing = billItemFor(p.code);
     if (existing != null) {
       existing.qty += 1;
     } else {
-      billItems.add(BillItem.fromProduct(p));
+      billItems.add(BillItem.fromProduct(p, useLivePrice: useLivePrice));
     }
     notifyListeners();
   }
@@ -563,7 +608,7 @@ class CatalogProvider extends ChangeNotifier {
     } else if (existing != null) {
       existing.qty = qty;
     } else {
-      final item = BillItem.fromProduct(p)..qty = qty;
+      final item = BillItem.fromProduct(p, useLivePrice: useLivePrice)..qty = qty;
       (isOrder ? orderItems : billItems).add(item);
     }
     notifyListeners();

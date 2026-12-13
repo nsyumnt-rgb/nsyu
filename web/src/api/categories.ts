@@ -43,15 +43,48 @@ export function setCategoryStatus(categoryId: number, status: "active" | "inacti
   return api.patch<ApiEnvelope<Category>>(`/categories/${categoryId}/status`, { status });
 }
 
-export function createSubcategory(categoryId: number, name: string) {
-  return api.post<ApiEnvelope<Subcategory>>("/categories/subcategories", { categoryId, name });
+export interface SubcategoryPayload {
+  categoryId: number;
+  name: string;
+  alias?: string | null;
+  icon?: string | null;
+  image_url?: string | null;
+  status?: "active" | "inactive";
+}
+
+export function createSubcategory(
+  categoryIdOrPayload: number | SubcategoryPayload,
+  name?: string
+) {
+  const body =
+    typeof categoryIdOrPayload === "number"
+      ? { categoryId: categoryIdOrPayload, name }
+      : categoryIdOrPayload;
+  return api.post<ApiEnvelope<Subcategory>>("/categories/subcategories", body);
 }
 
 export function updateSubcategory(
   subcategoryId: number,
-  payload: { name?: string; status?: "active" | "inactive"; categoryId?: number }
+  payload: {
+    name?: string;
+    alias?: string | null;
+    icon?: string | null;
+    image_url?: string | null;
+    status?: "active" | "inactive";
+    categoryId?: number;
+  }
 ) {
   return api.put<ApiEnvelope<Subcategory>>(`/categories/subcategories/${subcategoryId}`, payload);
+}
+
+export function uploadSubcategoryImage(subcategoryId: number, file: File) {
+  const formData = new FormData();
+  formData.append("image", file);
+  return api.post<ApiEnvelope<{ imageUrl: string; subcategory: Subcategory }>>(
+    `/categories/subcategories/${subcategoryId}/image`,
+    formData,
+    { headers: { "Content-Type": "multipart/form-data" } }
+  );
 }
 
 export function deleteSubcategory(subcategoryId: number) {

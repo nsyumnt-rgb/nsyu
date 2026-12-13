@@ -47,7 +47,9 @@ export async function listCategories(req: Request, res: Response) {
   }
 
   const categoryIds = categories.map((c) => c.id);
+  const subIds = categories.flatMap((c: any) => (c.subcategories || []).map((s: any) => Number(s.id)).filter(Boolean));
   const countMap: Record<number, number> = {};
+  const subCountMap: Record<number, number> = {};
   if (categoryIds.length > 0) {
     const counts = (await Product.findAll({
       attributes: ["category_id", [sequelize.fn("COUNT", sequelize.col("id")), "product_count"]],
@@ -60,6 +62,18 @@ export async function listCategories(req: Request, res: Response) {
       if (r.category_id) countMap[Number(r.category_id)] = Number(r.product_count);
     }
   }
+  if (subIds.length > 0) {
+    const subCounts = (await Product.findAll({
+      attributes: ["subcategory_id", [sequelize.fn("COUNT", sequelize.col("id")), "product_count"]],
+      where: { subcategory_id: subIds },
+      group: ["subcategory_id"],
+      raw: true,
+    })) as any[];
+
+    for (const r of subCounts) {
+      if (r.subcategory_id) subCountMap[Number(r.subcategory_id)] = Number(r.product_count);
+    }
+  }
 
   const data = categories.map((c) => {
     const json = c.toJSON() as any;
@@ -68,6 +82,13 @@ export async function listCategories(req: Request, res: Response) {
     json.product_count = countMap[c.id] || 0;
     json.supports_compatibility = Boolean(spec?.supportsCompatibility);
     json.attributes_schema = spec?.fields || [];
+    json.subcategories = (json.subcategories || [])
+      .map((s: any) => ({
+        ...s,
+        alias: s.alias || getCategoryAlias(s.name),
+        product_count: subCountMap[Number(s.id)] || 0,
+      }))
+      .sort((a: any, b: any) => String(a.name || "").localeCompare(String(b.name || "")));
     return json;
   });
 
@@ -173,7 +194,7 @@ export async function setCategoryStatus(req: Request, res: Response) {
 /* ---------------- Subcategory ---------------- */
 
 export async function createSubcategory(req: Request, res: Response) {
-  const { categoryId, name, status } = req.body;
+  const { categoryId, name, alias, icon, image_url, status } = req.body;
   const trimmedName = String(name ?? "").trim();
   if (!categoryId || !trimmedName) {
     return res.status(400).json({ success: false, message: "categoryId and name are required" });
@@ -192,14 +213,24 @@ export async function createSubcategory(req: Request, res: Response) {
     return res.status(409).json({ success: false, message: "Subcategory already exists in this category" });
   }
 
+  const resolvedAlias = alias && String(alias).trim()
+    ? String(alias).trim().toUpperCase().slice(0, 20)
+    : getCategoryAlias(trimmedName);
+
   const subcategory = await Subcategory.create({
     owner_id: category.owner_id,
     category_id: category.id,
     name: trimmedName,
+    alias: resolvedAlias,
+    icon: icon ? String(icon).trim() : null,
+    image_url: image_url ? String(image_url).trim() : null,
     status: status === "inactive" ? "inactive" : "active",
   });
   await logAudit({ req, module: "products", action: "create_subcategory", entityType: "Subcategory", entityId: subcategory.id });
-  return res.status(201).json({ success: true, data: subcategory });
+  return res.status(201).json({
+    success: true,
+    data: { ...subcategory.toJSON(), alias: subcategory.alias || resolvedAlias, product_count: 0 },
+  });
 }
 
 export async function updateSubcategory(req: Request, res: Response) {
@@ -212,7 +243,7 @@ export async function updateSubcategory(req: Request, res: Response) {
   const subcategory = await Subcategory.findOne({ where });
   if (!subcategory) return res.status(404).json({ success: false, message: "Subcategory not found" });
 
-  const { name, status, categoryId } = req.body;
+  const { name, alias, icon, image_url, status, categoryId } = req.body;
   if (categoryId !== undefined && Number(categoryId) !== subcategory.category_id) {
     const catWhere: any = { id: Number(categoryId) };
     if (!req.auth?.isSuperAdmin) catWhere.owner_id = req.auth!.ownerId;
@@ -234,6 +265,14 @@ export async function updateSubcategory(req: Request, res: Response) {
     subcategory.name = trimmedName;
   }
 
+  if (alias !== undefined) {
+    subcategory.alias = alias && String(alias).trim()
+      ? String(alias).trim().toUpperCase().slice(0, 20)
+      : getCategoryAlias(subcategory.name);
+  }
+  if (icon !== undefined) subcategory.icon = icon ? String(icon).trim() : null;
+  if (image_url !== undefined) subcategory.image_url = image_url ? String(image_url).trim() : null;
+
   if (status === "active" || status === "inactive") {
     subcategory.status = status;
   }
@@ -241,6 +280,34 @@ export async function updateSubcategory(req: Request, res: Response) {
   await subcategory.save();
   await logAudit({ req, module: "products", action: "update_subcategory", entityType: "Subcategory", entityId: subcategoryId });
   return res.json({ success: true, data: subcategory });
+}
+
+export async function uploadSubcategoryImage(req: Request, res: Response) {
+  const subcategoryId = Number(req.params.subcategoryId);
+  const where: any = { id: subcategoryId };
+  if (!req.auth?.isSuperAdmin) {
+    where.owner_id = req.auth!.ownerId;
+  }
+  const subcategory = await Subcategory.findOne({ where });
+  if (!subcategory) return res.status(404).json({ success: false, message: "Subcategory not found" });
+
+  const file = req.file as Express.Multer.File | undefined;
+  if (!file) return res.status(400).json({ success: false, message: "Choose an image file to upload" });
+
+  let url: string;
+  try {
+    url = await saveImage(file, `owners/${subcategory.owner_id}/subcategories/${subcategory.id}`);
+  } catch (err: any) {
+    return res.status(err?.status || 500).json({ success: false, message: err?.message || "Could not store the subcategory image" });
+  }
+
+  const oldUrl = subcategory.image_url;
+  subcategory.image_url = url;
+  await subcategory.save();
+  await removeImage(oldUrl);
+
+  await logAudit({ req, module: "products", action: "upload_subcategory_image", entityType: "Subcategory", entityId: subcategory.id });
+  return res.json({ success: true, data: { imageUrl: url, subcategory } });
 }
 
 export async function deleteSubcategory(req: Request, res: Response) {
@@ -254,7 +321,9 @@ export async function deleteSubcategory(req: Request, res: Response) {
   if (!subcategory) return res.status(404).json({ success: false, message: "Subcategory not found" });
 
   await Product.update({ subcategory_id: null }, { where: { subcategory_id: subcategoryId } });
+  const oldUrl = subcategory.image_url;
   await subcategory.destroy();
+  await removeImage(oldUrl);
 
   await logAudit({ req, module: "products", action: "delete_subcategory", entityType: "Subcategory", entityId: subcategoryId });
   return res.json({ success: true, message: "Subcategory deleted successfully", data: { id: subcategoryId } });

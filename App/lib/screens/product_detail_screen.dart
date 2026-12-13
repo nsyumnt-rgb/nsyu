@@ -5,6 +5,7 @@ import '../models/catalog_item.dart';
 import '../models/product.dart';
 import 'edit_product_screen.dart';
 import '../providers/catalog_provider.dart';
+import '../services/supabase_service.dart';
 import '../utils/category_icon_helper.dart';
 import '../widgets/animated_feedback_dialog.dart';
 import 'bill_screen.dart';
@@ -147,13 +148,14 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
           ],
         ),
         actions: [
-          if (p != null)
+          if (p != null) ...[
             IconButton(
               icon: const Icon(Icons.edit_outlined, color: Colors.white),
               tooltip: 'Edit Product',
               onPressed: () async {
                 final item = CatalogItem(
                   sNo: p.sno,
+                  id: p.id,
                   code: p.code,
                   name: p.desc,
                   specs: p.spec,
@@ -162,11 +164,21 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                   price: p.purchase,
                   margin: p.marginAmount.toStringAsFixed(2),
                   slPrice: p.sellingPrice,
+                  livePrice: p.livePrice,
                   category: p.category,
-                  brand: p.brand ?? 'ERD',
+                  categoryId: p.categoryId,
+                  subcategoryId: p.subcategoryId,
+                  subcategory: p.subcategory ?? '',
+                  brand: p.brand ?? '',
+                  model: p.model ?? '',
+                  boxNumber: p.boxNumber ?? '',
+                  rackNumber: p.rackNumber ?? '',
                   unit: 'PCS',
                   hsnSac: '8504',
-                  description: p.desc,
+                  description: p.spec,
+                  imageUrl: p.imageUrl ?? '',
+                  visibility: p.showIn,
+                  isActive: p.status != 'inactive',
                 );
                 await Navigator.push(
                   context,
@@ -176,6 +188,13 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                 );
               },
             ),
+            if (p.id != null)
+              IconButton(
+                icon: const Icon(Icons.delete_outline_rounded, color: Colors.white),
+                tooltip: 'Delete Product',
+                onPressed: () => _confirmDeleteProduct(context, p),
+              ),
+          ],
         ],
       ),
       body: _loading
@@ -369,7 +388,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                 const Divider(height: 1, color: Color(0xFFE2E8F0)),
                 const SizedBox(height: 16),
 
-                // Prices
+                // Prices (Selling, Live, Purchase, MRG)
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.baseline,
                   textBaseline: TextBaseline.alphabetic,
@@ -390,11 +409,22 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                         Text(
                           '₹${p.sellingPrice.toStringAsFixed(2)}',
                           style: const TextStyle(
-                            fontSize: 24,
+                            fontSize: 22,
                             fontWeight: FontWeight.w800,
                             color: Color(0xFFEA580C),
                           ),
                         ),
+                        if (p.livePrice != null) ...[
+                          const SizedBox(height: 2),
+                          Text(
+                            'Live: ₹${p.livePrice!.toStringAsFixed(2)}',
+                            style: const TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: Color(0xFF047857),
+                            ),
+                          ),
+                        ],
                       ],
                     ),
                     const Spacer(),
@@ -415,19 +445,19 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                           Text(
                             '₹${p.purchase.toStringAsFixed(2)}',
                             style: const TextStyle(
-                              fontSize: 16,
+                              fontSize: 15,
                               fontWeight: FontWeight.w600,
                               color: Color(0xFF334155),
                             ),
                           ),
                         ],
                       ),
-                      const SizedBox(width: 16),
+                      const SizedBox(width: 14),
                       Column(
                         crossAxisAlignment: CrossAxisAlignment.end,
                         children: [
                           const Text(
-                            'MARGIN',
+                            'MRG (MARGIN)',
                             style: TextStyle(
                               fontSize: 10.5,
                               fontWeight: FontWeight.w700,
@@ -437,9 +467,9 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                           ),
                           const SizedBox(height: 2),
                           Text(
-                            '+₹${p.marginAmount.toStringAsFixed(2)} (${p.marginPercent.toStringAsFixed(1)}%)',
+                            '₹${p.marginAmount.toStringAsFixed(2)} (${p.marginPercent.toStringAsFixed(1)}%)',
                             style: const TextStyle(
-                              fontSize: 14.5,
+                              fontSize: 13.5,
                               fontWeight: FontWeight.w700,
                               color: Color(0xFF16A34A),
                             ),
@@ -449,6 +479,19 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                     ],
                   ],
                 ),
+                if (p.boxRackLabel.isNotEmpty || p.companies.isNotEmpty || p.models.isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      if ((p.boxNumber ?? '').isNotEmpty) _tagChip('Box ${p.boxNumber}', const Color(0xFF0F2756), const Color(0xFFEFF6FF)),
+                      if ((p.rackNumber ?? '').isNotEmpty) _tagChip('Rack ${p.rackNumber}', const Color(0xFF0F2756), const Color(0xFFEFF6FF)),
+                      for (final c in p.companies) _tagChip(c, const Color(0xFF334155), const Color(0xFFF1F5F9)),
+                      for (final m in p.models) _tagChip(m, const Color(0xFF065F46), const Color(0xFFECFDF5)),
+                    ],
+                  ),
+                ],
               ],
             ),
           ),
@@ -474,10 +517,16 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                   ),
                 ),
                 const SizedBox(height: 12),
-                _specRow('Package MOQ', 'Pkg: ${p.pkg > 0 ? p.pkg : 1}'),
-                _specRow('Available Stock', '${p.stock} units'),
-                _specRow('Category', p.category),
                 _specRow('SKU / Code', p.code),
+                _specRow('Category', p.category),
+                if ((p.subcategory ?? '').isNotEmpty) _specRow('Subcategory', p.subcategory!),
+                if ((p.boxNumber ?? '').isNotEmpty) _specRow('Box', p.boxNumber!),
+                if ((p.rackNumber ?? '').isNotEmpty) _specRow('Rack', p.rackNumber!),
+                if ((p.brand ?? '').isNotEmpty) _specRow('Company', p.brand!),
+                if ((p.model ?? '').isNotEmpty) _specRow('Model', p.model!),
+                _specRow('Show (Visibility)', p.showIn.toUpperCase()),
+                _specRow('Available Stock', '${p.stock} units'),
+                _specRow('Package MOQ', 'Pkg: ${p.pkg > 0 ? p.pkg : 1}'),
                 const SizedBox(height: 12),
                 OutlinedButton.icon(
                   onPressed: () {
@@ -568,6 +617,48 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
     );
   }
 
+  Widget _tagChip(String text, Color fg, Color bg) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(6)),
+      child: Text(text, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: fg)),
+    );
+  }
+
+  Future<void> _confirmDeleteProduct(BuildContext context, Product p) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Delete Product?'),
+        content: Text('Delete "${p.desc}" (${p.code})?'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: const Color(0xFFDC2626)),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !context.mounted) return;
+    try {
+      await SupabaseService().deleteProduct(p.id);
+      if (!context.mounted) return;
+      await context.read<CatalogProvider>().loadProducts();
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('${p.desc} deleted')),
+      );
+      Navigator.of(context).pop();
+    } catch (e) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Failed to delete product: $e'), backgroundColor: const Color(0xFFDC2626)),
+      );
+    }
+  }
+
   Widget _specRow(String label, String value) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 6),
@@ -575,7 +666,14 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           Text(label, style: const TextStyle(fontSize: 12.5, color: Color(0xFF64748B))),
-          Text(value, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: Color(0xFF0F172A))),
+          const SizedBox(width: 12),
+          Flexible(
+            child: Text(
+              value,
+              textAlign: TextAlign.end,
+              style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: Color(0xFF0F172A)),
+            ),
+          ),
         ],
       ),
     );

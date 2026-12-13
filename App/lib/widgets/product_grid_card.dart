@@ -69,10 +69,12 @@ class ProductGridCard extends StatelessWidget {
     this.onQtyTap,
   });
 
-  /// Card for a [Product] at its selling price.
+  /// Card for a [Product] at its selling price (or [priceOverride] such as live price).
   factory ProductGridCard.product(
     Product item, {
     Key? key,
+    double? priceOverride,
+    Widget? topLeft,
     VoidCallback? onTap,
     String actionLabel = 'Add',
     IconData actionIcon = Icons.add_rounded,
@@ -84,26 +86,49 @@ class ProductGridCard extends StatelessWidget {
     VoidCallback? onIncrement,
     VoidCallback? onDecrement,
     VoidCallback? onQtyTap,
-  }) =>
-      ProductGridCard(
-        key: key,
-        name: item.desc,
-        spec: specLine([item.spec, if (item.spec.trim().isEmpty) item.code, item.category]),
-        imageUrl: item.imageUrl,
-        price: item.slPrice,
-        stock: item.stock,
-        onTap: onTap,
-        actionLabel: actionLabel,
-        actionIcon: actionIcon,
-        onAction: onAction,
-        doneLabel: doneLabel,
-        isFav: isFav,
-        onToggleFav: onToggleFav,
-        cartQty: cartQty,
-        onIncrement: onIncrement,
-        onDecrement: onDecrement,
-        onQtyTap: onQtyTap,
-      );
+  }) {
+    final autoTopLeft = topLeft ??
+        (item.boxRackLabel.isNotEmpty
+            ? Container(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2.5),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF0FDF4).withValues(alpha: 0.94),
+                  borderRadius: BorderRadius.circular(6),
+                  border: Border.all(color: const Color(0xFFBBF7D0)),
+                ),
+                child: Text(
+                  item.boxRackLabel,
+                  style: const TextStyle(fontSize: 9.5, fontWeight: FontWeight.w800, color: Color(0xFF065F46)),
+                ),
+              )
+            : null);
+    return ProductGridCard(
+      key: key,
+      name: item.desc,
+      spec: specLine([
+        if (item.companies.isNotEmpty) item.companies.take(2).join(', '),
+        if (item.models.isNotEmpty) item.models.take(2).join(', '),
+        item.spec,
+        if (item.spec.trim().isEmpty) item.code,
+        item.category,
+      ]),
+      imageUrl: item.imageUrl,
+      price: priceOverride ?? item.slPrice,
+      stock: item.stock,
+      topLeft: autoTopLeft,
+      onTap: onTap,
+      actionLabel: actionLabel,
+      actionIcon: actionIcon,
+      onAction: onAction,
+      doneLabel: doneLabel,
+      isFav: isFav,
+      onToggleFav: onToggleFav,
+      cartQty: cartQty,
+      onIncrement: onIncrement,
+      onDecrement: onDecrement,
+      onQtyTap: onQtyTap,
+    );
+  }
 
   /// Joins the non-empty parts with " · ".
   static String specLine(List<String?> parts) =>

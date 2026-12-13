@@ -111,7 +111,7 @@ class _BillsListScreenState extends State<BillsListScreen> {
       body: Column(
         children: [
           TabTopBar(
-            title: 'Sales invoices',
+            title: 'Bill / Order (Invoices)',
             subtitle: '${all.length} ${all.length == 1 ? 'bill' : 'bills'} in total',
             actions: [
               TopBarIconButton(icon: Icons.ios_share_rounded, tooltip: 'Share summary', onTap: () => _share(shown)),
@@ -229,7 +229,8 @@ class _BillsListScreenState extends State<BillsListScreen> {
     final paid = _paid(b);
     final partial = _partial(b);
     final name = b.customerName.isNotEmpty ? b.customerName : 'Walk-in customer';
-    final items = b.items.length;
+    final units = b.items.fold<int>(0, (s, i) => s + i.qty);
+    final unitsLabel = '$units ${units == 1 ? 'unit' : 'units'}';
     return ListCard(
       onTap: () => AppNavigation.openBillDetails(context, bill: b),
       leading: ListThumb(fallbackText: name, size: 44),
@@ -242,10 +243,10 @@ class _BillsListScreenState extends State<BillsListScreen> {
           const Pill('Returned', tone: Tone.neutral)
         else
           Pill(
-            paid ? 'Paid' : (partial ? 'Partial' : 'Unpaid'),
+            paid ? 'Paid' : (partial ? 'Partially Paid' : 'Unpaid'),
             tone: paid ? Tone.success : (partial ? Tone.warning : Tone.danger),
           ),
-        Pill('$items ${items == 1 ? 'item' : 'items'}', icon: Icons.shopping_bag_outlined),
+        Pill(unitsLabel, icon: Icons.shopping_bag_outlined),
       ],
       value: _money.format(b.total),
       valueCaption: paid ? null : 'Due ${_money.format(b.dueAmount)}',

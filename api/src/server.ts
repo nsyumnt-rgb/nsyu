@@ -616,6 +616,20 @@ async function ensureOrderPaymentSchema() {
       `).catch(() => {});
     }
 
+    if (sequelize.getDialect() === "postgres") {
+      await sequelize.query(`
+        ALTER TABLE public.subcategories ADD COLUMN IF NOT EXISTS alias VARCHAR(20);
+        ALTER TABLE public.subcategories ADD COLUMN IF NOT EXISTS image_url TEXT;
+        ALTER TABLE public.subcategories ADD COLUMN IF NOT EXISTS icon VARCHAR(100);
+      `).catch(() => {});
+    } else if (sequelize.getDialect() === "mysql") {
+      const qi = sequelize.getQueryInterface();
+      const subCols = await qi.describeTable("subcategories");
+      if (!subCols["alias"]) await qi.addColumn("subcategories", "alias", { type: DataTypes.STRING(20), allowNull: true });
+      if (!subCols["image_url"]) await qi.addColumn("subcategories", "image_url", { type: DataTypes.TEXT, allowNull: true });
+      if (!subCols["icon"]) await qi.addColumn("subcategories", "icon", { type: DataTypes.STRING(100), allowNull: true });
+    }
+
     console.log("✅ Order & Payment Status schema verified");
   } catch (err) {
     console.warn("⚠️ Order & Payment Status schema warning:", err);

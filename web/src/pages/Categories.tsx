@@ -1,5 +1,6 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { Link } from "react-router-dom";
 import {
   listCategories,
   createCategory,
@@ -9,6 +10,7 @@ import {
   setCategoryStatus,
   createSubcategory,
   updateSubcategory,
+  uploadSubcategoryImage,
   deleteSubcategory,
   setSubcategoryStatus,
   seedMobileCategories,
@@ -18,17 +20,17 @@ import { getCategoryAlias } from "../utils/categoryAlias";
 import type { Category, Subcategory } from "../types";
 
 const PRESET_ICONS = [
-  { icon: "💻", label: "Computers / Tech" },
   { icon: "📱", label: "Mobiles" },
+  { icon: "💻", label: "Computers / Tech" },
   { icon: "🎧", label: "Accessories" },
+  { icon: "🔌", label: "Chargers & Cables" },
+  { icon: "🛡️", label: "Tempered & Cases" },
+  { icon: "🔋", label: "Power & Battery" },
   { icon: "👕", label: "Fashion / Apparel" },
   { icon: "🛋️", label: "Home & Furniture" },
   { icon: "🧴", label: "Beauty & Personal" },
   { icon: "🍎", label: "Groceries & Food" },
-  { icon: "🏀", label: "Sports & Fitness" },
-  { icon: "💊", label: "Health & Pharma" },
   { icon: "🚗", label: "Automotive" },
-  { icon: "📚", label: "Books & Stationery" },
   { icon: "📦", label: "General Goods" },
 ];
 
@@ -37,42 +39,60 @@ export default function Categories() {
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const [expandedCatIds, setExpandedCatIds] = useState<number[]>([]);
 
-  // Modal states
-  const [showAddModal, setShowAddModal] = useState(false);
+  // Category Add/Edit/Delete modal states
+  const [showCatModal, setShowCatModal] = useState(false);
   const [editingCategory, setEditingCategory] = useState<Category | null>(null);
   const [categoryToDelete, setCategoryToDelete] = useState<Category | null>(null);
+  const [catName, setCatName] = useState("");
+  const [catAlias, setCatAlias] = useState("");
+  const [catIcon, setCatIcon] = useState("📦");
+  const [catStatus, setCatStatus] = useState<"active" | "inactive">("active");
+  const [catImageFile, setCatImageFile] = useState<File | null>(null);
+  const [catImagePreview, setCatImagePreview] = useState<string | null>(null);
+  const [catSaving, setCatSaving] = useState(false);
 
-  // Subcategory inline management states
-  const [addingSubCatId, setAddingSubCatId] = useState<number | null>(null);
-  const [newSubName, setNewSubName] = useState("");
+  // Subcategory Add/Edit/Delete modal states
+  const [showSubModal, setShowSubModal] = useState(false);
+  const [subParentCatId, setSubParentCatId] = useState<number | null>(null);
+  const [editingSub, setEditingSub] = useState<Subcategory | null>(null);
+  const [subcategoryToDelete, setSubcategoryToDelete] = useState<{
+    category: Category;
+    sub: Subcategory;
+  } | null>(null);
+  const [subName, setSubName] = useState("");
+  const [subAlias, setSubAlias] = useState("");
+  const [subIcon, setSubIcon] = useState("📦");
+  const [subStatus, setSubStatus] = useState<"active" | "inactive">("active");
+  const [subImageFile, setSubImageFile] = useState<File | null>(null);
+  const [subImagePreview, setSubImagePreview] = useState<string | null>(null);
   const [subSaving, setSubSaving] = useState(false);
-  const [editingSub, setEditingSub] = useState<{ id: number; categoryId: number; name: string } | null>(null);
-  const [subcategoryToDelete, setSubcategoryToDelete] = useState<{ category: Category; sub: Subcategory } | null>(null);
 
-  // Form states for Add / Edit
-  const [formName, setFormName] = useState("");
-  const [formAlias, setFormAlias] = useState("");
-  const [formIcon, setFormIcon] = useState("📦");
-  const [formStatus, setFormStatus] = useState<"active" | "inactive">("active");
-  const [formImageFile, setFormImageFile] = useState<File | null>(null);
-  const [formImagePreview, setFormImagePreview] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
-
-  // Direct table upload ref
-  const tableFileInputRef = useRef<HTMLInputElement>(null);
-  const [uploadTargetCatId, setUploadTargetCatId] = useState<number | null>(null);
-  const [tableUploading, setTableUploading] = useState(false);
+  // Direct inline image upload refs (for both Category rows and Subcategory rows)
+  const imageUploadInputRef = useRef<HTMLInputElement>(null);
+  const [uploadTarget, setUploadTarget] = useState<{
+    kind: "category" | "subcategory";
+    id: number;
+  } | null>(null);
+  const [uploadingId, setUploadingId] = useState<string | null>(null);
 
   useEffect(() => {
-    loadCategories();
+    loadCategories(true);
   }, []);
 
-  async function loadCategories() {
+  async function loadCategories(expandFirstIfEmpty = false) {
     setLoading(true);
     try {
       const res = await listCategories();
-      setCategories(res.data?.data || []);
+      const list = res.data?.data || [];
+      setCategories(list);
+      if (expandFirstIfEmpty) {
+        const firstWithSubs = list.find((c) => (c.subcategories || []).length > 0) || list[0];
+        if (firstWithSubs) {
+          setExpandedCatIds([firstWithSubs.id]);
+        }
+      }
     } catch (err: any) {
       alert(apiErrorMessage(err, "Failed to load categories"));
     } finally {
@@ -82,147 +102,106 @@ export default function Categories() {
 
   function showToast(msg: string) {
     setToastMsg(msg);
-    setTimeout(() => setToastMsg(null), 3500);
+    window.setTimeout(() => setToastMsg((cur) => (cur === msg ? null : cur)), 3200);
   }
 
-  function openAddModal() {
+  function toggleExpand(catId: number) {
+    setExpandedCatIds((prev) =>
+      prev.includes(catId) ? prev.filter((id) => id !== catId) : [...prev, catId]
+    );
+  }
+
+  /* ---------------- Category Modal Handlers ---------------- */
+
+  function openAddCategoryModal() {
     setEditingCategory(null);
-    setFormName("");
-    setFormAlias("");
-    setFormIcon("📦");
-    setFormStatus("active");
-    setFormImageFile(null);
-    setFormImagePreview(null);
-    setShowAddModal(true);
+    setCatName("");
+    setCatAlias("");
+    setCatIcon("📦");
+    setCatStatus("active");
+    setCatImageFile(null);
+    setCatImagePreview(null);
+    setShowCatModal(true);
   }
 
-  function openEditModal(c: Category) {
+  function openEditCategoryModal(c: Category) {
     setEditingCategory(c);
-    setFormName(c.name);
-    setFormAlias(c.alias || getCategoryAlias(c.name));
-    setFormIcon(c.icon || "📦");
-    setFormStatus(c.status);
-    setFormImageFile(null);
-    setFormImagePreview(c.image_url ? resolveAssetUrl(c.image_url) : null);
-    setShowAddModal(true);
-  }
-
-  function handleFileSelected(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setFormImageFile(file);
-    const reader = new FileReader();
-    reader.onload = () => {
-      setFormImagePreview(reader.result as string);
-    };
-    reader.readAsDataURL(file);
+    setCatName(c.name);
+    setCatAlias(c.alias || getCategoryAlias(c.name));
+    setCatIcon(c.icon || "📦");
+    setCatStatus(c.status);
+    setCatImageFile(null);
+    setCatImagePreview(c.image_url ? resolveAssetUrl(c.image_url) : null);
+    setShowCatModal(true);
   }
 
   async function handleSaveCategory(e: React.FormEvent) {
     e.preventDefault();
-    if (!formName.trim()) {
+    if (!catName.trim()) {
       alert("Please enter a category name");
       return;
     }
 
-    setSaving(true);
+    setCatSaving(true);
     try {
-      const resolvedAlias = formAlias.trim()
-        ? formAlias.trim().toUpperCase()
-        : getCategoryAlias(formName.trim());
+      const resolvedAlias = catAlias.trim()
+        ? catAlias.trim().toUpperCase()
+        : getCategoryAlias(catName.trim());
 
       if (editingCategory) {
-        // Update existing category
-        const res = await updateCategory(editingCategory.id, {
-          name: formName.trim(),
+        await updateCategory(editingCategory.id, {
+          name: catName.trim(),
           alias: resolvedAlias,
-          icon: formIcon.trim() || null,
-          status: formStatus,
+          icon: catIcon.trim() || null,
+          status: catStatus,
         });
-        let updated = res.data?.data;
-
-        // If new image was chosen, upload it
-        if (formImageFile) {
-          const upRes = await uploadCategoryImage(editingCategory.id, formImageFile);
-          if (upRes.data?.data?.category) {
-            updated = upRes.data.data.category;
-          }
+        if (catImageFile) {
+          await uploadCategoryImage(editingCategory.id, catImageFile);
         }
-
-        setCategories((prev) =>
-          prev.map((c) => (c.id === editingCategory.id ? { ...c, ...updated } : c))
-        );
-        showToast(`✓ Category "${formName}" updated successfully`);
+        showToast(`✓ Category "${catName.trim()}" updated`);
       } else {
-        // Create new category
         const res = await createCategory({
-          name: formName.trim(),
+          name: catName.trim(),
           alias: resolvedAlias,
-          icon: formIcon.trim() || null,
-          status: formStatus,
+          icon: catIcon.trim() || null,
+          status: catStatus,
         });
-        let created = res.data?.data;
-
-        // If image was selected, upload it
-        if (formImageFile && created?.id) {
-          const upRes = await uploadCategoryImage(created.id, formImageFile);
-          if (upRes.data?.data?.category) {
-            created = upRes.data.data.category;
-          }
+        const created = res.data?.data;
+        if (catImageFile && created?.id) {
+          await uploadCategoryImage(created.id, catImageFile);
         }
-
-        if (created) {
-          setCategories((prev) => [created!, ...prev]);
+        if (created?.id) {
+          setExpandedCatIds((prev) => Array.from(new Set([...prev, created.id])));
         }
-        showToast(`✓ Category "${formName}" created successfully`);
+        showToast(`✓ Category "${catName.trim()}" created`);
       }
 
-      setShowAddModal(false);
-      loadCategories();
+      setShowCatModal(false);
+      await loadCategories();
     } catch (err: any) {
       alert(apiErrorMessage(err, "Failed to save category"));
     } finally {
-      setSaving(false);
+      setCatSaving(false);
     }
   }
 
-  // Direct table image upload trigger
-  function triggerTableImageUpload(catId: number) {
-    setUploadTargetCatId(catId);
-    if (tableFileInputRef.current) {
-      tableFileInputRef.current.value = "";
-      tableFileInputRef.current.click();
-    }
-  }
-
-  async function handleTableFileChange(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    if (!file || !uploadTargetCatId) return;
-
-    setTableUploading(true);
+  async function handleToggleCategoryStatus(c: Category) {
+    const next = c.status === "active" ? "inactive" : "active";
     try {
-      const res = await uploadCategoryImage(uploadTargetCatId, file);
-      const updatedCat = res.data?.data?.category;
-      if (updatedCat) {
-        setCategories((prev) =>
-          prev.map((c) => (c.id === uploadTargetCatId ? { ...c, ...updatedCat } : c))
-        );
-      }
-      showToast("✓ Category PNG / image uploaded successfully");
-      loadCategories();
+      await setCategoryStatus(c.id, next);
+      setCategories((prev) => prev.map((x) => (x.id === c.id ? { ...x, status: next } : x)));
+      showToast(`✓ Category "${c.name}" ${next === "active" ? "activated" : "deactivated"}`);
     } catch (err: any) {
-      alert(apiErrorMessage(err, "Failed to upload category image"));
-    } finally {
-      setTableUploading(false);
-      setUploadTargetCatId(null);
+      alert(apiErrorMessage(err, "Failed to update category status"));
     }
   }
 
-  async function handleConfirmDelete() {
+  async function handleConfirmDeleteCategory() {
     if (!categoryToDelete) return;
     try {
       await deleteCategory(categoryToDelete.id);
       setCategories((prev) => prev.filter((c) => c.id !== categoryToDelete.id));
+      setExpandedCatIds((prev) => prev.filter((id) => id !== categoryToDelete.id));
       showToast(`✓ Category "${categoryToDelete.name}" deleted`);
       setCategoryToDelete(null);
     } catch (err: any) {
@@ -230,56 +209,80 @@ export default function Categories() {
     }
   }
 
-  async function handleCreateSubcategory(categoryId: number) {
-    const trimmed = newSubName.trim();
-    if (!trimmed) return;
-    setSubSaving(true);
-    try {
-      const res = await createSubcategory(categoryId, trimmed);
-      const created = res.data?.data;
-      if (created) {
-        setCategories((prev) =>
-          prev.map((c) =>
-            c.id === categoryId
-              ? { ...c, subcategories: [...(c.subcategories || []), created] }
-              : c
-          )
-        );
-      }
-      setNewSubName("");
-      setAddingSubCatId(null);
-      showToast(`✓ Subcategory "${trimmed}" added`);
-    } catch (err: any) {
-      alert(apiErrorMessage(err, "Failed to create subcategory"));
-    } finally {
-      setSubSaving(false);
-    }
+  /* ---------------- Subcategory Modal Handlers ---------------- */
+
+  function openAddSubcategoryModal(parentCategory: Category) {
+    setEditingSub(null);
+    setSubParentCatId(parentCategory.id);
+    setSubName("");
+    setSubAlias("");
+    setSubIcon(parentCategory.icon || "📦");
+    setSubStatus("active");
+    setSubImageFile(null);
+    setSubImagePreview(null);
+    setShowSubModal(true);
+    setExpandedCatIds((prev) =>
+      prev.includes(parentCategory.id) ? prev : [...prev, parentCategory.id]
+    );
   }
 
-  async function handleSaveEditSubcategory() {
-    if (!editingSub) return;
-    const trimmed = editingSub.name.trim();
-    if (!trimmed) return;
+  function openEditSubcategoryModal(parentCategory: Category, sub: Subcategory) {
+    setEditingSub(sub);
+    setSubParentCatId(sub.category_id || parentCategory.id);
+    setSubName(sub.name);
+    setSubAlias(sub.alias || getCategoryAlias(sub.name));
+    setSubIcon(sub.icon || parentCategory.icon || "📦");
+    setSubStatus(sub.status);
+    setSubImageFile(null);
+    setSubImagePreview(sub.image_url ? resolveAssetUrl(sub.image_url) : null);
+    setShowSubModal(true);
+  }
+
+  async function handleSaveSubcategory(e: React.FormEvent) {
+    e.preventDefault();
+    const trimmed = subName.trim();
+    if (!trimmed || !subParentCatId) {
+      alert("Please select a parent category and enter a subcategory name");
+      return;
+    }
+
     setSubSaving(true);
     try {
-      const res = await updateSubcategory(editingSub.id, { name: trimmed });
-      const updated = res.data?.data;
-      setCategories((prev) =>
-        prev.map((c) =>
-          c.id === editingSub.categoryId
-            ? {
-                ...c,
-                subcategories: (c.subcategories || []).map((s) =>
-                  s.id === editingSub.id ? { ...s, ...(updated || {}), name: trimmed } : s
-                ),
-              }
-            : c
-        )
-      );
-      setEditingSub(null);
-      showToast(`✓ Subcategory renamed to "${trimmed}"`);
+      const resolvedAlias = subAlias.trim()
+        ? subAlias.trim().toUpperCase().slice(0, 20)
+        : getCategoryAlias(trimmed);
+
+      if (editingSub) {
+        await updateSubcategory(editingSub.id, {
+          categoryId: subParentCatId,
+          name: trimmed,
+          alias: resolvedAlias,
+          icon: subIcon.trim() || null,
+          status: subStatus,
+        });
+        if (subImageFile) {
+          await uploadSubcategoryImage(editingSub.id, subImageFile);
+        }
+        showToast(`✓ Subcategory "${trimmed}" updated`);
+      } else {
+        const res = await createSubcategory({
+          categoryId: subParentCatId,
+          name: trimmed,
+          alias: resolvedAlias,
+          icon: subIcon.trim() || null,
+          status: subStatus,
+        });
+        const created = res.data?.data;
+        if (subImageFile && created?.id) {
+          await uploadSubcategoryImage(created.id, subImageFile);
+        }
+        showToast(`✓ Subcategory "${trimmed}" created`);
+      }
+
+      setShowSubModal(false);
+      await loadCategories();
     } catch (err: any) {
-      alert(apiErrorMessage(err, "Failed to update subcategory"));
+      alert(apiErrorMessage(err, "Failed to save subcategory"));
     } finally {
       setSubSaving(false);
     }
@@ -326,234 +329,160 @@ export default function Categories() {
     }
   }
 
-  function renderSubcategoriesSection(c: Category) {
-    const subs = c.subcategories || [];
-    const isAddingHere = addingSubCatId === c.id;
-    return (
-      <div className="space-y-1.5">
-        <div className="flex flex-wrap items-center gap-1.5">
-          {subs.map((sub) =>
-            editingSub && editingSub.id === sub.id ? (
-              <div key={sub.id} className="inline-flex items-center gap-1 bg-white border border-emerald-400 rounded-lg px-1.5 py-0.5 shadow-2xs">
-                <input
-                  type="text"
-                  value={editingSub.name}
-                  onChange={(e) => setEditingSub({ ...editingSub, name: e.target.value })}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") {
-                      e.preventDefault();
-                      handleSaveEditSubcategory();
-                    } else if (e.key === "Escape") {
-                      setEditingSub(null);
-                    }
-                  }}
-                  autoFocus
-                  className="w-28 text-[11px] font-semibold text-slate-800 focus:outline-none"
-                />
-                <button
-                  type="button"
-                  disabled={subSaving}
-                  onClick={handleSaveEditSubcategory}
-                  className="text-[10px] font-bold text-emerald-700 hover:text-emerald-900 px-1"
-                >
-                  Save
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setEditingSub(null)}
-                  className="text-[10px] font-bold text-slate-400 hover:text-slate-600 px-0.5"
-                >
-                  ✕
-                </button>
-              </div>
-            ) : (
-              <div
-                key={sub.id}
-                className={`inline-flex items-center gap-1 rounded-lg border px-2 py-0.5 text-[11px] font-semibold transition ${
-                  sub.status === "active"
-                    ? "bg-emerald-50/80 border-emerald-200 text-emerald-900"
-                    : "bg-slate-100 border-slate-200 text-slate-500 line-through"
-                }`}
-              >
-                <button
-                  type="button"
-                  onClick={() => handleToggleSubcategoryStatus(c.id, sub)}
-                  title={`Click to ${sub.status === "active" ? "deactivate" : "activate"} subcategory`}
-                  className="inline-flex items-center gap-1 cursor-pointer"
-                >
-                  <span
-                    className={`w-1.5 h-1.5 rounded-full ${
-                      sub.status === "active" ? "bg-emerald-600" : "bg-slate-400"
-                    }`}
-                  />
-                  <span>{sub.name}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setEditingSub({ id: sub.id, categoryId: c.id, name: sub.name })}
-                  title="Rename subcategory"
-                  className="text-slate-400 hover:text-blue-700 ml-0.5 text-[10px]"
-                >
-                  ✎
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setSubcategoryToDelete({ category: c, sub })}
-                  title="Delete subcategory"
-                  className="text-slate-400 hover:text-rose-600 text-[10px]"
-                >
-                  ×
-                </button>
-              </div>
-            )
-          )}
+  /* ---------------- Direct Image Upload from Row ---------------- */
 
-          {isAddingHere ? (
-            <div className="inline-flex items-center gap-1 bg-white border border-emerald-400 rounded-lg px-1.5 py-0.5 shadow-2xs">
-              <input
-                type="text"
-                value={newSubName}
-                onChange={(e) => setNewSubName(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") {
-                    e.preventDefault();
-                    handleCreateSubcategory(c.id);
-                  } else if (e.key === "Escape") {
-                    setAddingSubCatId(null);
-                    setNewSubName("");
-                  }
-                }}
-                placeholder="Subcategory name..."
-                autoFocus
-                className="w-32 text-[11px] text-slate-800 focus:outline-none"
-              />
-              <button
-                type="button"
-                disabled={subSaving || !newSubName.trim()}
-                onClick={() => handleCreateSubcategory(c.id)}
-                className="text-[10px] font-bold text-white bg-emerald-700 hover:bg-emerald-800 rounded px-1.5 py-0.5 disabled:opacity-50"
-              >
-                Add
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setAddingSubCatId(null);
-                  setNewSubName("");
-                }}
-                className="text-[10px] font-bold text-slate-400 hover:text-slate-600 px-0.5"
-              >
-                ✕
-              </button>
-            </div>
-          ) : (
-            <button
-              type="button"
-              onClick={() => {
-                setAddingSubCatId(c.id);
-                setNewSubName("");
-                setEditingSub(null);
-              }}
-              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border border-dashed border-slate-300 text-[11px] font-bold text-slate-600 hover:border-emerald-500 hover:text-emerald-700 hover:bg-emerald-50/50 transition cursor-pointer"
-            >
-              + Subcategory
-            </button>
-          )}
-        </div>
-        {subs.length === 0 && !isAddingHere && (
-          <div className="text-[10px] text-slate-400">No subcategories yet</div>
-        )}
-      </div>
-    );
+  function triggerRowImageUpload(kind: "category" | "subcategory", id: number) {
+    setUploadTarget({ kind, id });
+    if (imageUploadInputRef.current) {
+      imageUploadInputRef.current.value = "";
+      imageUploadInputRef.current.click();
+    }
   }
 
-  const filteredCategories = categories.filter((c) => {
+  async function handleRowImageFileChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file || !uploadTarget) return;
+
+    const busyKey = `${uploadTarget.kind}-${uploadTarget.id}`;
+    setUploadingId(busyKey);
+    try {
+      if (uploadTarget.kind === "category") {
+        await uploadCategoryImage(uploadTarget.id, file);
+        showToast("✓ Category image updated");
+      } else {
+        await uploadSubcategoryImage(uploadTarget.id, file);
+        showToast("✓ Subcategory image updated");
+      }
+      await loadCategories();
+    } catch (err: any) {
+      alert(apiErrorMessage(err, "Failed to upload image"));
+    } finally {
+      setUploadingId(null);
+      setUploadTarget(null);
+    }
+  }
+
+  /* ---------------- Derived Lists & Stats ---------------- */
+
+  const filteredCategories = useMemo(() => {
     const q = search.trim().toLowerCase();
-    if (!q) return true;
-    return (
-      c.name.toLowerCase().includes(q) ||
-      (c.subcategories || []).some((s) => s.name.toLowerCase().includes(q))
-    );
-  });
+    if (!q) return categories;
+    return categories.filter((c) => {
+      const catMatch =
+        c.name.toLowerCase().includes(q) ||
+        String(c.alias || getCategoryAlias(c.name)).toLowerCase().includes(q);
+      const subMatch = (c.subcategories || []).some(
+        (s) =>
+          s.name.toLowerCase().includes(q) ||
+          String(s.alias || getCategoryAlias(s.name)).toLowerCase().includes(q)
+      );
+      return catMatch || subMatch;
+    });
+  }, [categories, search]);
+
+  const allExpanded =
+    filteredCategories.length > 0 &&
+    filteredCategories.every((c) => expandedCatIds.includes(c.id));
 
   const totalProducts = categories.reduce((sum, c) => sum + (c.product_count || 0), 0);
   const totalSubcategories = categories.reduce((sum, c) => sum + (c.subcategories?.length || 0), 0);
   const activeCount = categories.filter((c) => c.status === "active").length;
 
   return (
-    <div className="space-y-3 pb-8">
-      {/* Toast Notification */}
+    <div className="space-y-4 pb-10">
       {toastMsg && (
-        <div className="fixed top-5 right-5 z-50 bg-emerald-800 text-white font-bold text-xs px-4 py-2.5 rounded-xl shadow-xl flex items-center gap-2 animate-bounce">
+        <div className="fixed top-5 right-5 z-50 bg-[#0B1E36] text-white font-bold text-xs px-4 py-2.5 rounded-xl shadow-xl flex items-center gap-2">
           <span>{toastMsg}</span>
         </div>
       )}
 
-      {/* Hidden file input for table PNG upload */}
+      {/* Hidden shared image upload input for inline category & subcategory uploads */}
       <input
         type="file"
-        ref={tableFileInputRef}
-        onChange={handleTableFileChange}
+        ref={imageUploadInputRef}
+        onChange={handleRowImageFileChange}
         accept="image/png,image/jpeg,image/webp,image/svg+xml"
         className="hidden"
       />
 
-      {/* Compact Header & Summary Strip */}
-      <div className="flex flex-wrap items-center justify-between gap-2.5">
-        <div className="flex flex-wrap items-center gap-2.5 min-w-0">
-          <h1 className="text-[20px] sm:text-[22px] font-extrabold text-navy-900 tracking-tight">Categories & Subcategories</h1>
-          <div className="flex flex-wrap items-center gap-1.5 text-xs">
-            <span className="px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-slate-700 font-semibold tabular">
-              Categories <b>{categories.length}</b>
-            </span>
-            <span className="px-2.5 py-1 rounded-lg bg-indigo-50 border border-indigo-200 text-indigo-800 font-semibold tabular">
-              Subcategories <b>{totalSubcategories}</b>
-            </span>
-            <span className="px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 font-semibold tabular">
-              Active <b>{activeCount}</b>
-            </span>
-            <span className="px-2.5 py-1 rounded-lg bg-sky-50 border border-sky-200 text-sky-800 font-semibold tabular">
-              Products <b>{totalProducts}</b>
-            </span>
-          </div>
+      {/* Breadcrumb + Title Header */}
+      <div className="space-y-1.5">
+        <div className="flex items-center gap-1.5 text-xs text-slate-500 font-medium">
+          <Link to="/app/products" className="hover:text-[#0B1E36] flex items-center gap-1 transition">
+            <svg className="w-3.5 h-3.5 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z" />
+            </svg>
+            <span>Products</span>
+          </Link>
+          <span>&gt;</span>
+          <span className="text-[#0D8A58] font-semibold">Categories &amp; Subcategories</span>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
-          <button
-            type="button"
-            onClick={async () => {
-              try {
-                const res = await seedMobileCategories();
-                showToast(res.data?.message || "Mobile categories loaded");
-                loadCategories();
-              } catch (err: any) {
-                alert(apiErrorMessage(err, "Failed to load mobile categories"));
-              }
-            }}
-            className="px-3 py-1.5 bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 text-emerald-900 font-bold rounded-lg text-xs transition cursor-pointer"
-          >
-            📱 Load Mobile Categories
-          </button>
-          <button
-            type="button"
-            onClick={openAddModal}
-            className="px-3.5 py-1.5 bg-emerald-700 hover:bg-emerald-800 active:scale-[0.99] text-white font-bold rounded-lg text-xs transition flex items-center gap-1.5 shadow-2xs cursor-pointer"
-          >
-            <span className="font-black">+</span>
-            <span>Add Category</span>
-          </button>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2.5 min-w-0">
+            <div className="w-9 h-9 rounded-xl bg-emerald-50 border border-emerald-200/80 text-[#0D8A58] flex items-center justify-center shrink-0">
+              <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z" />
+                <polyline points="3.27 6.96 12 12.01 20.73 6.96" />
+                <line x1="12" y1="22.08" x2="12" y2="12" />
+              </svg>
+            </div>
+            <h1 className="text-[20px] sm:text-[22px] font-extrabold text-[#0B1E36] tracking-tight">
+              Categories &amp; Subcategories
+            </h1>
+            <div className="flex flex-wrap items-center gap-1.5 text-[11px] ml-1">
+              <span className="px-2 py-0.5 rounded-full bg-white border border-slate-200 text-slate-700 font-semibold tabular">
+                Categories <b>{categories.length}</b>
+              </span>
+              <span className="px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 font-semibold tabular">
+                Subcategories <b>{totalSubcategories}</b>
+              </span>
+              <span className="px-2 py-0.5 rounded-full bg-slate-100 border border-slate-200 text-slate-700 font-semibold tabular">
+                Active <b>{activeCount}</b>
+              </span>
+              <span className="px-2 py-0.5 rounded-full bg-sky-50 border border-sky-200 text-sky-800 font-semibold tabular">
+                Products <b>{totalProducts}</b>
+              </span>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={async () => {
+                try {
+                  const res = await seedMobileCategories();
+                  showToast(res.data?.message || "Mobile categories loaded");
+                  loadCategories();
+                } catch (err: any) {
+                  alert(apiErrorMessage(err, "Failed to load mobile categories"));
+                }
+              }}
+              className="px-3 py-2 bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 text-emerald-900 font-bold rounded-xl text-xs transition cursor-pointer"
+            >
+              📱 Load Mobile Categories
+            </button>
+            <button
+              type="button"
+              onClick={openAddCategoryModal}
+              className="px-4 py-2 bg-[#0D8A58] hover:bg-[#0A7047] text-white font-bold rounded-xl text-xs transition flex items-center gap-1.5 shadow-xs cursor-pointer"
+            >
+              <span className="text-sm font-black leading-none">+</span>
+              <span>Add Category</span>
+            </button>
+          </div>
         </div>
       </div>
 
-      {/* Filter & Search Bar */}
-      <div className="bg-white rounded-2xl border border-slate-200/80 p-3 shadow-xs flex items-center justify-between gap-3">
-        <div className="relative flex-1 max-w-md">
+      {/* Filter & Search Toolbar */}
+      <div className="bg-white rounded-2xl border border-slate-200/90 p-3 shadow-2xs flex flex-wrap items-center justify-between gap-2.5">
+        <div className="relative flex-1 min-w-[220px] max-w-md">
           <input
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search categories or subcategories..."
-            className="w-full pl-9 pr-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-emerald-600 focus:bg-white transition"
+            placeholder="Search categories or subcategories…"
+            className="w-full pl-9 pr-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-[#0D8A58] focus:bg-white transition"
           />
           <svg
             className="w-4 h-4 text-slate-400 absolute left-3 top-2.5"
@@ -566,553 +495,742 @@ export default function Categories() {
             <line x1="21" y1="21" x2="16.65" y2="16.65" />
           </svg>
         </div>
-        <div className="text-xs text-slate-400 font-semibold">
-          Showing {filteredCategories.length} of {categories.length} categories
+
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              if (allExpanded) setExpandedCatIds([]);
+              else setExpandedCatIds(filteredCategories.map((c) => c.id));
+            }}
+            className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700 cursor-pointer transition"
+          >
+            {allExpanded ? "Collapse All" : "Expand All"}
+          </button>
+          <span className="text-xs text-slate-400 font-semibold hidden sm:inline">
+            Showing {filteredCategories.length} of {categories.length}
+          </span>
         </div>
       </div>
 
-      {/* Categories Table / Card Grid */}
-      <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
-        {loading ? (
-          <div className="p-12 text-center text-xs text-slate-500 font-medium">
-            <div className="w-8 h-8 rounded-full border-2 border-emerald-600 border-t-transparent animate-spin mx-auto mb-3" />
-            Loading categories...
-          </div>
-        ) : filteredCategories.length === 0 ? (
-          <div className="p-12 text-center text-xs text-slate-500 font-medium">
-            <div className="text-3xl mb-2">📂</div>
-            <p className="font-bold text-slate-800 text-sm">No categories found</p>
-            <p className="text-slate-400 mt-1 max-w-sm mx-auto">
-              {search
-                ? "No categories match your search term. Try a different query."
-                : "Create your first category to group products and assign icons or images."}
-            </p>
-            {!search && (
-              <button
-                type="button"
-                onClick={openAddModal}
-                className="mt-4 px-4 py-2 bg-emerald-700 text-white font-bold rounded-xl text-xs hover:bg-emerald-800 transition"
+      {/* Expandable Parent-Child Category Accordion List */}
+      {loading ? (
+        <div className="bg-white rounded-2xl border border-slate-200/80 p-12 text-center text-xs text-slate-500 font-medium">
+          <div className="w-8 h-8 rounded-full border-2 border-[#0D8A58] border-t-transparent animate-spin mx-auto mb-3" />
+          Loading categories &amp; subcategories...
+        </div>
+      ) : filteredCategories.length === 0 ? (
+        <div className="bg-white rounded-2xl border border-slate-200/80 p-12 text-center text-xs text-slate-500 font-medium">
+          <div className="text-3xl mb-2">📂</div>
+          <p className="font-bold text-slate-800 text-sm">No categories found</p>
+          <p className="text-slate-400 mt-1 max-w-sm mx-auto">
+            {search
+              ? "No categories or subcategories match your search."
+              : "Create your first parent category and add subcategories with their own images."}
+          </p>
+          {!search && (
+            <button
+              type="button"
+              onClick={openAddCategoryModal}
+              className="mt-4 px-4 py-2 bg-[#0D8A58] text-white font-bold rounded-xl text-xs hover:bg-[#0A7047] transition cursor-pointer"
+            >
+              + Add Category
+            </button>
+          )}
+        </div>
+      ) : (
+        <div className="space-y-3">
+          {filteredCategories.map((c) => {
+            const subs = c.subcategories || [];
+            const q = search.trim().toLowerCase();
+            const isExpanded = Boolean(q) || expandedCatIds.includes(c.id);
+            const visibleSubs = q
+              ? subs.filter(
+                  (s) =>
+                    c.name.toLowerCase().includes(q) ||
+                    s.name.toLowerCase().includes(q) ||
+                    String(s.alias || getCategoryAlias(s.name)).toLowerCase().includes(q)
+                )
+              : subs;
+            const catImg = resolveAssetUrl(c.image_url);
+            const catAliasText = c.alias || getCategoryAlias(c.name);
+            const catUploading = uploadingId === `category-${c.id}`;
+
+            return (
+              <div
+                key={c.id}
+                className={`rounded-2xl border bg-white shadow-2xs transition overflow-hidden ${
+                  isExpanded ? "border-emerald-300/90 ring-1 ring-emerald-500/15" : "border-slate-200/90 hover:border-slate-300"
+                }`}
               >
-                + Add Category Now
-              </button>
-            )}
-          </div>
-        ) : (
-          <>
-            {/* Desktop Table View */}
-            <div className="hidden md:block overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead className="bg-slate-50/80 border-b border-slate-100 text-slate-600 uppercase font-black tracking-wider text-[10.5px]">
-                  <tr>
-                    <th className="py-3 px-4">Image / PNG</th>
-                    <th className="py-3 px-4">Icon</th>
-                    <th className="py-3 px-4">Category Name</th>
-                    <th className="py-3 px-4">Subcategories</th>
-                    <th className="py-3 px-4 text-center">Alias</th>
-                    <th className="py-3 px-4 text-center">Products</th>
-                    <th className="py-3 px-4 text-center">Status</th>
-                    <th className="py-3 px-4 text-right">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 font-medium text-slate-700">
-                  {filteredCategories.map((c) => (
-                    <tr key={c.id} className="hover:bg-slate-50/60 transition-colors">
-                      {/* PNG / Image Preview & Direct Upload */}
-                      <td className="py-3 px-4">
-                        <div className="flex items-center gap-3">
-                          {c.image_url ? (
-                            <div className="relative group w-12 h-12 rounded-xl overflow-hidden border border-slate-200 bg-slate-50 shrink-0">
-                              <img loading="lazy" decoding="async"
-                                src={resolveAssetUrl(c.image_url) ?? undefined}
-                                alt={c.name}
-                                className="w-full h-full object-cover"
-                              />
-                              <button
-                                type="button"
-                                onClick={() => triggerTableImageUpload(c.id)}
-                                className="absolute inset-0 bg-black/50 text-white opacity-0 group-hover:opacity-100 flex items-center justify-center text-[10px] font-bold transition"
-                                title="Change PNG / Image"
-                              >
-                                Edit
-                              </button>
-                            </div>
-                          ) : (
-                            <div className="w-12 h-12 rounded-xl border border-dashed border-slate-300 bg-slate-50/60 flex items-center justify-center text-slate-400 shrink-0 text-[11px]">
-                              No PNG
-                            </div>
-                          )}
-                          <button
-                            type="button"
-                            onClick={() => triggerTableImageUpload(c.id)}
-                            disabled={tableUploading && uploadTargetCatId === c.id}
-                            className="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 active:scale-95 text-slate-700 font-bold rounded-lg text-[11px] transition shrink-0 flex items-center gap-1 shadow-2xs"
-                          >
-                            <svg className="w-3 h-3 text-slate-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                              <polyline points="17 8 12 3 7 8" />
-                              <line x1="12" y1="3" x2="12" y2="15" />
-                            </svg>
-                            <span>{c.image_url ? "Change PNG" : "Upload PNG"}</span>
-                          </button>
-                        </div>
-                      </td>
-
-                      {/* Icon Badge */}
-                      <td className="py-3 px-4">
-                        <div className="w-9 h-9 rounded-xl bg-slate-100 border border-slate-200/80 flex items-center justify-center text-lg shadow-2xs">
-                          {c.icon || "📦"}
-                        </div>
-                      </td>
-
-                      {/* Category Name */}
-                      <td className="py-3 px-4">
-                        <div className="font-bold text-slate-900 text-sm">{c.name}</div>
-                        <div className="text-[11px] text-slate-400">ID: #{c.id}</div>
-                      </td>
-
-                      {/* Subcategories */}
-                      <td className="py-3 px-4 max-w-xs">
-                        {renderSubcategoriesSection(c)}
-                      </td>
-
-                      {/* Alias Badge */}
-                      <td className="py-3 px-4 text-center">
-                        <span className="font-mono font-black text-xs px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-950 border border-emerald-300 shadow-2xs">
-                          {c.alias || getCategoryAlias(c.name)}
-                        </span>
-                      </td>
-
-                      {/* Product Count */}
-                      <td className="py-3 px-4 text-center">
-                        <span className="inline-block px-2.5 py-1 rounded-full text-xs font-bold bg-blue-50 text-blue-700">
-                          {c.product_count || 0} products
-                        </span>
-                      </td>
-
-                      {/* Status (Click to Activate / Deactivate) */}
-                      <td className="py-3 px-4 text-center">
-                        <button
-                          type="button"
-                          onClick={async () => {
-                            const next = c.status === "active" ? "inactive" : "active";
-                            try {
-                              await setCategoryStatus(c.id, next);
-                              setCategories((prev) => prev.map((x) => (x.id === c.id ? { ...x, status: next } : x)));
-                              showToast(`✓ Category "${c.name}" ${next === "active" ? "activated" : "deactivated"}`);
-                            } catch (err: any) {
-                              alert(apiErrorMessage(err, "Failed to update status"));
-                            }
-                          }}
-                          title="Click to activate or deactivate category"
-                          className={`inline-block px-2.5 py-0.5 rounded-full text-[11px] font-bold cursor-pointer transition ${
-                            c.status === "active"
-                              ? "bg-emerald-50 text-emerald-800 border border-emerald-200/60 hover:bg-emerald-100"
-                              : "bg-slate-100 text-slate-600 border border-slate-200 hover:bg-slate-200"
-                          }`}
-                        >
-                          {c.status === "active" ? "Active" : "Inactive"}
-                        </button>
-                      </td>
-
-                      {/* Actions */}
-                      <td className="py-3 px-4 text-right">
-                        <div className="flex items-center justify-end gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => openEditModal(c)}
-                            className="w-8 h-8 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 flex items-center justify-center transition shadow-xs hover:scale-105 active:scale-95"
-                            title="Edit Category Name & Icon"
-                          >
-                            <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                              <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
-                              <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
-                            </svg>
-                          </button>
-
-                          <button
-                            type="button"
-                            onClick={() => setCategoryToDelete(c)}
-                            className="w-8 h-8 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 flex items-center justify-center transition shadow-xs hover:scale-105 active:scale-95"
-                            title="Delete Category"
-                          >
-                            <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                              <polyline points="3 6 5 6 21 6" />
-                              <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
-                              <line x1="10" y1="11" x2="10" y2="17" />
-                              <line x1="14" y1="11" x2="14" y2="17" />
-                            </svg>
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-
-            {/* Mobile App Cards View */}
-            <div className="md:hidden divide-y divide-slate-100">
-              {filteredCategories.map((c) => (
-                <div key={c.id} className="p-3.5 space-y-2.5 bg-white">
-                  <div className="flex items-center gap-3">
-                    {c.image_url ? (
-                      <div className="w-12 h-12 rounded-xl overflow-hidden border border-slate-200 bg-slate-50 shrink-0">
-                        <img loading="lazy" decoding="async"
-                          src={resolveAssetUrl(c.image_url) ?? undefined}
-                          alt={c.name}
-                          className="w-full h-full object-cover"
+                {/* Parent Category Row */}
+                <div className="px-4 py-3 flex flex-wrap lg:flex-nowrap items-center justify-between gap-3">
+                  {/* Left: Arrow + Image + Category Name & Subcategory Count */}
+                  <div className="flex items-center gap-3 min-w-[230px] flex-1">
+                    <button
+                      type="button"
+                      onClick={() => toggleExpand(c.id)}
+                      aria-expanded={isExpanded}
+                      aria-label={isExpanded ? `Collapse ${c.name}` : `Expand ${c.name}`}
+                      className={`w-7 h-7 rounded-full flex items-center justify-center transition cursor-pointer shrink-0 ${
+                        isExpanded
+                          ? "bg-emerald-50 text-[#0D8A58] border border-emerald-200"
+                          : "text-slate-500 hover:bg-slate-100"
+                      }`}
+                    >
+                      <svg
+                        viewBox="0 0 20 20"
+                        fill="currentColor"
+                        className={`w-4 h-4 transition-transform duration-200 ${isExpanded ? "rotate-180" : ""}`}
+                      >
+                        <path
+                          fillRule="evenodd"
+                          d="M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z"
+                          clipRule="evenodd"
                         />
-                      </div>
-                    ) : (
-                      <div className="w-12 h-12 rounded-xl bg-slate-100 border border-slate-200/80 flex items-center justify-center text-xl shrink-0 shadow-2xs">
-                        {c.icon || "📦"}
-                      </div>
-                    )}
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center justify-between gap-1">
-                        <h4 className="font-bold text-slate-900 text-sm truncate">{c.name}</h4>
-                        <span
-                          className={`shrink-0 px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                            c.status === "active"
-                              ? "bg-emerald-50 text-emerald-800 border border-emerald-200/60"
-                              : "bg-slate-100 text-slate-600 border border-slate-200"
-                          }`}
-                        >
-                          {c.status === "active" ? "Active" : "Inactive"}
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-2 mt-1">
-                        <span className="font-mono font-bold text-[10px] px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-950 border border-emerald-300">
-                          {c.alias || getCategoryAlias(c.name)}
-                        </span>
-                        <span className="text-[11px] text-slate-500 font-medium">
-                          {c.product_count || 0} items
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-                  <div className="pt-1">
-                    {renderSubcategoriesSection(c)}
-                  </div>
-                  <div className="flex items-center justify-end gap-2 pt-1 border-t border-slate-50">
-                    <button
-                      type="button"
-                      onClick={() => triggerTableImageUpload(c.id)}
-                      disabled={tableUploading && uploadTargetCatId === c.id}
-                      className="px-2.5 py-1 text-[11px] font-bold text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-lg flex items-center gap-1 active:scale-95"
-                    >
-                      <svg className="w-3 h-3 text-slate-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                        <polyline points="17 8 12 3 7 8" />
-                        <line x1="12" y1="3" x2="12" y2="15" />
                       </svg>
-                      {c.image_url ? "Change PNG" : "Add PNG"}
                     </button>
+
+                    {/* Category Image Thumbnail (clickable to upload) */}
                     <button
                       type="button"
-                      onClick={() => openEditModal(c)}
-                      className="px-2.5 py-1 text-[11px] font-bold text-blue-700 bg-blue-50 hover:bg-blue-100 rounded-lg flex items-center gap-1 active:scale-95"
+                      onClick={() => triggerRowImageUpload("category", c.id)}
+                      disabled={catUploading}
+                      title="Click to upload / change category image"
+                      className="relative group w-12 h-12 rounded-xl border border-slate-200 bg-slate-50/70 flex items-center justify-center overflow-hidden shrink-0 cursor-pointer"
                     >
-                      <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                      {catImg ? (
+                        <img
+                          loading="lazy"
+                          decoding="async"
+                          src={catImg}
+                          alt={c.name}
+                          className="w-full h-full object-contain p-0.5"
+                        />
+                      ) : (
+                        <span className="text-xl">{c.icon || "📦"}</span>
+                      )}
+                      <span className="absolute inset-0 bg-slate-900/55 text-white opacity-0 group-hover:opacity-100 flex items-center justify-center text-[9px] font-bold transition">
+                        {catUploading ? "…" : "Photo"}
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => toggleExpand(c.id)}
+                      className="text-left min-w-0 cursor-pointer"
+                    >
+                      <div className="font-bold text-[#0B1E36] text-[15px] leading-snug truncate">
+                        {c.name}
+                      </div>
+                      <div className="text-xs text-slate-500 font-medium">
+                        {subs.length} {subs.length === 1 ? "Subcategory" : "Subcategories"}
+                      </div>
+                    </button>
+                  </div>
+
+                  {/* Middle Columns: Alias · Subcategories Count · Product Count · Status */}
+                  <div className="flex flex-wrap items-center gap-4 sm:gap-7">
+                    <div className="text-center min-w-[70px]">
+                      <span className="inline-block font-mono font-bold text-xs px-2.5 py-1 rounded-lg bg-slate-100 text-slate-800 border border-slate-200">
+                        {catAliasText}
+                      </span>
+                    </div>
+
+                    <div className="text-center min-w-[85px] hidden sm:block">
+                      <div className="text-sm font-bold text-slate-800 tabular">{subs.length}</div>
+                      <div className="text-[11px] text-slate-400 font-medium">Subcategories</div>
+                    </div>
+
+                    <div className="text-center min-w-[85px]">
+                      <span className="text-xs font-semibold text-slate-700 tabular">
+                        {c.product_count || 0} Products
+                      </span>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => handleToggleCategoryStatus(c)}
+                      title={`Click to ${c.status === "active" ? "deactivate" : "activate"} ${c.name}`}
+                      className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold border transition cursor-pointer ${
+                        c.status === "active"
+                          ? "bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100"
+                          : "bg-slate-100 text-slate-600 border-slate-200 hover:bg-slate-200"
+                      }`}
+                    >
+                      <span
+                        className={`w-1.5 h-1.5 rounded-full ${
+                          c.status === "active" ? "bg-[#0D8A58]" : "bg-slate-400"
+                        }`}
+                      />
+                      <span>{c.status === "active" ? "Active" : "Inactive"}</span>
+                    </button>
+                  </div>
+
+                  {/* Right Actions: Edit & Delete */}
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => openEditCategoryModal(c)}
+                      title="Edit Category"
+                      className="w-8 h-8 rounded-lg bg-emerald-50 hover:bg-emerald-100 border border-emerald-200/70 text-[#0D8A58] flex items-center justify-center transition cursor-pointer"
+                    >
+                      <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                         <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
                         <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
                       </svg>
-                      Edit
                     </button>
                     <button
                       type="button"
                       onClick={() => setCategoryToDelete(c)}
-                      className="px-2 py-1 text-[11px] font-bold text-rose-600 bg-rose-50 hover:bg-rose-100 rounded-lg flex items-center gap-1 active:scale-95"
+                      title="Delete Category"
+                      className="w-8 h-8 rounded-lg bg-rose-50 hover:bg-rose-100 border border-rose-200/70 text-rose-600 flex items-center justify-center transition cursor-pointer"
                     >
-                      <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                      <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                         <polyline points="3 6 5 6 21 6" />
                         <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+                        <line x1="10" y1="11" x2="10" y2="17" />
+                        <line x1="14" y1="11" x2="14" y2="17" />
                       </svg>
-                      Delete
                     </button>
                   </div>
                 </div>
-              ))}
-            </div>
-          </>
-        )}
-      </div>
 
-      {/* Add / Edit Category Modal */}
-      {showAddModal &&
+                {/* Expanded Subcategories Table Directly Underneath */}
+                {isExpanded && (
+                  <div className="px-4 pb-4 pt-1 border-t border-slate-100 bg-slate-50/40">
+                    <div className="mt-2 rounded-xl border border-emerald-200/80 bg-white overflow-hidden shadow-2xs">
+                      {/* Mint Green Banner Header */}
+                      <div className="px-4 py-2.5 bg-emerald-50/90 border-b border-emerald-100 flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 text-xs font-extrabold text-[#064E3B]">
+                          <svg className="w-4 h-4 text-[#0D8A58]" viewBox="0 0 24 24" fill="currentColor">
+                            <rect x="3" y="3" width="8" height="8" rx="1.5" />
+                            <rect x="13" y="3" width="8" height="8" rx="1.5" />
+                            <rect x="3" y="13" width="8" height="8" rx="1.5" />
+                            <rect x="13" y="13" width="8" height="8" rx="1.5" />
+                          </svg>
+                          <span>Subcategories of {c.name}</span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => openAddSubcategoryModal(c)}
+                          className="px-3 py-1.5 rounded-lg bg-[#0D8A58] hover:bg-[#0A7047] text-white text-[11px] font-bold flex items-center gap-1 shadow-2xs cursor-pointer transition"
+                        >
+                          <span>+</span>
+                          <span>Add Subcategory</span>
+                        </button>
+                      </div>
+
+                      {visibleSubs.length === 0 ? (
+                        <div className="p-6 text-center text-xs text-slate-400">
+                          No subcategories added under <b>{c.name}</b> yet.{" "}
+                          <button
+                            type="button"
+                            onClick={() => openAddSubcategoryModal(c)}
+                            className="text-[#0D8A58] font-bold hover:underline cursor-pointer"
+                          >
+                            + Add first subcategory
+                          </button>
+                        </div>
+                      ) : (
+                        <div className="overflow-x-auto">
+                          <table className="w-full text-left border-collapse text-xs">
+                            <thead>
+                              <tr className="border-b border-slate-100 bg-slate-50/60 text-[11px] font-bold text-slate-600">
+                                <th className="py-2.5 px-4 w-10">#</th>
+                                <th className="py-2.5 px-4 w-20 text-center">Image</th>
+                                <th className="py-2.5 px-4">Subcategory Name</th>
+                                <th className="py-2.5 px-4 text-center">Alias</th>
+                                <th className="py-2.5 px-4 text-center">Products</th>
+                                <th className="py-2.5 px-4 text-center">Status</th>
+                                <th className="py-2.5 px-4 text-right">Actions</th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-slate-100">
+                              {visibleSubs.map((sub, idx) => {
+                                const subImg = resolveAssetUrl(sub.image_url);
+                                const subAliasText = sub.alias || getCategoryAlias(sub.name);
+                                const subUploading = uploadingId === `subcategory-${sub.id}`;
+
+                                return (
+                                  <tr key={sub.id} className="hover:bg-slate-50/70 transition-colors">
+                                    <td className="py-2.5 px-4 font-mono text-slate-500 font-semibold">
+                                      {idx + 1}
+                                    </td>
+                                    <td className="py-2.5 px-4">
+                                      <div className="flex justify-center">
+                                        <button
+                                          type="button"
+                                          onClick={() => triggerRowImageUpload("subcategory", sub.id)}
+                                          disabled={subUploading}
+                                          title="Click to upload / change subcategory image"
+                                          className="relative group w-10 h-10 rounded-xl border border-slate-200 bg-white flex items-center justify-center overflow-hidden cursor-pointer shadow-2xs"
+                                        >
+                                          {subImg ? (
+                                            <img
+                                              loading="lazy"
+                                              decoding="async"
+                                              src={subImg}
+                                              alt={sub.name}
+                                              className="w-full h-full object-contain p-0.5"
+                                            />
+                                          ) : (
+                                            <span className="text-base">{sub.icon || c.icon || "📦"}</span>
+                                          )}
+                                          <span className="absolute inset-0 bg-slate-900/55 text-white opacity-0 group-hover:opacity-100 flex items-center justify-center text-[8.5px] font-bold transition">
+                                            {subUploading ? "…" : "Photo"}
+                                          </span>
+                                        </button>
+                                      </div>
+                                    </td>
+                                    <td className="py-2.5 px-4">
+                                      <div className="font-semibold text-slate-900 text-[13px]">{sub.name}</div>
+                                    </td>
+                                    <td className="py-2.5 px-4 text-center">
+                                      <span className="font-mono font-bold text-[11px] px-2 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200/80">
+                                        {subAliasText}
+                                      </span>
+                                    </td>
+                                    <td className="py-2.5 px-4 text-center text-slate-700 font-medium tabular">
+                                      {sub.product_count || 0} Products
+                                    </td>
+                                    <td className="py-2.5 px-4 text-center">
+                                      <button
+                                        type="button"
+                                        onClick={() => handleToggleSubcategoryStatus(c.id, sub)}
+                                        title={`Click to ${sub.status === "active" ? "deactivate" : "activate"} subcategory`}
+                                        className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold border transition cursor-pointer ${
+                                          sub.status === "active"
+                                            ? "bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100"
+                                            : "bg-slate-100 text-slate-500 border-slate-200 hover:bg-slate-200"
+                                        }`}
+                                      >
+                                        <span
+                                          className={`w-1.5 h-1.5 rounded-full ${
+                                            sub.status === "active" ? "bg-[#0D8A58]" : "bg-slate-400"
+                                          }`}
+                                        />
+                                        <span>{sub.status === "active" ? "Active" : "Inactive"}</span>
+                                      </button>
+                                    </td>
+                                    <td className="py-2.5 px-4 text-right">
+                                      <div className="inline-flex items-center gap-1.5">
+                                        <button
+                                          type="button"
+                                          onClick={() => openEditSubcategoryModal(c, sub)}
+                                          title="Edit Subcategory"
+                                          className="w-7 h-7 rounded-lg bg-emerald-50 hover:bg-emerald-100 border border-emerald-200/70 text-[#0D8A58] flex items-center justify-center transition cursor-pointer"
+                                        >
+                                          <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                                            <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
+                                            <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
+                                          </svg>
+                                        </button>
+                                        <button
+                                          type="button"
+                                          onClick={() => setSubcategoryToDelete({ category: c, sub })}
+                                          title="Delete Subcategory"
+                                          className="w-7 h-7 rounded-lg bg-rose-50 hover:bg-rose-100 border border-rose-200/70 text-rose-600 flex items-center justify-center transition cursor-pointer"
+                                        >
+                                          <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                                            <polyline points="3 6 5 6 21 6" />
+                                            <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+                                            <line x1="10" y1="11" x2="10" y2="17" />
+                                            <line x1="14" y1="11" x2="14" y2="17" />
+                                          </svg>
+                                        </button>
+                                      </div>
+                                    </td>
+                                  </tr>
+                                );
+                              })}
+                            </tbody>
+                          </table>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Add / Edit Parent Category Modal */}
+      {showCatModal &&
         createPortal(
           <div className="fixed inset-0 z-[9999] bg-navy-950/50 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4">
-            <div className="bg-white rounded-3xl max-w-lg w-full p-5 sm:p-6 shadow-pop max-h-[92dvh] overflow-y-auto border border-border space-y-5 animate-scale-up">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-              <h3 className="font-black text-slate-900 text-base flex items-center gap-2">
-                <span>{editingCategory ? "✏️ Edit Category" : "✨ Add New Category"}</span>
-              </h3>
-              <button
-                type="button"
-                onClick={() => setShowAddModal(false)}
-                className="text-slate-400 hover:text-slate-600 font-bold text-lg"
-              >
-                ✕
-              </button>
-            </div>
-
-            <form onSubmit={handleSaveCategory} className="space-y-4">
-              {/* Category Name */}
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
-                  Category Name <span className="text-rose-500">*</span>
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={formName}
-                  onChange={(e) => {
-                    const val = e.target.value;
-                    setFormName(val);
-                    if (!formAlias || formAlias === getCategoryAlias(formName)) {
-                      setFormAlias(getCategoryAlias(val));
-                    }
-                  }}
-                  placeholder="e.g. Smart Watches, Audio, Groceries..."
-                  className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl focus:outline-none focus:border-emerald-600 font-medium"
-                />
-              </div>
-
-              {/* Category Alias */}
-              <div>
-                <div className="flex items-center justify-between mb-1">
-                  <label className="block text-xs font-bold text-slate-700">
-                    Category Alias / Code <span className="text-slate-400 font-normal">(e.g. CH, PB, NB)</span>
-                  </label>
-                  <button
-                    type="button"
-                    onClick={() => setFormAlias(getCategoryAlias(formName))}
-                    className="text-[11px] text-emerald-700 hover:text-emerald-800 font-bold"
-                  >
-                    ⚡ Auto-Suggest
-                  </button>
-                </div>
-                <input
-                  type="text"
-                  value={formAlias}
-                  onChange={(e) => setFormAlias(e.target.value.toUpperCase())}
-                  placeholder={getCategoryAlias(formName) || "e.g. CH"}
-                  maxLength={10}
-                  className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl focus:outline-none focus:border-emerald-600 font-mono font-bold uppercase tracking-wider"
-                />
-                <span className="text-[10.5px] text-slate-400 mt-1 block">
-                  Shown in inventory list and compact bill views (e.g. Charger → CH, Neckband → NB, Power Bank → PB).
-                </span>
-              </div>
-
-              {/* Related Icon */}
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
-                  Category Icon <span className="text-slate-400 font-normal">(Emoji or symbol)</span>
-                </label>
-                <div className="flex items-center gap-2 mb-2">
-                  <div className="w-10 h-10 rounded-xl bg-slate-100 border border-slate-200 flex items-center justify-center text-xl shrink-0">
-                    {formIcon || "📦"}
-                  </div>
-                  <input
-                    type="text"
-                    value={formIcon}
-                    onChange={(e) => setFormIcon(e.target.value)}
-                    placeholder="Enter emoji or icon code"
-                    className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl focus:outline-none focus:border-emerald-600 font-medium"
-                  />
-                </div>
-                {/* Preset Icon Selector */}
-                <div className="flex items-center gap-1.5 flex-wrap pt-1">
-                  {PRESET_ICONS.map((p) => (
-                    <button
-                      key={p.icon}
-                      type="button"
-                      onClick={() => setFormIcon(p.icon)}
-                      className={`w-7 h-7 rounded-lg text-sm flex items-center justify-center transition border ${
-                        formIcon === p.icon
-                          ? "border-emerald-600 bg-emerald-50 scale-110"
-                          : "border-slate-200 bg-slate-50 hover:bg-slate-100"
-                      }`}
-                      title={p.label}
-                    >
-                      {p.icon}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* Upload Image / PNG Banner */}
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
-                  Upload Category Image / PNG <span className="text-slate-400 font-normal">(Optional cover or badge)</span>
-                </label>
-                <div className="flex items-center gap-3">
-                  {formImagePreview ? (
-                    <div className="w-16 h-16 rounded-xl overflow-hidden border border-slate-200 bg-slate-50 shrink-0">
-                      <img loading="lazy" decoding="async"
-                        src={formImagePreview}
-                        alt="Preview"
-                        className="w-full h-full object-cover"
-                      />
-                    </div>
-                  ) : (
-                    <div className="w-16 h-16 rounded-xl border border-dashed border-slate-300 bg-slate-50 flex items-center justify-center text-slate-400 text-xs shrink-0">
-                      No Image
-                    </div>
-                  )}
-
-                  <label className="flex-1 cursor-pointer">
-                    <div className="px-3.5 py-2.5 border border-dashed border-slate-300 hover:border-emerald-600 rounded-xl text-center bg-slate-50/50 hover:bg-emerald-50/20 transition">
-                      <span className="text-xs font-bold text-emerald-800">Choose PNG / JPG Image</span>
-                      <p className="text-[10.5px] text-slate-400 mt-0.5">PNG, JPG, or WebP up to 5MB</p>
-                    </div>
-                    <input
-                      type="file"
-                      accept="image/png,image/jpeg,image/webp,image/svg+xml"
-                      onChange={handleFileSelected}
-                      className="hidden"
-                    />
-                  </label>
-                </div>
-              </div>
-
-              {/* Status */}
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">Status</label>
-                <div className="flex items-center gap-3">
-                  <label className="flex items-center gap-1.5 text-xs font-semibold cursor-pointer">
-                    <input
-                      type="radio"
-                      name="status"
-                      checked={formStatus === "active"}
-                      onChange={() => setFormStatus("active")}
-                      className="text-emerald-600 focus:ring-emerald-500"
-                    />
-                    <span>Active (Visible on store)</span>
-                  </label>
-                  <label className="flex items-center gap-1.5 text-xs font-semibold cursor-pointer">
-                    <input
-                      type="radio"
-                      name="status"
-                      checked={formStatus === "inactive"}
-                      onChange={() => setFormStatus("inactive")}
-                      className="text-emerald-600 focus:ring-emerald-500"
-                    />
-                    <span>Inactive</span>
-                  </label>
-                </div>
-              </div>
-
-              {/* Submit Buttons */}
-              <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
+            <div className="bg-white rounded-3xl max-w-lg w-full p-5 sm:p-6 shadow-pop max-h-[92dvh] overflow-y-auto border border-border space-y-5">
+              <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+                <h3 className="font-black text-slate-900 text-base">
+                  {editingCategory ? "Edit Category" : "Add New Category"}
+                </h3>
                 <button
                   type="button"
-                  onClick={() => setShowAddModal(false)}
-                  className="px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-xl transition"
+                  onClick={() => setShowCatModal(false)}
+                  className="text-slate-400 hover:text-slate-600 font-bold text-lg cursor-pointer"
+                >
+                  ✕
+                </button>
+              </div>
+
+              <form onSubmit={handleSaveCategory} className="space-y-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">Category Name *</label>
+                    <input
+                      type="text"
+                      value={catName}
+                      onChange={(e) => {
+                        setCatName(e.target.value);
+                        if (!editingCategory && !catAlias.trim()) {
+                          setCatAlias(getCategoryAlias(e.target.value));
+                        }
+                      }}
+                      placeholder="e.g. Mobile Phones"
+                      className="input text-xs"
+                      required
+                      autoFocus
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">Alias / Code</label>
+                    <input
+                      type="text"
+                      value={catAlias}
+                      onChange={(e) => setCatAlias(e.target.value.toUpperCase())}
+                      placeholder="e.g. MP"
+                      maxLength={12}
+                      className="input text-xs font-mono uppercase"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">Category Image (PNG / JPG)</label>
+                  <div className="flex items-center gap-3">
+                    {catImagePreview ? (
+                      <div className="w-16 h-16 rounded-xl overflow-hidden border border-slate-200 bg-slate-50 shrink-0">
+                        <img src={catImagePreview} alt="Preview" className="w-full h-full object-contain p-1" />
+                      </div>
+                    ) : (
+                      <div className="w-16 h-16 rounded-xl border border-dashed border-slate-300 bg-slate-50 flex items-center justify-center text-2xl shrink-0">
+                        {catIcon || "📦"}
+                      </div>
+                    )}
+                    <label className="flex-1 cursor-pointer">
+                      <div className="px-3.5 py-2.5 border border-dashed border-slate-300 hover:border-[#0D8A58] rounded-xl text-center bg-slate-50/60 hover:bg-emerald-50/30 transition">
+                        <span className="text-xs font-bold text-[#0D8A58]">Choose Image File</span>
+                        <p className="text-[10.5px] text-slate-400 mt-0.5">PNG, JPG, WebP up to 5MB</p>
+                      </div>
+                      <input
+                        type="file"
+                        accept="image/png,image/jpeg,image/webp,image/svg+xml"
+                        onChange={(e) => {
+                          const file = e.target.files?.[0];
+                          if (!file) return;
+                          setCatImageFile(file);
+                          const reader = new FileReader();
+                          reader.onload = () => setCatImagePreview(reader.result as string);
+                          reader.readAsDataURL(file);
+                        }}
+                        className="hidden"
+                      />
+                    </label>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">Fallback Icon</label>
+                  <div className="flex flex-wrap gap-1.5">
+                    {PRESET_ICONS.map((p) => (
+                      <button
+                        key={p.icon}
+                        type="button"
+                        onClick={() => setCatIcon(p.icon)}
+                        title={p.label}
+                        className={`w-8 h-8 rounded-lg border text-base flex items-center justify-center cursor-pointer transition ${
+                          catIcon === p.icon
+                            ? "border-[#0D8A58] bg-emerald-50"
+                            : "border-slate-200 hover:bg-slate-50"
+                        }`}
+                      >
+                        {p.icon}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">Status</label>
+                  <div className="flex items-center gap-4 text-xs font-semibold">
+                    <label className="flex items-center gap-1.5 cursor-pointer">
+                      <input
+                        type="radio"
+                        name="cat-status"
+                        checked={catStatus === "active"}
+                        onChange={() => setCatStatus("active")}
+                        className="text-[#0D8A58]"
+                      />
+                      <span>Active</span>
+                    </label>
+                    <label className="flex items-center gap-1.5 cursor-pointer">
+                      <input
+                        type="radio"
+                        name="cat-status"
+                        checked={catStatus === "inactive"}
+                        onChange={() => setCatStatus("inactive")}
+                        className="text-[#0D8A58]"
+                      />
+                      <span>Inactive</span>
+                    </label>
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
+                  <button
+                    type="button"
+                    onClick={() => setShowCatModal(false)}
+                    className="px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-xl cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={catSaving}
+                    className="px-5 py-2 bg-[#0D8A58] hover:bg-[#0A7047] text-white font-bold rounded-xl text-xs transition shadow-xs disabled:opacity-50 cursor-pointer"
+                  >
+                    {catSaving ? "Saving…" : editingCategory ? "Save Category" : "Create Category"}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>,
+          document.body
+        )}
+
+      {/* Add / Edit Subcategory Modal */}
+      {showSubModal &&
+        createPortal(
+          <div className="fixed inset-0 z-[9999] bg-navy-950/50 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4">
+            <div className="bg-white rounded-3xl max-w-lg w-full p-5 sm:p-6 shadow-pop max-h-[92dvh] overflow-y-auto border border-border space-y-5">
+              <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+                <h3 className="font-black text-slate-900 text-base">
+                  {editingSub ? "Edit Subcategory" : "Add Subcategory"}
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setShowSubModal(false)}
+                  className="text-slate-400 hover:text-slate-600 font-bold text-lg cursor-pointer"
+                >
+                  ✕
+                </button>
+              </div>
+
+              <form onSubmit={handleSaveSubcategory} className="space-y-4">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">Parent Category *</label>
+                  <select
+                    value={subParentCatId || ""}
+                    onChange={(e) => setSubParentCatId(Number(e.target.value) || null)}
+                    className="input text-xs font-semibold"
+                    required
+                  >
+                    <option value="">Select parent category</option>
+                    {categories.map((cat) => (
+                      <option key={cat.id} value={cat.id}>
+                        {cat.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">Subcategory Name *</label>
+                    <input
+                      type="text"
+                      value={subName}
+                      onChange={(e) => setSubName(e.target.value)}
+                      placeholder="e.g. Smartphones"
+                      className="input text-xs"
+                      required
+                      autoFocus
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">Alias</label>
+                    <input
+                      type="text"
+                      value={subAlias}
+                      onChange={(e) => setSubAlias(e.target.value.toUpperCase())}
+                      placeholder={subName.trim() ? getCategoryAlias(subName.trim()) : "e.g. SPH"}
+                      maxLength={12}
+                      className="input text-xs font-mono uppercase"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">Subcategory Image (PNG / JPG)</label>
+                  <div className="flex items-center gap-3">
+                    {subImagePreview ? (
+                      <div className="w-16 h-16 rounded-xl overflow-hidden border border-slate-200 bg-slate-50 shrink-0">
+                        <img src={subImagePreview} alt="Preview" className="w-full h-full object-contain p-1" />
+                      </div>
+                    ) : (
+                      <div className="w-16 h-16 rounded-xl border border-dashed border-slate-300 bg-slate-50 flex items-center justify-center text-2xl shrink-0">
+                        {subIcon || "📦"}
+                      </div>
+                    )}
+                    <label className="flex-1 cursor-pointer">
+                      <div className="px-3.5 py-2.5 border border-dashed border-slate-300 hover:border-[#0D8A58] rounded-xl text-center bg-slate-50/60 hover:bg-emerald-50/30 transition">
+                        <span className="text-xs font-bold text-[#0D8A58]">Choose Subcategory Image</span>
+                        <p className="text-[10.5px] text-slate-400 mt-0.5">PNG, JPG, WebP up to 5MB</p>
+                      </div>
+                      <input
+                        type="file"
+                        accept="image/png,image/jpeg,image/webp,image/svg+xml"
+                        onChange={(e) => {
+                          const file = e.target.files?.[0];
+                          if (!file) return;
+                          setSubImageFile(file);
+                          const reader = new FileReader();
+                          reader.onload = () => setSubImagePreview(reader.result as string);
+                          reader.readAsDataURL(file);
+                        }}
+                        className="hidden"
+                      />
+                    </label>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">Status</label>
+                  <div className="flex items-center gap-4 text-xs font-semibold">
+                    <label className="flex items-center gap-1.5 cursor-pointer">
+                      <input
+                        type="radio"
+                        name="sub-status"
+                        checked={subStatus === "active"}
+                        onChange={() => setSubStatus("active")}
+                        className="text-[#0D8A58]"
+                      />
+                      <span>Active</span>
+                    </label>
+                    <label className="flex items-center gap-1.5 cursor-pointer">
+                      <input
+                        type="radio"
+                        name="sub-status"
+                        checked={subStatus === "inactive"}
+                        onChange={() => setSubStatus("inactive")}
+                        className="text-[#0D8A58]"
+                      />
+                      <span>Inactive</span>
+                    </label>
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
+                  <button
+                    type="button"
+                    onClick={() => setShowSubModal(false)}
+                    className="px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-xl cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={subSaving}
+                    className="px-5 py-2 bg-[#0D8A58] hover:bg-[#0A7047] text-white font-bold rounded-xl text-xs transition shadow-xs disabled:opacity-50 cursor-pointer"
+                  >
+                    {subSaving ? "Saving…" : editingSub ? "Save Subcategory" : "Create Subcategory"}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>,
+          document.body
+        )}
+
+      {/* Delete Category Modal */}
+      {categoryToDelete &&
+        createPortal(
+          <div className="fixed inset-0 z-[9999] bg-navy-950/50 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4">
+            <div className="bg-white rounded-3xl max-w-sm w-full p-5 sm:p-6 shadow-pop border border-border space-y-4">
+              <div className="flex items-center gap-3 text-rose-600">
+                <div className="w-10 h-10 rounded-full bg-rose-50 flex items-center justify-center text-lg">⚠️</div>
+                <div>
+                  <h3 className="font-bold text-slate-900 text-sm">Delete Category</h3>
+                  <p className="text-xs text-slate-500">Are you sure you want to delete this category?</p>
+                </div>
+              </div>
+              <div className="p-3 bg-slate-50 rounded-xl border border-slate-100 text-xs">
+                <p className="font-bold text-slate-800">{categoryToDelete.name}</p>
+                <p className="text-slate-500 mt-1">
+                  {categoryToDelete.product_count || 0} linked products will become uncategorized.
+                </p>
+              </div>
+              <div className="flex items-center justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setCategoryToDelete(null)}
+                  className="px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-xl cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
-                  type="submit"
-                  disabled={saving}
-                  className="px-5 py-2 bg-emerald-700 hover:bg-emerald-800 text-white font-bold rounded-xl text-xs transition shadow-xs disabled:opacity-50 flex items-center gap-1.5"
+                  type="button"
+                  onClick={handleConfirmDeleteCategory}
+                  className="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white font-bold rounded-xl text-xs cursor-pointer"
                 >
-                  {saving && <div className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />}
-                  <span>{editingCategory ? "Save Changes" : "Create Category"}</span>
+                  Delete Category
                 </button>
               </div>
-            </form>
-          </div>
-        </div>,
-        document.body
-      )}
-
-      {/* Delete Confirmation Modal */}
-      {categoryToDelete &&
-        createPortal(
-          <div className="fixed inset-0 z-[9999] bg-navy-950/50 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4">
-          <div className="bg-white rounded-3xl max-w-sm w-full p-5 sm:p-6 shadow-pop animate-scale-in max-h-[92dvh] overflow-y-auto border border-border space-y-4">
-            <div className="flex items-center gap-3 text-rose-600">
-              <div className="w-10 h-10 rounded-full bg-rose-50 flex items-center justify-center text-lg">
-                ⚠️
-              </div>
-              <div>
-                <h3 className="font-bold text-slate-900 text-sm">Delete Category</h3>
-                <p className="text-xs text-slate-500">Are you sure you want to delete this category?</p>
-              </div>
             </div>
+          </div>,
+          document.body
+        )}
 
-            <div className="p-3 bg-slate-50 rounded-xl border border-slate-100 text-xs">
-              <p className="font-bold text-slate-800">{categoryToDelete.name}</p>
-              <p className="text-slate-500 mt-1">
-                {categoryToDelete.product_count || 0} products currently linked to this category will be unassigned.
-              </p>
-            </div>
-
-            <div className="flex items-center justify-end gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setCategoryToDelete(null)}
-                className="px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-xl transition"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={handleConfirmDelete}
-                className="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white font-bold rounded-xl text-xs transition shadow-xs"
-              >
-                Delete Category
-              </button>
-            </div>
-          </div>
-        </div>,
-        document.body
-      )}
-
-      {/* Delete Subcategory Confirmation Modal */}
+      {/* Delete Subcategory Modal */}
       {subcategoryToDelete &&
         createPortal(
           <div className="fixed inset-0 z-[9999] bg-navy-950/50 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4">
-          <div className="bg-white rounded-3xl max-w-sm w-full p-5 sm:p-6 shadow-pop animate-scale-in max-h-[92dvh] overflow-y-auto border border-border space-y-4">
-            <div className="flex items-center gap-3 text-rose-600">
-              <div className="w-10 h-10 rounded-full bg-rose-50 flex items-center justify-center text-lg">
-                ⚠️
+            <div className="bg-white rounded-3xl max-w-sm w-full p-5 sm:p-6 shadow-pop border border-border space-y-4">
+              <div className="flex items-center gap-3 text-rose-600">
+                <div className="w-10 h-10 rounded-full bg-rose-50 flex items-center justify-center text-lg">⚠️</div>
+                <div>
+                  <h3 className="font-bold text-slate-900 text-sm">Delete Subcategory</h3>
+                  <p className="text-xs text-slate-500">Are you sure you want to delete this subcategory?</p>
+                </div>
               </div>
-              <div>
-                <h3 className="font-bold text-slate-900 text-sm">Delete Subcategory</h3>
-                <p className="text-xs text-slate-500">Are you sure you want to delete this subcategory?</p>
+              <div className="p-3 bg-slate-50 rounded-xl border border-slate-100 text-xs">
+                <p className="font-bold text-slate-800">{subcategoryToDelete.sub.name}</p>
+                <p className="text-slate-500 mt-1">
+                  Parent Category: <b>{subcategoryToDelete.category.name}</b> ({subcategoryToDelete.sub.product_count || 0} products)
+                </p>
+              </div>
+              <div className="flex items-center justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setSubcategoryToDelete(null)}
+                  className="px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-xl cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={handleConfirmDeleteSubcategory}
+                  className="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white font-bold rounded-xl text-xs cursor-pointer"
+                >
+                  Delete Subcategory
+                </button>
               </div>
             </div>
-
-            <div className="p-3 bg-slate-50 rounded-xl border border-slate-100 text-xs">
-              <p className="font-bold text-slate-800">{subcategoryToDelete.sub.name}</p>
-              <p className="text-slate-500 mt-1">
-                Category: <span className="font-semibold text-slate-700">{subcategoryToDelete.category.name}</span>. Any linked products will remain in the category without a subcategory.
-              </p>
-            </div>
-
-            <div className="flex items-center justify-end gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setSubcategoryToDelete(null)}
-                className="px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-xl transition"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={handleConfirmDeleteSubcategory}
-                className="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white font-bold rounded-xl text-xs transition shadow-xs"
-              >
-                Delete Subcategory
-              </button>
-            </div>
-          </div>
-        </div>,
-        document.body
-      )}
+          </div>,
+          document.body
+        )}
     </div>
   );
 }

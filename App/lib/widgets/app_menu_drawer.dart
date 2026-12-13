@@ -83,7 +83,7 @@ class AppMenuDrawer extends StatelessWidget {
           AppNavigation.openCreateBill(context);
         }),
       if (tabOn(AppTab.billing))
-        _Item('Sales invoices', Icons.description_outlined, () => tab(AppTab.billing), active: current == AppTab.billing),
+        _Item('Bill / Order (Invoices)', Icons.description_outlined, () => tab(AppTab.billing), active: current == AppTab.billing),
       if (tabOn(AppTab.products))
         _Item('Products', Icons.sell_outlined, () => tab(AppTab.products), active: current == AppTab.products),
       if (tabOn(AppTab.ledger))
