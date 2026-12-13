@@ -73,8 +73,30 @@ function BillingInner() {
   const [category, setCategory] = useState("all");
   const [subcategory, setSubcategory] = useState("all");
   const [companyFilter, setCompanyFilter] = useState("all");
+  const [boxFilter, setBoxFilter] = useState("all");
+  const [rackFilter, setRackFilter] = useState("all");
   const [showFilter, setShowFilter] = useState<"all" | "both" | "pos">("all");
   const searchRef = useRef<HTMLInputElement>(null);
+
+  const getProductBox = (p: any): string =>
+    String(
+      p?.box_number ||
+        p?.category_attributes?.box ||
+        p?.category_attributes?.box_number ||
+        p?.stocks?.[0]?.box_number ||
+        p?.boxStocks?.[0]?.box_number ||
+        ""
+    ).trim();
+
+  const getProductRack = (p: any): string =>
+    String(
+      p?.rack_number ||
+        p?.category_attributes?.rack ||
+        p?.category_attributes?.rack_number ||
+        p?.stocks?.[0]?.rack_number ||
+        p?.boxStocks?.[0]?.rack_number ||
+        ""
+    ).trim();
 
   // Price Source: Selling Price (Counter) vs Live Price (Online)
   const [priceSource, setPriceSource] = useState<"selling" | "live">(() => {
@@ -371,6 +393,40 @@ function BillingInner() {
     return Array.from(map.values()).sort((a, b) => a.localeCompare(b));
   }, [products, category, subcategory]);
 
+  const boxes = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const p of products) {
+      if (category !== "all" && p.category?.name !== category) continue;
+      if (subcategory !== "all" && p.subcategory?.name !== subcategory) continue;
+      if (companyFilter !== "all") {
+        const raw = String(p.category_attributes?.company || p.brand || p.category_attributes?.brand || "");
+        const tags = raw.split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
+        if (!tags.includes(companyFilter.toLowerCase())) continue;
+      }
+      const b = getProductBox(p);
+      if (b && !map.has(b.toLowerCase())) map.set(b.toLowerCase(), b);
+    }
+    return Array.from(map.values()).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+  }, [products, category, subcategory, companyFilter]);
+
+  const racks = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const p of products) {
+      if (category !== "all" && p.category?.name !== category) continue;
+      if (subcategory !== "all" && p.subcategory?.name !== subcategory) continue;
+      if (companyFilter !== "all") {
+        const raw = String(p.category_attributes?.company || p.brand || p.category_attributes?.brand || "");
+        const tags = raw.split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
+        if (!tags.includes(companyFilter.toLowerCase())) continue;
+      }
+      const b = getProductBox(p);
+      if (boxFilter !== "all" && b.toLowerCase() !== boxFilter.toLowerCase()) continue;
+      const r = getProductRack(p);
+      if (r && !map.has(r.toLowerCase())) map.set(r.toLowerCase(), r);
+    }
+    return Array.from(map.values()).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+  }, [products, category, subcategory, companyFilter, boxFilter]);
+
   const q = searchQuery.trim().toLowerCase();
   const filteredProducts = products.filter((p) => {
     if (category !== "all" && p.category?.name !== category) return false;
@@ -380,8 +436,12 @@ function BillingInner() {
       const tags = raw.split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
       if (!tags.includes(companyFilter.toLowerCase())) return false;
     }
+    if (boxFilter !== "all" && getProductBox(p).toLowerCase() !== boxFilter.toLowerCase()) return false;
+    if (rackFilter !== "all" && getProductRack(p).toLowerCase() !== rackFilter.toLowerCase()) return false;
     if (showFilter !== "all" && (p.visibility || "both") !== showFilter) return false;
     if (!q) return true;
+    const boxVal = getProductBox(p).toLowerCase();
+    const rackVal = getProductRack(p).toLowerCase();
     return (
       p.name.toLowerCase().includes(q) ||
       p.sku.toLowerCase().includes(q) ||
@@ -391,8 +451,8 @@ function BillingInner() {
       String(p.subcategory?.name || "").toLowerCase().includes(q) ||
       String(p.category_attributes?.company || "").toLowerCase().includes(q) ||
       String(p.category_attributes?.model || "").toLowerCase().includes(q) ||
-      String(p.category_attributes?.box || "").toLowerCase().includes(q) ||
-      String(p.category_attributes?.rack || "").toLowerCase().includes(q)
+      boxVal.includes(q) ||
+      rackVal.includes(q)
     );
   });
 
@@ -577,7 +637,7 @@ function BillingInner() {
             <input
               ref={searchRef}
               type="text"
-              placeholder="Search product name, SKU or barcode (Enter to quick add)…"
+              placeholder="Search product name, SKU, Box, Rack or barcode (Enter to quick add)…"
               className="input h-9 pl-9 text-[13px]"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
@@ -596,6 +656,8 @@ function BillingInner() {
                 setCategory(e.target.value);
                 setSubcategory("all");
                 setCompanyFilter("all");
+                setBoxFilter("all");
+                setRackFilter("all");
               }}
               className="input h-9 text-xs flex-1 lg:w-44 lg:flex-none font-semibold text-navy-900"
               aria-label="Category"
@@ -614,6 +676,8 @@ function BillingInner() {
                 onChange={(e) => {
                   setSubcategory(e.target.value);
                   setCompanyFilter("all");
+                  setBoxFilter("all");
+                  setRackFilter("all");
                 }}
                 className="input h-9 text-xs flex-1 lg:w-40 lg:flex-none font-semibold text-indigo-900"
                 aria-label="Subcategory"
@@ -627,13 +691,46 @@ function BillingInner() {
             {companies.length > 0 && (
               <select
                 value={companyFilter}
-                onChange={(e) => setCompanyFilter(e.target.value)}
+                onChange={(e) => {
+                  setCompanyFilter(e.target.value);
+                  setBoxFilter("all");
+                  setRackFilter("all");
+                }}
                 className="input h-9 text-xs flex-1 lg:w-36 lg:flex-none font-semibold text-sky-900"
                 aria-label="Company"
               >
                 <option value="all">All Companies</option>
                 {companies.map((comp) => (
                   <option key={comp} value={comp}>{comp}</option>
+                ))}
+              </select>
+            )}
+            {boxes.length > 0 && (
+              <select
+                value={boxFilter}
+                onChange={(e) => {
+                  setBoxFilter(e.target.value);
+                  setRackFilter("all");
+                }}
+                className="input h-9 text-xs flex-1 lg:w-28 lg:flex-none font-semibold text-amber-900"
+                aria-label="Box"
+              >
+                <option value="all">All Box</option>
+                {boxes.map((b) => (
+                  <option key={b} value={b}>Box {b}</option>
+                ))}
+              </select>
+            )}
+            {racks.length > 0 && (
+              <select
+                value={rackFilter}
+                onChange={(e) => setRackFilter(e.target.value)}
+                className="input h-9 text-xs flex-1 lg:w-28 lg:flex-none font-semibold text-teal-900"
+                aria-label="Rack"
+              >
+                <option value="all">All Rack</option>
+                {racks.map((r) => (
+                  <option key={r} value={r}>Rack {r}</option>
                 ))}
               </select>
             )}
@@ -679,6 +776,9 @@ function BillingInner() {
                     setSearchQuery("");
                     setCategory("all");
                     setSubcategory("all");
+                    setCompanyFilter("all");
+                    setBoxFilter("all");
+                    setRackFilter("all");
                   }}
                   className="btn-secondary btn-sm"
                 >
@@ -756,6 +856,22 @@ function BillingInner() {
                 <div className="px-2.5 text-[11px] text-slate-500 truncate mt-0.5">
                   {[p.sku, p.category?.name, p.subcategory?.name].filter(Boolean).join(" · ")}
                 </div>
+
+                {/* Box & Rack Location Badges */}
+                {(getProductBox(p) || getProductRack(p)) && (
+                  <div className="px-2.5 mt-1 flex flex-wrap items-center gap-1">
+                    {getProductBox(p) && (
+                      <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-amber-50 border border-amber-200/80 text-amber-800 text-[10px] font-bold">
+                        Box {getProductBox(p)}
+                      </span>
+                    )}
+                    {getProductRack(p) && (
+                      <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-sky-50 border border-sky-200/80 text-sky-800 text-[10px] font-bold">
+                        Rack {getProductRack(p)}
+                      </span>
+                    )}
+                  </div>
+                )}
 
                 {/* Price & Discount: highlighted in bold, subtle red discount */}
                 <div className="px-2.5 mt-1.5 mb-2 flex items-center gap-1.5">

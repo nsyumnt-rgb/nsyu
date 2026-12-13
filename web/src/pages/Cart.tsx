@@ -633,6 +633,12 @@ export default function Cart({ onClose }: { onClose?: () => void } = {}) {
                             </div>
                             <div className="mt-0.5 text-[12.5px] text-slate-500 truncate">
                               {p.sku || "No SKU"} · <span>{Math.max(stock, 0)} in stock</span>
+                              {(p.category_attributes?.box || p.category_attributes?.box_number || (p as any).box_number) && (
+                                <> · <span className="font-semibold text-amber-700">Box {String((p as any).box_number || p.category_attributes?.box || p.category_attributes?.box_number)}</span></>
+                              )}
+                              {(p.category_attributes?.rack || p.category_attributes?.rack_number || (p as any).rack_number) && (
+                                <> · <span className="font-semibold text-sky-700">Rack {String((p as any).rack_number || p.category_attributes?.rack || p.category_attributes?.rack_number)}</span></>
+                              )}
                               {priceSource === "live" && p.live_price && Number(p.live_price) === Number(item.unitPrice) ? " · Live rate" : ""}
                             </div>
                           </div>
@@ -669,6 +675,12 @@ export default function Cart({ onClose }: { onClose?: () => void } = {}) {
                           <div className="text-[13.5px] font-medium text-navy-900 line-clamp-2 [overflow-wrap:anywhere]">{p.name}</div>
                           <div className="mt-0.5 text-[12px] text-slate-500 truncate">
                             {p.sku || "No SKU"} · <span>{Math.max(stock, 0)} in stock</span>
+                            {(p.category_attributes?.box || p.category_attributes?.box_number || (p as any).box_number) && (
+                              <> · <span className="font-semibold text-amber-700">Box {String((p as any).box_number || p.category_attributes?.box || p.category_attributes?.box_number)}</span></>
+                            )}
+                            {(p.category_attributes?.rack || p.category_attributes?.rack_number || (p as any).rack_number) && (
+                              <> · <span className="font-semibold text-sky-700">Rack {String((p as any).rack_number || p.category_attributes?.rack || p.category_attributes?.rack_number)}</span></>
+                            )}
                           </div>
                         </div>
                         <button

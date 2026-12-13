@@ -117,10 +117,14 @@ export default function ViewProductItemModal({
   const gst = Number(p?.pricing?.gstPercent ?? p?.gst_percent ?? p?.gstPercent ?? 0);
   const description = (p.description || "").trim();
 
+  const boxVal = String(p.box_number || p.category_attributes?.box || p.category_attributes?.box_number || p.stocks?.[0]?.box_number || p.boxStocks?.[0]?.box_number || "").trim();
+  const rackVal = String(p.rack_number || p.category_attributes?.rack || p.category_attributes?.rack_number || p.stocks?.[0]?.rack_number || p.boxStocks?.[0]?.rack_number || "").trim();
   const details: Array<[string, string]> = [];
   if (product.sku) details.push(["SKU", product.sku]);
   if (product.brand) details.push(["Brand", product.brand]);
   if (product.category?.name) details.push(["Category", product.category.name]);
+  if (boxVal) details.push(["Box", boxVal]);
+  if (rackVal) details.push(["Rack", rackVal]);
   if (p.unit) details.push(["Unit", String(p.unit)]);
   if (product.shopName) details.push(["Sold by", product.shopName]);
 
