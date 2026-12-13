@@ -76,6 +76,7 @@ function getProductModel(p: Product): string {
 interface InlineEditDraft {
   id: number;
   categoryId: number | null;
+  subcategoryId: number | null;
   box: string;
   rack: string;
   company: string;
@@ -224,6 +225,7 @@ export default function Inventory({
   >("All");
   const [searchQuery, setSearchQuery] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("All");
+  const [subcategoryFilter, setSubcategoryFilter] = useState("All");
   const [sortBy, setSortBy] = useState<"recent" | "name_asc" | "stock_asc" | "stock_desc" | "price_desc" | "value_desc">("recent");
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
@@ -250,6 +252,7 @@ export default function Inventory({
     rack: "",
     model: "",
     category_id: null as number | null,
+    subcategory_id: null as number | null,
     purchase_price: "",
     selling_price: "",
     live_price: "",
@@ -393,6 +396,26 @@ export default function Inventory({
     return map;
   }, [products]);
 
+  // Subcategory options available for the currently chosen category filter
+  const availableSubcategoryOptions = useMemo(() => {
+    const selectedCat =
+      categoryFilter !== "All" ? categories.find((c) => c.name === categoryFilter) : null;
+    if (selectedCat) {
+      return selectedCat.subcategories || [];
+    }
+    const map = new Map<string, { id: number; name: string }>();
+    for (const c of categories) {
+      for (const s of c.subcategories || []) {
+        if (!map.has(s.name)) map.set(s.name, { id: s.id, name: s.name });
+      }
+    }
+    return Array.from(map.values());
+  }, [categories, categoryFilter]);
+
+  useEffect(() => {
+    setSubcategoryFilter("All");
+  }, [categoryFilter]);
+
   // Filtered Products for Table
   // Most recently added / edited / restocked products first.
   const filteredProducts = useMemo(() => {
@@ -406,6 +429,7 @@ export default function Inventory({
       if (activeFilter === "Out of Stock" && stock > 0) return false;
 
       if (categoryFilter !== "All" && p.category?.name !== categoryFilter) return false;
+      if (subcategoryFilter !== "All" && p.subcategory?.name !== subcategoryFilter) return false;
 
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase();
@@ -417,7 +441,9 @@ export default function Inventory({
         const mAttrModel = getProductModel(p).toLowerCase().includes(q);
         const mBox = getProductBox(p).toLowerCase().includes(q);
         const mRack = getProductRack(p).toLowerCase().includes(q);
-        if (!mName && !mSku && !mBarcode && !mBrand && !mCode && !mAttrModel && !mBox && !mRack) return false;
+        const mCat = p.category?.name?.toLowerCase().includes(q);
+        const mSubcat = p.subcategory?.name?.toLowerCase().includes(q);
+        if (!mName && !mSku && !mBarcode && !mBrand && !mCode && !mAttrModel && !mBox && !mRack && !mCat && !mSubcat) return false;
       }
       return true;
     });
@@ -434,11 +460,11 @@ export default function Inventory({
       );
     }
     return list.sort(byRecentChange);
-  }, [products, activeFilter, categoryFilter, searchQuery, sortBy, getProductStock]);
+  }, [products, activeFilter, categoryFilter, subcategoryFilter, searchQuery, sortBy, getProductStock]);
 
   useEffect(() => {
     setPage(1);
-  }, [activeFilter, categoryFilter, searchQuery, sortBy, pageSize]);
+  }, [activeFilter, categoryFilter, subcategoryFilter, searchQuery, sortBy, pageSize]);
 
   const totalPages = Math.max(1, Math.ceil(filteredProducts.length / pageSize));
   const paginatedProducts = useMemo(
@@ -493,6 +519,7 @@ export default function Inventory({
     setInlineDraft({
       id: p.id,
       categoryId: p.category_id || p.category?.id || null,
+      subcategoryId: p.subcategory_id || p.subcategory?.id || null,
       box: getProductBox(p),
       rack: getProductRack(p),
       company: getProductCompany(p),
@@ -519,6 +546,7 @@ export default function Inventory({
       | "marginPercent"
       | "stockQuantity"
       | "categoryId"
+      | "subcategoryId"
       | "box"
       | "rack"
       | "company"
@@ -559,6 +587,17 @@ export default function Inventory({
         marginPercent: value,
         sellingPrice: calculatedSp,
       });
+    } else if (field === "categoryId") {
+      const nextCatId = value ? Number(value) : null;
+      const nextCat = categories.find((c) => c.id === nextCatId);
+      const keepsSubcat =
+        inlineDraft.subcategoryId &&
+        nextCat?.subcategories?.some((s) => s.id === inlineDraft.subcategoryId);
+      setInlineDraft({
+        ...inlineDraft,
+        categoryId: nextCatId,
+        subcategoryId: keepsSubcat ? inlineDraft.subcategoryId : null,
+      });
     } else {
       setInlineDraft({
         ...inlineDraft,
@@ -575,7 +614,8 @@ export default function Inventory({
       const newSp = Math.max(0, Number(inlineDraft.sellingPrice) || 0);
       const newLp = inlineDraft.livePrice ? Number(inlineDraft.livePrice) : null;
       const newMin = Math.max(0, Number(inlineDraft.minStock) || 5);
-      const newCatId = inlineDraft.categoryId ? Number(inlineDraft.categoryId) : undefined;
+      const newCatId = inlineDraft.categoryId ? Number(inlineDraft.categoryId) : null;
+      const newSubcatId = newCatId && inlineDraft.subcategoryId ? Number(inlineDraft.subcategoryId) : null;
 
       const nextAttrs: Record<string, any> = { ...(product.category_attributes || {}) };
       const normBox = normalizeCommaText(inlineDraft.box, true);
@@ -598,6 +638,7 @@ export default function Inventory({
         live_price: newLp,
         min_stock: newMin,
         category_id: newCatId,
+        subcategory_id: newSubcatId,
         brand: normCompany ? normCompany.slice(0, 100) : undefined,
         category_attributes: nextAttrs,
       });
@@ -865,6 +906,7 @@ export default function Inventory({
       rack: getProductRack(p),
       model: getProductModel(p),
       category_id: p.category_id ?? p.category?.id ?? null,
+      subcategory_id: p.subcategory_id ?? p.subcategory?.id ?? null,
       purchase_price: String(pp),
       selling_price: String(sp),
       live_price: lp,
@@ -887,6 +929,7 @@ export default function Inventory({
       | "rack"
       | "model"
       | "category_id"
+      | "subcategory_id"
       | "purchase_price"
       | "selling_price"
       | "live_price"
@@ -927,6 +970,17 @@ export default function Inventory({
         ...prev,
         margin_percent: value,
         selling_price: calculatedSp,
+      }));
+    } else if (field === "category_id") {
+      const nextCatId = value ? Number(value) : null;
+      const nextCat = categories.find((c) => c.id === nextCatId);
+      setViewEditForm((prev) => ({
+        ...prev,
+        category_id: nextCatId,
+        subcategory_id:
+          prev.subcategory_id && nextCat?.subcategories?.some((s) => s.id === prev.subcategory_id)
+            ? prev.subcategory_id
+            : null,
       }));
     } else {
       setViewEditForm((prev) => ({
@@ -969,7 +1023,8 @@ export default function Inventory({
         sku: viewEditForm.sku.trim(),
         barcode: viewEditForm.barcode.trim() || undefined,
         brand: normViewCompany ? normViewCompany.slice(0, 100) : undefined,
-        category_id: viewEditForm.category_id || undefined,
+        category_id: viewEditForm.category_id || null,
+        subcategory_id: viewEditForm.category_id && viewEditForm.subcategory_id ? viewEditForm.subcategory_id : null,
         category_attributes: nextViewAttrs,
         purchase_price: Number(viewEditForm.purchase_price) || 0,
         selling_price: Number(viewEditForm.selling_price) || 0,
@@ -989,7 +1044,15 @@ export default function Inventory({
       };
       if (viewEditForm.category_id) {
         const cat = categories.find((c) => c.id === viewEditForm.category_id);
-        if (cat) finalProduct.category = cat;
+        if (cat) {
+          finalProduct.category = cat;
+          finalProduct.subcategory = viewEditForm.subcategory_id
+            ? cat.subcategories?.find((s) => s.id === viewEditForm.subcategory_id)
+            : undefined;
+        }
+      } else {
+        finalProduct.category = undefined;
+        finalProduct.subcategory = undefined;
       }
 
       setViewProduct(finalProduct);
@@ -1043,6 +1106,7 @@ export default function Inventory({
     const headers = [
       "Product",
       "Category",
+      "Subcategory",
       "SKU",
       "Box",
       "Rack",
@@ -1081,6 +1145,7 @@ export default function Inventory({
       return [
         p.name || "",
         p.category?.name || "",
+        p.subcategory?.name || "",
         p.sku || "",
         getProductBox(p) || "",
         getProductRack(p) || "",
@@ -1098,9 +1163,9 @@ export default function Inventory({
     });
     const wb = XLSX.utils.book_new();
     const ws = XLSX.utils.aoa_to_sheet([headers, ...rows]);
-    ws["!autofilter"] = { ref: `A1:O${Math.max(1, rows.length + 1)}` };
+    ws["!autofilter"] = { ref: `A1:P${Math.max(1, rows.length + 1)}` };
     ws["!cols"] = [
-      { wch: 28 }, { wch: 18 }, { wch: 15 }, { wch: 10 }, { wch: 10 },
+      { wch: 28 }, { wch: 18 }, { wch: 18 }, { wch: 15 }, { wch: 10 }, { wch: 10 },
       { wch: 15 }, { wch: 18 }, { wch: 10 }, { wch: 10 }, { wch: 14 },
       { wch: 14 }, { wch: 8 }, { wch: 12 }, { wch: 12 }, { wch: 14 },
     ];
@@ -1495,6 +1560,38 @@ export default function Inventory({
         </div>
       )}
 
+      {/* Subcategory Quick Filter Chips when a Category with Subcategories is selected */}
+      {activeFilter !== "Stock Movement" && categoryFilter !== "All" && availableSubcategoryOptions.length > 0 && (
+        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none">
+          <span className="text-[11px] font-bold text-slate-400 shrink-0 mr-1">Subcategories:</span>
+          <button
+            type="button"
+            onClick={() => setSubcategoryFilter("All")}
+            className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition shrink-0 ${
+              subcategoryFilter === "All"
+                ? "bg-indigo-700 text-white shadow-xs"
+                : "bg-white border border-slate-200 text-slate-600 hover:bg-slate-50"
+            }`}
+          >
+            All
+          </button>
+          {availableSubcategoryOptions.map((s) => (
+            <button
+              key={s.id}
+              type="button"
+              onClick={() => setSubcategoryFilter(s.name)}
+              className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition shrink-0 ${
+                subcategoryFilter === s.name
+                  ? "bg-indigo-700 text-white shadow-xs"
+                  : "bg-white border border-slate-200 text-slate-600 hover:bg-slate-50"
+              }`}
+            >
+              {s.name}
+            </button>
+          ))}
+        </div>
+      )}
+
       {/* ============================================================== */}
       {/* 3. FILTERS BAR (Category Moved Right-to-Left, before Search)   */}
       {/* ============================================================== */}
@@ -1577,7 +1674,7 @@ export default function Inventory({
         </div>
 
         {/* Requirement 4: Category Dropdown MOVED RIGHT TO LEFT (placed BEFORE search bar) */}
-        <div className="flex items-center gap-2.5 w-full md:w-auto flex-1 max-w-md">
+        <div className="flex items-center gap-2.5 w-full md:w-auto flex-1 max-w-2xl flex-wrap">
           {activeFilter !== "Stock Movement" && (
             <div className="relative shrink-0">
               <select
@@ -1614,6 +1711,22 @@ export default function Inventory({
                 <polyline points="6 9 12 15 18 9" />
               </svg>
             </div>
+          )}
+
+          {activeFilter !== "Stock Movement" && availableSubcategoryOptions.length > 0 && (
+            <select
+              value={subcategoryFilter}
+              onChange={(e) => setSubcategoryFilter(e.target.value)}
+              className="px-2.5 py-1.5 bg-indigo-50/70 border border-indigo-200 rounded-xl text-xs font-bold text-indigo-900 outline-none hover:bg-indigo-100/60 transition cursor-pointer shrink-0 shadow-xs"
+              title="Filter by subcategory"
+            >
+              <option value="All">All Subcategories</option>
+              {availableSubcategoryOptions.map((s) => (
+                <option key={s.id} value={s.name}>
+                  {s.name}
+                </option>
+              ))}
+            </select>
           )}
 
           {/* Search Input + Sort */}
@@ -1748,6 +1861,7 @@ export default function Inventory({
                 <th className="p-3 w-52 max-w-[210px]">Product</th>
                 {/* Requirement 4: Category column moved left immediately next to product */}
                 <th className="p-3 text-center w-16">Category</th>
+                <th className="p-3 w-24">Subcategory</th>
                 <th className="p-3 w-20">SKU</th>
                 <th className="p-3 text-center w-16">Box</th>
                 <th className="p-3 text-center w-16">Rack</th>
@@ -1797,7 +1911,7 @@ export default function Inventory({
             <tbody className="divide-y divide-slate-100">
               {paginatedProducts.length === 0 ? (
                 <tr>
-                  <td colSpan={16} className="p-12 text-center text-slate-400">
+                  <td colSpan={17} className="p-12 text-center text-slate-400">
                     No products match the selected inventory filter.
                   </td>
                 </tr>
@@ -1899,6 +2013,42 @@ export default function Inventory({
                           >
                             {getCategoryAlias(p.category?.name, (p.category as any)?.alias)}
                           </span>
+                        )}
+                      </td>
+
+                      {/* Subcategory */}
+                      <td className="p-2.5">
+                        {isEditing ? (
+                          (() => {
+                            const draftCat = categories.find((c) => c.id === inlineDraft.categoryId);
+                            const draftSubs = draftCat?.subcategories || [];
+                            return (
+                              <select
+                                value={inlineDraft.subcategoryId || ""}
+                                onChange={(e) =>
+                                  handleDraftChange(
+                                    "subcategoryId",
+                                    e.target.value ? Number(e.target.value) : null
+                                  )
+                                }
+                                disabled={!inlineDraft.categoryId || draftSubs.length === 0}
+                                className="px-2 py-1 bg-white border border-indigo-300 rounded-lg text-xs font-semibold focus:ring-2 focus:ring-indigo-400 outline-none w-full max-w-[120px] disabled:opacity-50"
+                              >
+                                <option value="">None</option>
+                                {draftSubs.map((s) => (
+                                  <option key={s.id} value={s.id}>
+                                    {s.name}
+                                  </option>
+                                ))}
+                              </select>
+                            );
+                          })()
+                        ) : p.subcategory?.name ? (
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-800 border border-indigo-200/70 text-[11px] font-semibold whitespace-nowrap">
+                            {p.subcategory.name}
+                          </span>
+                        ) : (
+                          <span className="text-slate-300">—</span>
                         )}
                       </td>
 
@@ -2389,10 +2539,15 @@ export default function Inventory({
                     </div>
 
                     <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-1.5 mb-0.5">
+                      <div className="flex items-center gap-1.5 mb-0.5 flex-wrap">
                         <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200/60 uppercase">
                           {catName}
                         </span>
+                        {p.subcategory?.name && (
+                          <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-indigo-50 text-indigo-800 border border-indigo-200/60">
+                            {p.subcategory.name}
+                          </span>
+                        )}
                         <span className="text-[10px] font-mono text-slate-400 truncate">
                           {p.sku || p.barcode || "—"}
                         </span>
@@ -2556,10 +2711,15 @@ export default function Inventory({
                   {/* Modal Header */}
                   <div className="flex items-start justify-between pb-3 border-b border-slate-100">
                     <div className="space-y-1">
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-2 flex-wrap">
                         <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 uppercase tracking-wider">
                           {viewProduct.category?.name || "General Category"}
                         </span>
+                        {viewProduct.subcategory?.name && (
+                          <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-indigo-100 text-indigo-800 tracking-wider">
+                            {viewProduct.subcategory.name}
+                          </span>
+                        )}
                         <span
                           className={`px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider ${
                             viewProduct.status === "active"
@@ -2963,8 +3123,8 @@ export default function Inventory({
                     />
                   </div>
 
-                  {/* Basic Details: Name, Category, Brand */}
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+                  {/* Basic Details: Name, Category, Subcategory */}
+                  <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 text-xs">
                     <div className="sm:col-span-2">
                       <label className="font-bold text-slate-700 block mb-1">
                         Product Name <span className="text-rose-500">*</span>
@@ -2997,6 +3157,33 @@ export default function Inventory({
                           </option>
                         ))}
                       </select>
+                    </div>
+                    <div>
+                      <label className="font-bold text-slate-700 block mb-1">Subcategory</label>
+                      {(() => {
+                        const selectedViewCat = categories.find((c) => c.id === viewEditForm.category_id);
+                        const subList = selectedViewCat?.subcategories || [];
+                        return (
+                          <select
+                            value={viewEditForm.subcategory_id || ""}
+                            onChange={(e) =>
+                              handleViewEditFieldChange(
+                                "subcategory_id",
+                                e.target.value ? Number(e.target.value) : null
+                              )
+                            }
+                            disabled={!viewEditForm.category_id || subList.length === 0}
+                            className="w-full px-3 py-2 border border-slate-200 rounded-xl font-medium text-slate-900 focus:ring-2 focus:ring-indigo-500 outline-none cursor-pointer disabled:opacity-50"
+                          >
+                            <option value="">None</option>
+                            {subList.map((s) => (
+                              <option key={s.id} value={s.id}>
+                                {s.name}
+                              </option>
+                            ))}
+                          </select>
+                        );
+                      })()}
                     </div>
                   </div>
 

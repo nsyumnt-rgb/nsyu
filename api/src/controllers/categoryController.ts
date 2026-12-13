@@ -173,27 +173,107 @@ export async function setCategoryStatus(req: Request, res: Response) {
 /* ---------------- Subcategory ---------------- */
 
 export async function createSubcategory(req: Request, res: Response) {
-  const { categoryId, name } = req.body;
-  if (!categoryId || !name) return res.status(400).json({ success: false, message: "categoryId and name are required" });
+  const { categoryId, name, status } = req.body;
+  const trimmedName = String(name ?? "").trim();
+  if (!categoryId || !trimmedName) {
+    return res.status(400).json({ success: false, message: "categoryId and name are required" });
+  }
 
-  const category = await Category.findOne({ where: { id: categoryId, owner_id: req.auth!.ownerId } });
+  const catWhere: any = { id: Number(categoryId) };
+  if (!req.auth?.isSuperAdmin) {
+    catWhere.owner_id = req.auth!.ownerId;
+  }
+  const category = await Category.findOne({ where: catWhere });
   if (!category) return res.status(404).json({ success: false, message: "Category not found" });
 
-  const subcategory = await Subcategory.create({ owner_id: req.auth!.ownerId, category_id: categoryId, name });
+  const existing = await Subcategory.findAll({ where: { category_id: category.id } });
+  const duplicate = existing.find((s) => s.name.trim().toLowerCase() === trimmedName.toLowerCase());
+  if (duplicate) {
+    return res.status(409).json({ success: false, message: "Subcategory already exists in this category" });
+  }
+
+  const subcategory = await Subcategory.create({
+    owner_id: category.owner_id,
+    category_id: category.id,
+    name: trimmedName,
+    status: status === "inactive" ? "inactive" : "active",
+  });
   await logAudit({ req, module: "products", action: "create_subcategory", entityType: "Subcategory", entityId: subcategory.id });
   return res.status(201).json({ success: true, data: subcategory });
+}
+
+export async function updateSubcategory(req: Request, res: Response) {
+  const subcategoryId = Number(req.params.subcategoryId);
+  const where: any = { id: subcategoryId };
+  if (!req.auth?.isSuperAdmin) {
+    where.owner_id = req.auth!.ownerId;
+  }
+
+  const subcategory = await Subcategory.findOne({ where });
+  if (!subcategory) return res.status(404).json({ success: false, message: "Subcategory not found" });
+
+  const { name, status, categoryId } = req.body;
+  if (categoryId !== undefined && Number(categoryId) !== subcategory.category_id) {
+    const catWhere: any = { id: Number(categoryId) };
+    if (!req.auth?.isSuperAdmin) catWhere.owner_id = req.auth!.ownerId;
+    const cat = await Category.findOne({ where: catWhere });
+    if (!cat) return res.status(404).json({ success: false, message: "Target category not found" });
+    subcategory.category_id = cat.id;
+  }
+
+  if (name !== undefined) {
+    const trimmedName = String(name).trim();
+    if (!trimmedName) {
+      return res.status(400).json({ success: false, message: "Subcategory name cannot be empty" });
+    }
+    const siblings = await Subcategory.findAll({ where: { category_id: subcategory.category_id } });
+    const clash = siblings.find((s) => s.id !== subcategory.id && s.name.trim().toLowerCase() === trimmedName.toLowerCase());
+    if (clash) {
+      return res.status(409).json({ success: false, message: "Subcategory already exists in this category" });
+    }
+    subcategory.name = trimmedName;
+  }
+
+  if (status === "active" || status === "inactive") {
+    subcategory.status = status;
+  }
+
+  await subcategory.save();
+  await logAudit({ req, module: "products", action: "update_subcategory", entityType: "Subcategory", entityId: subcategoryId });
+  return res.json({ success: true, data: subcategory });
+}
+
+export async function deleteSubcategory(req: Request, res: Response) {
+  const subcategoryId = Number(req.params.subcategoryId);
+  const where: any = { id: subcategoryId };
+  if (!req.auth?.isSuperAdmin) {
+    where.owner_id = req.auth!.ownerId;
+  }
+
+  const subcategory = await Subcategory.findOne({ where });
+  if (!subcategory) return res.status(404).json({ success: false, message: "Subcategory not found" });
+
+  await Product.update({ subcategory_id: null }, { where: { subcategory_id: subcategoryId } });
+  await subcategory.destroy();
+
+  await logAudit({ req, module: "products", action: "delete_subcategory", entityType: "Subcategory", entityId: subcategoryId });
+  return res.json({ success: true, message: "Subcategory deleted successfully", data: { id: subcategoryId } });
 }
 
 export async function setSubcategoryStatus(req: Request, res: Response) {
   const subcategoryId = Number(req.params.subcategoryId);
   const { status } = req.body;
 
-  const subcategory = await Subcategory.findOne({ where: { id: subcategoryId, owner_id: req.auth!.ownerId } });
+  const where: any = { id: subcategoryId };
+  if (!req.auth?.isSuperAdmin) {
+    where.owner_id = req.auth!.ownerId;
+  }
+  const subcategory = await Subcategory.findOne({ where });
   if (!subcategory) return res.status(404).json({ success: false, message: "Subcategory not found" });
 
-  subcategory.status = status;
+  subcategory.status = status === "inactive" ? "inactive" : "active";
   await subcategory.save();
 
-  await logAudit({ req, module: "products", action: "set_subcategory_status", entityType: "Subcategory", entityId: subcategoryId, details: { status } });
+  await logAudit({ req, module: "products", action: "set_subcategory_status", entityType: "Subcategory", entityId: subcategoryId, details: { status: subcategory.status } });
   return res.json({ success: true, data: subcategory });
 }

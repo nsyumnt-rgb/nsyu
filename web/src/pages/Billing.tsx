@@ -71,6 +71,7 @@ function BillingInner() {
 
   const [searchQuery, setSearchQuery] = useState("");
   const [category, setCategory] = useState("all");
+  const [subcategory, setSubcategory] = useState("all");
   const searchRef = useRef<HTMLInputElement>(null);
 
   // Price Source: Selling Price (Counter) vs Live Price (Online)
@@ -345,15 +346,27 @@ function BillingInner() {
     new Set(products.map((p) => p.category?.name).filter(Boolean) as string[])
   ).sort((a, b) => a.localeCompare(b));
 
+  const subcategories = Array.from(
+    new Set(
+      products
+        .filter((p) => category === "all" || p.category?.name === category)
+        .map((p) => p.subcategory?.name)
+        .filter(Boolean) as string[]
+    )
+  ).sort((a, b) => a.localeCompare(b));
+
   const q = searchQuery.trim().toLowerCase();
   const filteredProducts = products.filter((p) => {
     if (category !== "all" && p.category?.name !== category) return false;
+    if (subcategory !== "all" && p.subcategory?.name !== subcategory) return false;
     if (!q) return true;
     return (
       p.name.toLowerCase().includes(q) ||
       p.sku.toLowerCase().includes(q) ||
       String(p.barcode || "").toLowerCase().includes(q) ||
       String(p.brand || "").toLowerCase().includes(q) ||
+      String(p.category?.name || "").toLowerCase().includes(q) ||
+      String(p.subcategory?.name || "").toLowerCase().includes(q) ||
       String(p.category_attributes?.company || "").toLowerCase().includes(q) ||
       String(p.category_attributes?.model || "").toLowerCase().includes(q) ||
       String(p.category_attributes?.box || "").toLowerCase().includes(q) ||
@@ -559,8 +572,11 @@ function BillingInner() {
         <div className="flex flex-wrap gap-3">
           <select
             value={category}
-            onChange={(e) => setCategory(e.target.value)}
-            className="input h-12 flex-1 lg:w-56 lg:flex-none font-semibold text-navy-900"
+            onChange={(e) => {
+              setCategory(e.target.value);
+              setSubcategory("all");
+            }}
+            className="input h-12 flex-1 lg:w-52 lg:flex-none font-semibold text-navy-900"
             aria-label="Category"
           >
             <option value="all">All Categories</option>
@@ -568,6 +584,19 @@ function BillingInner() {
               <option key={c} value={c}>{c}</option>
             ))}
           </select>
+          {subcategories.length > 0 && (
+            <select
+              value={subcategory}
+              onChange={(e) => setSubcategory(e.target.value)}
+              className="input h-12 flex-1 lg:w-48 lg:flex-none font-semibold text-indigo-900"
+              aria-label="Subcategory"
+            >
+              <option value="all">All Subcategories</option>
+              {subcategories.map((sc) => (
+                <option key={sc} value={sc}>{sc}</option>
+              ))}
+            </select>
+          )}
           <Link to="/app/products?add=1" className="btn-primary h-12 px-5 text-[14px] shrink-0">
             <Icon name="plus" className="w-5 h-5" /> <span className="hidden sm:inline">Add Product</span>
           </Link>
@@ -578,7 +607,10 @@ function BillingInner() {
       <div className="w-full flex items-center gap-2 overflow-x-auto no-scrollbar py-1">
         <button
           type="button"
-          onClick={() => setCategory("all")}
+          onClick={() => {
+            setCategory("all");
+            setSubcategory("all");
+          }}
           className={`shrink-0 px-3.5 py-1.5 rounded-full text-xs font-bold transition-all ${
             category === "all"
               ? "bg-[#064E3B] text-white shadow-xs"
@@ -594,7 +626,10 @@ function BillingInner() {
             <button
               key={cat}
               type="button"
-              onClick={() => setCategory(cat)}
+              onClick={() => {
+                setCategory(cat);
+                setSubcategory("all");
+              }}
               className={`shrink-0 px-3.5 py-1.5 rounded-full text-xs font-bold transition-all flex items-center gap-1.5 ${
                 isActive
                   ? "bg-[#064E3B] text-white shadow-xs"
@@ -609,6 +644,47 @@ function BillingInner() {
           );
         })}
       </div>
+
+      {/* Subcategory Pills when subcategories exist */}
+      {subcategories.length > 0 && (
+        <div className="w-full flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1">
+          <span className="text-[11px] font-bold text-slate-400 shrink-0 mr-1">Subcategory:</span>
+          <button
+            type="button"
+            onClick={() => setSubcategory("all")}
+            className={`shrink-0 px-3 py-1 rounded-full text-[11px] font-bold transition-all ${
+              subcategory === "all"
+                ? "bg-indigo-700 text-white shadow-xs"
+                : "bg-white text-slate-600 hover:bg-slate-100 border border-slate-200"
+            }`}
+          >
+            All
+          </button>
+          {subcategories.map((sc) => {
+            const count = products.filter(
+              (p) => (category === "all" || p.category?.name === category) && p.subcategory?.name === sc
+            ).length;
+            const isActive = subcategory === sc;
+            return (
+              <button
+                key={sc}
+                type="button"
+                onClick={() => setSubcategory(sc)}
+                className={`shrink-0 px-3 py-1 rounded-full text-[11px] font-bold transition-all flex items-center gap-1 ${
+                  isActive
+                    ? "bg-indigo-700 text-white shadow-xs"
+                    : "bg-white text-slate-600 hover:bg-slate-100 border border-slate-200"
+                }`}
+              >
+                <span>{sc}</span>
+                <span className={`text-[10px] px-1.5 py-0.2 rounded-full ${isActive ? "bg-white/20 text-white" : "bg-slate-100 text-slate-500"}`}>
+                  {count}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       {/* Product Grid (Catalog-style Cards) */}
       {loading ? (
@@ -634,6 +710,7 @@ function BillingInner() {
                   onClick={() => {
                     setSearchQuery("");
                     setCategory("all");
+                    setSubcategory("all");
                   }}
                   className="btn-secondary btn-sm"
                 >
@@ -709,7 +786,7 @@ function BillingInner() {
 
                 {/* SKU: smaller, light-grey text */}
                 <div className="px-2.5 text-[11px] text-slate-500 truncate mt-0.5">
-                  {[p.sku, p.category?.name].filter(Boolean).join(" · ")}
+                  {[p.sku, p.category?.name, p.subcategory?.name].filter(Boolean).join(" · ")}
                 </div>
 
                 {/* Price & Discount: highlighted in bold, subtle red discount */}

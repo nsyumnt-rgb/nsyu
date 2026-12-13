@@ -232,6 +232,17 @@ export async function updateProduct(req: Request, res: Response) {
     }
   }
 
+  if (req.body.subcategory_id !== undefined && req.body.subcategory_id !== null && req.body.subcategory_id !== "") {
+    const sub = await Subcategory.findOne({ where: { id: Number(req.body.subcategory_id), owner_id: req.auth!.ownerId } });
+    if (!sub) return res.status(400).json({ success: false, message: "Selected subcategory not found" });
+    const targetCatId = req.body.category_id !== undefined
+      ? (req.body.category_id === "" || req.body.category_id === null ? null : Number(req.body.category_id))
+      : product.category_id;
+    if (targetCatId && Number(sub.category_id) !== Number(targetCatId)) {
+      return res.status(400).json({ success: false, message: "Selected subcategory does not belong to the chosen category" });
+    }
+  }
+
   if (req.body.unit !== undefined) {
     const u = String(req.body.unit).trim().toUpperCase();
     if (!ALLOWED_UNITS.includes(u)) {
@@ -254,9 +265,12 @@ export async function updateProduct(req: Request, res: Response) {
 
   for (const f of fields) {
     if (req.body[f] !== undefined) {
-      const incomingVal = f === "live_price" || f === "max_stock"
-        ? (req.body[f] === "" || req.body[f] === null ? null : Number(req.body[f]))
-        : req.body[f];
+      const incomingVal =
+        f === "live_price" || f === "max_stock" || f === "category_id" || f === "subcategory_id"
+          ? req.body[f] === "" || req.body[f] === null
+            ? null
+            : Number(req.body[f])
+          : req.body[f];
 
       if ((priceFields as readonly string[]).includes(f) && Number(incomingVal) !== Number(product[f])) {
         oldPrices[f] = Number(product[f]);
@@ -338,6 +352,7 @@ export async function listProductsOwnerView(req: Request, res: Response) {
     where.status = statusFilter;
   }
   if (req.query.categoryId) where.category_id = Number(req.query.categoryId);
+  if (req.query.subcategoryId) where.subcategory_id = Number(req.query.subcategoryId);
   if (req.query.productGroupId) where.product_group_id = Number(req.query.productGroupId);
   if (req.query.brand || req.query.company) where.brand = String(req.query.company || req.query.brand);
 

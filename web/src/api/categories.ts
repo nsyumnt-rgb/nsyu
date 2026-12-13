@@ -47,6 +47,17 @@ export function createSubcategory(categoryId: number, name: string) {
   return api.post<ApiEnvelope<Subcategory>>("/categories/subcategories", { categoryId, name });
 }
 
+export function updateSubcategory(
+  subcategoryId: number,
+  payload: { name?: string; status?: "active" | "inactive"; categoryId?: number }
+) {
+  return api.put<ApiEnvelope<Subcategory>>(`/categories/subcategories/${subcategoryId}`, payload);
+}
+
+export function deleteSubcategory(subcategoryId: number) {
+  return api.delete<ApiEnvelope<{ id: number }>>(`/categories/subcategories/${subcategoryId}`);
+}
+
 export function setSubcategoryStatus(subcategoryId: number, status: "active" | "inactive") {
   return api.patch<ApiEnvelope<Subcategory>>(`/categories/subcategories/${subcategoryId}/status`, { status });
 }

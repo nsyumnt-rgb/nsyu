@@ -16,16 +16,17 @@ import { employeeAssignments, resolveEmployeeAccess } from "../utils/employeeAcc
 import { logAudit } from "../utils/audit";
 import { removeImage, saveImage } from "../utils/mediaStorage";
 import { ShopSubscription, SubscriptionPlan } from "../models/Platform";
+import { generateUniqueShopCode } from "../utils/shopCode";
 
 /** Owner-only: create / register a new shop under their account. */
 export async function createShop(req: Request, res: Response) {
-  const { name, code, address, phone, email, logo, settings } = req.body;
+  const { name, code, address, phone, email, logo, settings, pincode } = req.body;
   if (!name || String(name).trim().length === 0) {
     return res.status(400).json({ success: false, message: "Shop name is required" });
   }
 
   const cleanName = String(name).trim();
-  let shopCode = code ? String(code).trim().toUpperCase() : null;
+  let shopCode = code ? String(code).trim().toUpperCase().slice(0, 30) : null;
 
   if (shopCode) {
     const existingCode = await Shop.findOne({
@@ -35,16 +36,15 @@ export async function createShop(req: Request, res: Response) {
       return res.status(409).json({ success: false, message: "A shop with this code already exists under your account" });
     }
   } else {
-    // Generate unique shop code from shop name + random digits (e.g. NSYU-1024)
-    const base = cleanName.replace(/[^a-zA-Z0-9]/g, "").slice(0, 4).toUpperCase() || "SHOP";
-    let attempts = 0;
-    while (!shopCode && attempts < 10) {
-      const candidate = `${base}-${Math.floor(1000 + Math.random() * 9000)}`;
-      const exists = await Shop.findOne({ where: { owner_id: req.auth!.ownerId, code: candidate } });
-      if (!exists) shopCode = candidate;
-      attempts++;
-    }
-    if (!shopCode) shopCode = `${base}-${Date.now().toString().slice(-4)}`;
+    const resolvedPincode =
+      pincode ||
+      settings?.seller_application?.pincode ||
+      (typeof address === "string" ? address.match(/\b([1-9][0-9]{5})\b/)?.[1] : undefined);
+    shopCode = await generateUniqueShopCode({
+      ownerId: req.auth!.ownerId,
+      shopName: cleanName,
+      pincode: resolvedPincode,
+    });
   }
 
   const shop = await Shop.create({

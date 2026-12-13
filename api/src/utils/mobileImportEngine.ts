@@ -10,6 +10,7 @@ import {
   AuditLog,
 } from "../models";
 import { recordStockMovement } from "./inventory";
+import { getCategoryAlias } from "./categoryAlias";
 import { ALLOWED_UNITS, UNIT_PRECISION, getCategorySpecByName, resolveOrCreateProductGroup } from "./mobileInventoryConfig";
 
 export type ImportMode = "create_only" | "create_and_update" | "update_only";
@@ -253,6 +254,7 @@ export interface ValidatedImportRow {
     category_id: number | null;
     category_name: string;
     subcategory_id?: number | null;
+    subcategory_name?: string | null;
     brand?: string;
     barcode?: string;
     unit: string;
@@ -389,26 +391,24 @@ export async function validateAndPreviewImport(params: {
     }
     let rawName = rawNameInput;
 
-    // 2. Category validation (optional if blank)
+    // 2. Category validation (optional if blank; auto-created on commit if new)
     let resolvedCat: Category | undefined;
+    let pendingCatName = "";
     if (rawCat && rawCat !== "—") {
       resolvedCat = catByLower.get(rawCat.toLowerCase());
-      if (!resolvedCat) {
-        errors.push(`Category not found: "${rawCat}"`);
-      } else if (resolvedCat.status !== "active") {
-        errors.push(`Category "${resolvedCat.name}" is inactive`);
+      if (resolvedCat) {
+        if (resolvedCat.status !== "active") {
+          errors.push(`Category "${resolvedCat.name}" is inactive`);
+        }
+      } else {
+        pendingCatName = rawCat.slice(0, 100);
+        warnings.push(`New category "${pendingCatName}" will be created`);
       }
     } else if (defaultCat) {
       resolvedCat = defaultCat;
       if (resolvedCat.status !== "active") {
         errors.push(`Target category "${resolvedCat.name}" is inactive`);
       }
-    }
-
-    let resolvedSubcatId: number | null = null;
-    if (rawSubcat && resolvedCat) {
-      const sub = subByCatAndLower.get(`${resolvedCat.id}|${rawSubcat.toLowerCase()}`);
-      if (sub) resolvedSubcatId = sub.id;
     }
 
     // 3. Unit validation
@@ -576,6 +576,32 @@ export async function validateAndPreviewImport(params: {
     }
 
     const dbMatch = normSkuUpper ? productBySkuUpper.get(normSkuUpper) : undefined;
+    let resolvedSubcatId: number | null = null;
+    let resolvedSubcatName = "";
+    if (rawSubcat && rawSubcat !== "—") {
+      const lookupCatId = resolvedCat?.id ?? dbMatch?.category_id ?? null;
+      if (lookupCatId) {
+        const sub = subByCatAndLower.get(`${lookupCatId}|${rawSubcat.toLowerCase()}`);
+        if (sub) {
+          if (sub.status !== "active") {
+            errors.push(`Subcategory "${sub.name}" is inactive`);
+          } else {
+            resolvedSubcatId = sub.id;
+            resolvedSubcatName = sub.name;
+          }
+        } else {
+          resolvedSubcatName = rawSubcat.slice(0, 100);
+          const catLabel = resolvedCat?.name || pendingCatName || "product category";
+          warnings.push(`New subcategory "${resolvedSubcatName}" will be created under "${catLabel}"`);
+        }
+      } else if (pendingCatName) {
+        resolvedSubcatName = rawSubcat.slice(0, 100);
+        warnings.push(`New subcategory "${resolvedSubcatName}" will be created under "${pendingCatName}"`);
+      } else {
+        errors.push(`Subcategory "${rawSubcat}" requires a Category`);
+      }
+    }
+
     if (!rawName) {
       rawName = dbMatch ? dbMatch.name : rawSku || "";
     }
@@ -599,8 +625,8 @@ export async function validateAndPreviewImport(params: {
     const providedFields: string[] = [];
     if (rawNameInput) providedFields.push("name");
     if (rawProductCode) providedFields.push("product_code");
-    if (resolvedCat) providedFields.push("category");
-    if (resolvedSubcatId) providedFields.push("subcategory");
+    if (resolvedCat || pendingCatName) providedFields.push("category");
+    if (resolvedSubcatId || resolvedSubcatName) providedFields.push("subcategory");
     if (rawBrand) providedFields.push("brand");
     if (rawBarcode) providedFields.push("barcode");
     if (rawUnitInput) providedFields.push("unit");
@@ -671,8 +697,9 @@ export async function validateAndPreviewImport(params: {
         sku: rawSku,
         product_code: rawProductCode || null,
         category_id: resolvedCat ? resolvedCat.id : null,
-        category_name: resolvedCat ? resolvedCat.name : rawCat || "",
+        category_name: resolvedCat ? resolvedCat.name : pendingCatName || "",
         subcategory_id: resolvedSubcatId,
+        subcategory_name: resolvedSubcatName || "",
         brand: rawBrand ? rawBrand.slice(0, 100) : undefined,
         barcode: rawBarcode || undefined,
         unit: ALLOWED_UNITS.includes(rawUnit) ? rawUnit : "PCS",
@@ -785,6 +812,13 @@ export async function executeValidatedImport(params: {
     let updated = 0;
     let openingStockEntries = 0;
 
+    const [existingCats, existingSubs] = await Promise.all([
+      Category.findAll({ where: { owner_id: ownerId }, transaction: t }),
+      Subcategory.findAll({ where: { owner_id: ownerId }, transaction: t }),
+    ]);
+    const catCache = new Map(existingCats.map((c) => [c.name.trim().toLowerCase(), c]));
+    const subCache = new Map(existingSubs.map((s) => [`${s.category_id}|${s.name.trim().toLowerCase()}`, s]));
+
     for (let i = 0; i < rowsToCommit.length; i += BATCH_SIZE) {
       const batch = rowsToCommit.slice(i, i + BATCH_SIZE);
 
@@ -794,6 +828,47 @@ export async function executeValidatedImport(params: {
         const resolvedGroup = n.brand
           ? await resolveOrCreateProductGroup({ ownerId, companyName: n.brand, transaction: t })
           : null;
+
+        let commitCategoryId: number | null = n.category_id ?? null;
+        const cleanCatName = String(n.category_name || "").trim();
+        if (!commitCategoryId && cleanCatName) {
+          const catKey = cleanCatName.toLowerCase();
+          let catRecord = catCache.get(catKey);
+          if (!catRecord) {
+            catRecord = await Category.create(
+              {
+                owner_id: ownerId,
+                name: cleanCatName.slice(0, 100),
+                status: "active",
+                alias: getCategoryAlias(cleanCatName),
+              },
+              { transaction: t }
+            );
+            catCache.set(catKey, catRecord);
+          }
+          commitCategoryId = catRecord.id;
+        }
+
+        const resolveSubcategoryForParent = async (parentCatId: number | null): Promise<number | null> => {
+          if (n.subcategory_id) return n.subcategory_id;
+          const cleanSubName = String(n.subcategory_name || "").trim();
+          if (!cleanSubName || !parentCatId) return null;
+          const subKey = `${parentCatId}|${cleanSubName.toLowerCase()}`;
+          let subRecord = subCache.get(subKey);
+          if (!subRecord) {
+            subRecord = await Subcategory.create(
+              {
+                owner_id: ownerId,
+                category_id: parentCatId,
+                name: cleanSubName.slice(0, 100),
+                status: "active",
+              },
+              { transaction: t }
+            );
+            subCache.set(subKey, subRecord);
+          }
+          return subRecord.id;
+        };
 
         if (row.status === "existing" && row.existingMatch && (importMode === "create_and_update" || importMode === "update_only")) {
           product = await Product.findOne({
@@ -808,8 +883,11 @@ export async function executeValidatedImport(params: {
 
           if (provided.has("name") && n.name) product.name = n.name;
           if (provided.has("product_code") && n.product_code) product.product_code = n.product_code;
-          if (provided.has("category") && n.category_id) product.category_id = n.category_id;
-          if (provided.has("subcategory") && n.subcategory_id !== undefined) product.subcategory_id = n.subcategory_id ?? null;
+          if (provided.has("category") && commitCategoryId) product.category_id = commitCategoryId;
+          if (provided.has("subcategory")) {
+            const subId = await resolveSubcategoryForParent(commitCategoryId ?? product.category_id ?? null);
+            if (subId !== null) product.subcategory_id = subId;
+          }
           if (provided.has("brand")) {
             if (resolvedGroup) {
               product.product_group_id = resolvedGroup.id;
@@ -847,8 +925,8 @@ export async function executeValidatedImport(params: {
               product_code: n.product_code || null,
               sku: n.sku,
               barcode: n.barcode,
-              category_id: n.category_id,
-              subcategory_id: n.subcategory_id ?? null,
+              category_id: commitCategoryId,
+              subcategory_id: await resolveSubcategoryForParent(commitCategoryId),
               product_group_id: resolvedGroup?.id ?? null,
               brand: resolvedGroup?.name ?? n.brand,
               unit: n.unit,

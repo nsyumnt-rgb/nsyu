@@ -7,6 +7,7 @@ import sequelize from "../config/database";
 import { signAccessToken, signRefreshToken, verifyRefreshToken, refreshExpiryDate } from "../utils/jwt";
 import { seedOwnerDefaults } from "../utils/seed";
 import { ensureDefaultMobileCategories } from "../utils/mobileInventoryConfig";
+import { generateUniqueShopCode } from "../utils/shopCode";
 import { MODULES, SENSITIVE_FIELDS, toCanonicalModule } from "../config/permissions";
 
 /**
@@ -55,9 +56,11 @@ export async function registerOwner(req: Request, res: Response) {
     ? String(shopCode).trim().toUpperCase()
     : "";
   if (!cleanShopCode) {
-    const rawPrefix = cleanShopName.replace(/[^A-Za-z0-9]/g, "").substring(0, 4).toUpperCase();
-    const prefix = rawPrefix.length > 0 ? rawPrefix : "NSYU";
-    cleanShopCode = `${prefix}-${Math.floor(1000 + Math.random() * 9000)}`;
+    cleanShopCode = await generateUniqueShopCode({
+      ownerId: owner.id,
+      shopName: cleanShopName,
+      pincode: clean(req.body.pincode, 6),
+    });
   }
 
   // Seller application details from the "Sell on NSYU" form, kept with the

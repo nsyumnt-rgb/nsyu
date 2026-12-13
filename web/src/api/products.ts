@@ -307,6 +307,8 @@ export interface ValidatedImportRow {
     product_code?: string | null;
     category_id: number | null;
     category_name: string;
+    subcategory_id?: number | null;
+    subcategory_name?: string | null;
     brand?: string;
     barcode?: string;
     unit: string;

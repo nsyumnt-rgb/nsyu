@@ -652,7 +652,12 @@ export default function ProductImportWizardModal({ open, onClose, onSuccess, cat
                           <div>{row.normalized.name || "—"}</div>
                         </td>
                         <td className="p-2.5 font-mono">{row.normalized.sku || "Empty"}</td>
-                        <td className="p-2.5">{row.normalized.category_name || "—"}</td>
+                        <td className="p-2.5">
+                          <div>{row.normalized.category_name || "—"}</div>
+                          {row.normalized.subcategory_name && (
+                            <div className="text-[10px] text-indigo-700 font-semibold">↳ {row.normalized.subcategory_name}</div>
+                          )}
+                        </td>
                         <td className="p-2.5 text-right tabular">₹{row.normalized.purchase_price}</td>
                         <td className="p-2.5 text-right tabular font-bold">₹{row.normalized.selling_price}</td>
                         <td className="p-2.5 text-center tabular">

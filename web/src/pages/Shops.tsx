@@ -10,7 +10,7 @@ function ShopsInner() {
   const [shops, setShops] = useState<Shop[]>([]);
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
-  const [form, setForm] = useState({ name: "", code: "", address: "", phone: "", email: "" });
+  const [form, setForm] = useState({ name: "", code: "", pincode: "", address: "", phone: "", email: "" });
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -28,8 +28,15 @@ function ShopsInner() {
     setSaving(true);
     setError(null);
     try {
-      await createShop(form);
-      setForm({ name: "", code: "", address: "", phone: "", email: "" });
+      await createShop({
+        name: form.name,
+        code: form.code.trim() || undefined,
+        pincode: form.pincode.trim() || undefined,
+        address: form.address,
+        phone: form.phone,
+        email: form.email,
+      } as any);
+      setForm({ name: "", code: "", pincode: "", address: "", phone: "", email: "" });
       setShowForm(false);
       load();
     } catch (err) {
@@ -60,13 +67,23 @@ function ShopsInner() {
             <input required className="input" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
           </div>
           <div>
-            <label className="label">Shop code</label>
+            <label className="label">Shop code (optional)</label>
             <input
-              required
               className="input font-mono"
-              placeholder="e.g. MAIN01"
+              placeholder="Auto: SHOPNAME-PINCODE"
               value={form.code}
               onChange={(e) => setForm({ ...form, code: e.target.value.toUpperCase() })}
+            />
+          </div>
+          <div>
+            <label className="label">Pincode</label>
+            <input
+              className="input font-mono"
+              maxLength={6}
+              inputMode="numeric"
+              placeholder="e.g. 226001"
+              value={form.pincode}
+              onChange={(e) => setForm({ ...form, pincode: e.target.value.replace(/\D/g, "").slice(0, 6) })}
             />
           </div>
           <div>

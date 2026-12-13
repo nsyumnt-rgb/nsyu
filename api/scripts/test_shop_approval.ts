@@ -50,7 +50,7 @@ async function main() {
   });
 
   console.log("1. Shop Registration and Status");
-  // 1. Owner registers a new business account
+  // 1. Owner registers a new business account with shopName + pincode
   const regRes = await fetch(`${base}/auth/register`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -59,10 +59,12 @@ async function main() {
       email: "ramesh@test.local",
       password: "Password123!",
       shopName: "Sharma Superstore",
+      pincode: "226001",
     }),
   });
   const regJson = await regRes.json();
   check("new owner registration returns 201", regRes.status === 201, regJson);
+  check("shop code uses shop name + pincode", regJson.data?.shop?.code === "SHARMASUPERSTORE-226001", regJson.data?.shop?.code);
   check("registration mentions pending admin approval", regJson.message?.includes("approval"), regJson);
 
   const newShop = await Shop.findOne({ where: { owner_id: regJson.data?.owner?.id } });

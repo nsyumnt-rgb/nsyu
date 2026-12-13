@@ -234,7 +234,10 @@ async function run() {
     check("TC6: Invalid numeric text flagged", rows.some((r: any) => r.errors.join(" ").includes("Invalid Purchase Price")));
     check("TC7: Negative stock flagged", rows.some((r: any) => r.errors.join(" ").includes("Stock quantity cannot be negative")));
     check("Decimal precision check rejects 2.5 for PCS", rows.some((r: any) => r.errors.join(" ").includes("allows at most 0 decimal")));
-    check("TC8: Unknown & inactive categories flagged", rows.some((r: any) => r.errors.join(" ").includes("Category not found")) && rows.some((r: any) => r.errors.join(" ").includes("is inactive")));
+    check("TC8: Inactive categories flagged while new category queued for auto-creation",
+      rows.some((r: any) => r.errors.join(" ").includes("is inactive")) &&
+      rows.some((r: any) => r.normalized.sku === "UC-001" && r.status === "valid" && r.warnings.join(" ").includes("will be created"))
+    );
     const injRow = rows.find((r: any) => r.normalized.sku === "INJ-001");
     check("Formula injection stripped from text", injRow && !injRow.normalized.name.startsWith("="), injRow?.normalized?.name);
 
@@ -246,7 +249,7 @@ async function run() {
       confirmOverwrite: false,
       preview: badPreview.json.data,
     });
-    check("Safe commit inserts ONLY valid rows (3) and skips invalid/duplicates", commitBad.status === 200 && commitBad.json.data.inserted === 3 && commitBad.json.data.failed === 7 && commitBad.json.data.duplicate === 1, commitBad.json?.data);
+    check("Safe commit inserts ONLY valid rows (4) and skips invalid/duplicates", commitBad.status === 200 && commitBad.json.data.inserted === 4 && commitBad.json.data.failed === 6 && commitBad.json.data.duplicate === 1, commitBad.json?.data);
 
     // TC19: Import History & Downloadable Error Report
     const histRes = await callJson("GET", "/products/import/history", tokOwner);
@@ -256,7 +259,7 @@ async function run() {
     });
     const errWb = xlsx.read(Buffer.from(await errDl.arrayBuffer()), { type: "buffer" });
     const errSheetRows = xlsx.utils.sheet_to_json(errWb.Sheets["Error Report"]);
-    check("TC19: Downloadable Excel error report contains failed rows & reasons", errDl.status === 200 && errSheetRows.length === 8, errSheetRows.length);
+    check("TC19: Downloadable Excel error report contains failed rows & reasons", errDl.status === 200 && errSheetRows.length === 7, errSheetRows.length);
 
     // TC13: Retry after fixing errors
     const fixedBuf = buildXlsxBuffer(badHeaders, [
@@ -401,6 +404,66 @@ async function run() {
       }
     }
     check("TC17: DB Integrity — Every product's InventoryTransaction ledger sum equals ProductStock.current_stock", integrityOk);
+
+    console.log("\n=== 8. Categories & Subcategories CRUD + Excel Auto-Creation ===");
+    const catListAfterBad = await callJson("GET", "/categories", tokOwner);
+    const autoCreatedCat = catListAfterBad.json.data.find((c: any) => c.name === "Refrigerator");
+    check("Excel import auto-created missing category Refrigerator", Boolean(autoCreatedCat));
+
+    const chargerCat = catListAfterBad.json.data.find((c: any) => c.name === "Charger");
+    const subCreate = await callJson("POST", "/categories/subcategories", tokOwner, {
+      categoryId: chargerCat.id,
+      name: "Fast Adapters",
+    });
+    check("Create Subcategory returns 201", subCreate.status === 201 && subCreate.json.data.name === "Fast Adapters");
+    const subId = subCreate.json.data.id;
+
+    const subDup = await callJson("POST", "/categories/subcategories", tokOwner, {
+      categoryId: chargerCat.id,
+      name: "fast adapters",
+    });
+    check("Duplicate Subcategory rejected with 409", subDup.status === 409);
+
+    const subEdit = await callJson("PUT", `/categories/subcategories/${subId}`, tokOwner, {
+      name: "GaN Chargers",
+    });
+    check("Rename Subcategory via PUT succeeds", subEdit.status === 200 && subEdit.json.data.name === "GaN Chargers");
+
+    const subToggle = await callJson("PATCH", `/categories/subcategories/${subId}/status`, tokOwner, {
+      status: "inactive",
+    });
+    check("Toggle Subcategory status to inactive succeeds", subToggle.status === 200 && subToggle.json.data.status === "inactive");
+
+    const subImportBuf = buildXlsxBuffer(
+      ["Product Name", "SKU", "Category", "Subcategory", "Purchase Price", "Selling Price"],
+      [["Universal LCD Flex", "FLX-SUB-01", "Spare Parts", "LCD Flex", 95, 199]]
+    );
+    const subVal = await callFile("/products/import/validate", tokOwner, subImportBuf, "subcats.xlsx");
+    const subCommit = await callJson("POST", "/products/import/commit", tokOwner, {
+      filename: "subcats.xlsx",
+      fileFormat: "xlsx",
+      importMode: "create_only",
+      confirmOverwrite: false,
+      preview: subVal.json.data,
+    });
+    check("Excel import with new Category + Subcategory commits cleanly", subCommit.status === 200 && subCommit.json.data.inserted === 1);
+
+    const catsAfterSubImport = await callJson("GET", "/categories", tokOwner);
+    const spareCat = catsAfterSubImport.json.data.find((c: any) => c.name === "Spare Parts");
+    const lcdFlexSub = spareCat?.subcategories?.find((s: any) => s.name === "LCD Flex");
+    check("Excel import auto-created Spare Parts category and LCD Flex subcategory", Boolean(spareCat && lcdFlexSub));
+
+    const filteredBySub = await callJson("GET", `/products?subcategoryId=${lcdFlexSub.id}`, tokOwner);
+    check(
+      "Product listing filters by subcategoryId",
+      filteredBySub.status === 200 &&
+        filteredBySub.json.data.length === 1 &&
+        filteredBySub.json.data[0].sku === "FLX-SUB-01" &&
+        filteredBySub.json.data[0].subcategory?.name === "LCD Flex"
+    );
+
+    const subDel = await callJson("DELETE", `/categories/subcategories/${lcdFlexSub.id}`, tokOwner);
+    check("Delete Subcategory succeeds and unassigns products safely", subDel.status === 200);
 
     console.log(`\nSummary: ${passed} passed, ${failed} failed`);
     if (failed > 0) process.exitCode = 1;

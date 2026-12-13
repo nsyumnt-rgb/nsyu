@@ -10,6 +10,8 @@ import {
   deleteCategory,
   setCategoryStatus,
   createSubcategory,
+  updateSubcategory,
+  deleteSubcategory,
   setSubcategoryStatus,
   seedMobileCategories,
 } from "../controllers/categoryController";
@@ -27,6 +29,8 @@ router.delete("/:categoryId", requirePermission("products", "delete"), deleteCat
 router.patch("/:categoryId/status", requirePermission("products", "edit"), setCategoryStatus);
 
 router.post("/subcategories", requirePermission("products", "create"), createSubcategory);
+router.put("/subcategories/:subcategoryId", requirePermission("products", "edit"), updateSubcategory);
+router.delete("/subcategories/:subcategoryId", requirePermission("products", "delete"), deleteSubcategory);
 router.patch("/subcategories/:subcategoryId/status", requirePermission("products", "edit"), setSubcategoryStatus);
 
 export default router;
