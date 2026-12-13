@@ -2023,7 +2023,7 @@ export default function Inventory({
 
         {/* Main Inventory Table (Compact High-Density Desktop Fit) */}
         <div className="hidden md:block bg-white rounded-2xl border border-slate-200 overflow-x-auto shadow-xs">
-          <table className="w-full text-left text-[11px]">
+          <table className="w-full text-left text-[11px] [&_th]:!px-1 [&_td]:!px-1">
             <thead className="bg-[#064E3B] text-white font-bold uppercase text-[9.5px] tracking-wide whitespace-nowrap">
               <tr>
                 <th className="pl-2 pr-1 py-2 w-6 text-center">
@@ -2078,9 +2078,9 @@ export default function Inventory({
                 <th className="px-1.5 py-2 text-right w-16">Live</th>
                 <th className="px-1.5 py-2 text-right w-14">Margin</th>
                 <th className="px-1.5 py-2 text-right w-16">Value</th>
-                <th className="px-1.5 py-2 w-36 max-w-[150px]">Product</th>
-                <th className="px-1 py-2 text-center w-11">Cat</th>
-                <th className="px-1.5 py-2 w-20 max-w-[84px]">Subcat</th>
+                <th className="px-1 py-2 w-32 max-w-[130px]">Product</th>
+                <th className="px-1 py-2 text-center w-10">Cat</th>
+                <th className="px-1 py-2 w-16 max-w-[74px]">Subcat</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -2276,7 +2276,7 @@ export default function Inventory({
                       </td>
 
                       {/* Company */}
-                      <td className="px-1.5 py-2 max-w-[90px]">
+                      <td className="px-1 py-2 max-w-[100px] whitespace-nowrap">
                         {isEditing ? (
                           <input
                             type="text"
@@ -2286,24 +2286,31 @@ export default function Inventory({
                             title="Comma-separated companies (e.g. Oppo, Vivo, Realme)"
                             className="w-20 px-1 py-1 text-[11px] font-semibold bg-white border border-emerald-400 rounded-lg outline-none"
                           />
-                        ) : splitCommaTags(getProductCompany(p)).length > 0 ? (
-                          <div className="flex flex-wrap gap-0.5 max-w-[88px]" title={getProductCompany(p)}>
-                            {splitCommaTags(getProductCompany(p)).map((comp) => (
-                              <span
-                                key={comp}
-                                className="px-1 py-px rounded bg-slate-100 text-slate-800 text-[9.5px] font-semibold border border-slate-200/70 truncate max-w-[84px]"
-                              >
-                                {comp}
-                              </span>
-                            ))}
-                          </div>
-                        ) : (
-                          <span className="text-slate-400">—</span>
-                        )}
+                        ) : (() => {
+                          const compTags = splitCommaTags(getProductCompany(p));
+                          if (compTags.length === 0) return <span className="text-slate-400">—</span>;
+                          return (
+                            <div className="inline-flex items-center gap-0.5 max-w-[96px]" title={compTags.join(", ")}>
+                              {compTags.slice(0, 2).map((comp) => (
+                                <span
+                                  key={comp}
+                                  className="px-1 py-px rounded bg-slate-100 text-slate-800 text-[9.5px] font-semibold border border-slate-200/70 truncate max-w-[44px]"
+                                >
+                                  {comp}
+                                </span>
+                              ))}
+                              {compTags.length > 2 && (
+                                <span className="px-1 py-px rounded bg-slate-200/80 text-slate-700 text-[9px] font-bold shrink-0">
+                                  +{compTags.length - 2}
+                                </span>
+                              )}
+                            </div>
+                          );
+                        })()}
                       </td>
 
                       {/* Model */}
-                      <td className="px-1.5 py-2 max-w-[92px]">
+                      <td className="px-1 py-2 max-w-[104px] whitespace-nowrap">
                         {isEditing ? (
                           <input
                             type="text"
@@ -2313,20 +2320,27 @@ export default function Inventory({
                             title="Comma-separated models (e.g. OPP11, Vivo11, RE112)"
                             className="w-20 px-1 py-1 text-[11px] font-semibold bg-white border border-emerald-400 rounded-lg outline-none"
                           />
-                        ) : splitCommaTags(getProductModel(p)).length > 0 ? (
-                          <div className="flex flex-wrap gap-0.5 max-w-[90px]" title={getProductModel(p)}>
-                            {splitCommaTags(getProductModel(p)).map((mod) => (
-                              <span
-                                key={mod}
-                                className="px-1 py-px rounded bg-emerald-50 text-emerald-900 text-[9.5px] font-semibold border border-emerald-200/70 truncate max-w-[86px]"
-                              >
-                                {mod}
-                              </span>
-                            ))}
-                          </div>
-                        ) : (
-                          <span className="text-slate-400">—</span>
-                        )}
+                        ) : (() => {
+                          const modTags = splitCommaTags(getProductModel(p));
+                          if (modTags.length === 0) return <span className="text-slate-400">—</span>;
+                          return (
+                            <div className="inline-flex items-center gap-0.5 max-w-[100px]" title={modTags.join(", ")}>
+                              {modTags.slice(0, 2).map((mod) => (
+                                <span
+                                  key={mod}
+                                  className="px-1 py-px rounded bg-emerald-50 text-emerald-900 text-[9.5px] font-semibold border border-emerald-200/70 truncate max-w-[44px]"
+                                >
+                                  {mod}
+                                </span>
+                              ))}
+                              {modTags.length > 2 && (
+                                <span className="px-1 py-px rounded bg-emerald-100 text-emerald-800 text-[9px] font-bold border border-emerald-300/70 shrink-0">
+                                  +{modTags.length - 2}
+                                </span>
+                              )}
+                            </div>
+                          );
+                        })()}
                       </td>
 
                       {/* Purchase Price */}
@@ -2522,7 +2536,7 @@ export default function Inventory({
                       </td>
 
                       {/* Product Image & Name */}
-                      <td className="px-1.5 py-2 w-36 max-w-[150px]">
+                      <td className="px-1 py-2 w-32 max-w-[130px]">
                         <div className="flex items-center gap-1.5 min-w-0">
                           <div
                             onClick={() => {

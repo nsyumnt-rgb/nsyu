@@ -12,6 +12,7 @@ import { useAuthStore } from "../store/authStore";
 import RequireModule from "../components/RequireModule";
 import ProductItemIcon from "../components/ProductItemIcon";
 import ViewProductItemModal from "../components/ViewProductItemModal";
+import { MultiSelectFilterDropdown } from "../components/MultiSelectFilterDropdown";
 import type { Product, Sale } from "../types";
 import Cart from "./Cart";
 import ReceivePaymentModal from "../components/ReceivePaymentModal";
@@ -72,11 +73,35 @@ function BillingInner() {
   const [searchQuery, setSearchQuery] = useState("");
   const [category, setCategory] = useState("all");
   const [subcategory, setSubcategory] = useState("all");
-  const [companyFilter, setCompanyFilter] = useState("all");
+  const [selectedCompanies, setSelectedCompanies] = useState<string[]>([]);
+  const [selectedModels, setSelectedModels] = useState<string[]>([]);
   const [boxFilter, setBoxFilter] = useState("all");
   const [rackFilter, setRackFilter] = useState("all");
   const [showFilter, setShowFilter] = useState<"all" | "both" | "pos">("all");
   const searchRef = useRef<HTMLInputElement>(null);
+
+  const getProductCompanies = (p: any): string[] => {
+    const raw = String(p?.category_attributes?.company || p?.brand || p?.category_attributes?.brand || "");
+    return raw.split(",").map((s) => s.trim()).filter(Boolean);
+  };
+
+  const getProductModels = (p: any): string[] => {
+    const raw = String(p?.category_attributes?.model || p?.model || "");
+    const compat = Array.isArray(p?.compatibleModels)
+      ? p.compatibleModels.map((m: any) => String(m?.name || "").trim()).filter(Boolean)
+      : [];
+    const parts = [...raw.split(",").map((s) => s.trim()).filter(Boolean), ...compat];
+    const seen = new Set<string>();
+    const out: string[] = [];
+    for (const part of parts) {
+      const k = part.toLowerCase();
+      if (!seen.has(k)) {
+        seen.add(k);
+        out.push(part);
+      }
+    }
+    return out;
+  };
 
   const getProductBox = (p: any): string =>
     String(
@@ -379,81 +404,112 @@ function BillingInner() {
     )
   ).sort((a, b) => a.localeCompare(b));
 
-  const companies = useMemo(() => {
-    const map = new Map<string, string>();
+  const companyOptions = useMemo(() => {
+    const map = new Map<string, { value: string; label: string; count: number }>();
     for (const p of products) {
       if (category !== "all" && p.category?.name !== category) continue;
       if (subcategory !== "all" && p.subcategory?.name !== subcategory) continue;
-      const raw = String(p.category_attributes?.company || p.brand || p.category_attributes?.brand || "");
-      for (const part of raw.split(",").map((s) => s.trim()).filter(Boolean)) {
+      for (const part of getProductCompanies(p)) {
         const key = part.toLowerCase();
-        if (!map.has(key)) map.set(key, part);
+        const cur = map.get(key);
+        if (cur) cur.count += 1;
+        else map.set(key, { value: part, label: part, count: 1 });
       }
     }
-    return Array.from(map.values()).sort((a, b) => a.localeCompare(b));
+    return Array.from(map.values()).sort((a, b) => a.label.localeCompare(b.label));
   }, [products, category, subcategory]);
+
+  const modelOptions = useMemo(() => {
+    const map = new Map<string, { value: string; label: string; count: number }>();
+    const compSet = new Set(selectedCompanies.map((c) => c.toLowerCase()));
+    for (const p of products) {
+      if (category !== "all" && p.category?.name !== category) continue;
+      if (subcategory !== "all" && p.subcategory?.name !== subcategory) continue;
+      if (compSet.size > 0) {
+        const pComps = getProductCompanies(p).map((c) => c.toLowerCase());
+        if (!pComps.some((c) => compSet.has(c))) continue;
+      }
+      for (const mod of getProductModels(p)) {
+        const key = mod.toLowerCase();
+        const cur = map.get(key);
+        if (cur) cur.count += 1;
+        else map.set(key, { value: mod, label: mod, count: 1 });
+      }
+    }
+    return Array.from(map.values()).sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true }));
+  }, [products, category, subcategory, selectedCompanies]);
 
   const boxes = useMemo(() => {
     const map = new Map<string, string>();
+    const compSet = new Set(selectedCompanies.map((c) => c.toLowerCase()));
+    const modSet = new Set(selectedModels.map((m) => m.toLowerCase()));
     for (const p of products) {
       if (category !== "all" && p.category?.name !== category) continue;
       if (subcategory !== "all" && p.subcategory?.name !== subcategory) continue;
-      if (companyFilter !== "all") {
-        const raw = String(p.category_attributes?.company || p.brand || p.category_attributes?.brand || "");
-        const tags = raw.split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
-        if (!tags.includes(companyFilter.toLowerCase())) continue;
-      }
+      if (compSet.size > 0 && !getProductCompanies(p).some((c) => compSet.has(c.toLowerCase()))) continue;
+      if (modSet.size > 0 && !getProductModels(p).some((m) => modSet.has(m.toLowerCase()))) continue;
       const b = getProductBox(p);
       if (b && !map.has(b.toLowerCase())) map.set(b.toLowerCase(), b);
     }
     return Array.from(map.values()).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
-  }, [products, category, subcategory, companyFilter]);
+  }, [products, category, subcategory, selectedCompanies, selectedModels]);
 
   const racks = useMemo(() => {
     const map = new Map<string, string>();
+    const compSet = new Set(selectedCompanies.map((c) => c.toLowerCase()));
+    const modSet = new Set(selectedModels.map((m) => m.toLowerCase()));
     for (const p of products) {
       if (category !== "all" && p.category?.name !== category) continue;
       if (subcategory !== "all" && p.subcategory?.name !== subcategory) continue;
-      if (companyFilter !== "all") {
-        const raw = String(p.category_attributes?.company || p.brand || p.category_attributes?.brand || "");
-        const tags = raw.split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
-        if (!tags.includes(companyFilter.toLowerCase())) continue;
-      }
+      if (compSet.size > 0 && !getProductCompanies(p).some((c) => compSet.has(c.toLowerCase()))) continue;
+      if (modSet.size > 0 && !getProductModels(p).some((m) => modSet.has(m.toLowerCase()))) continue;
       const b = getProductBox(p);
       if (boxFilter !== "all" && b.toLowerCase() !== boxFilter.toLowerCase()) continue;
       const r = getProductRack(p);
       if (r && !map.has(r.toLowerCase())) map.set(r.toLowerCase(), r);
     }
     return Array.from(map.values()).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
-  }, [products, category, subcategory, companyFilter, boxFilter]);
+  }, [products, category, subcategory, selectedCompanies, selectedModels, boxFilter]);
 
   const q = searchQuery.trim().toLowerCase();
+  const qTerms = q.includes(",")
+    ? q.split(",").map((t) => t.trim()).filter(Boolean)
+    : q
+    ? [q]
+    : [];
+
   const filteredProducts = products.filter((p) => {
     if (category !== "all" && p.category?.name !== category) return false;
     if (subcategory !== "all" && p.subcategory?.name !== subcategory) return false;
-    if (companyFilter !== "all") {
-      const raw = String(p.category_attributes?.company || p.brand || p.category_attributes?.brand || "");
-      const tags = raw.split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
-      if (!tags.includes(companyFilter.toLowerCase())) return false;
+    if (selectedCompanies.length > 0) {
+      const compSet = new Set(selectedCompanies.map((c) => c.toLowerCase()));
+      if (!getProductCompanies(p).some((c) => compSet.has(c.toLowerCase()))) return false;
+    }
+    if (selectedModels.length > 0) {
+      const modSet = new Set(selectedModels.map((m) => m.toLowerCase()));
+      if (!getProductModels(p).some((m) => modSet.has(m.toLowerCase()))) return false;
     }
     if (boxFilter !== "all" && getProductBox(p).toLowerCase() !== boxFilter.toLowerCase()) return false;
     if (rackFilter !== "all" && getProductRack(p).toLowerCase() !== rackFilter.toLowerCase()) return false;
     if (showFilter !== "all" && (p.visibility || "both") !== showFilter) return false;
-    if (!q) return true;
+    if (qTerms.length === 0) return true;
     const boxVal = getProductBox(p).toLowerCase();
     const rackVal = getProductRack(p).toLowerCase();
-    return (
-      p.name.toLowerCase().includes(q) ||
-      p.sku.toLowerCase().includes(q) ||
-      String(p.barcode || "").toLowerCase().includes(q) ||
-      String(p.brand || "").toLowerCase().includes(q) ||
-      String(p.category?.name || "").toLowerCase().includes(q) ||
-      String(p.subcategory?.name || "").toLowerCase().includes(q) ||
-      String(p.category_attributes?.company || "").toLowerCase().includes(q) ||
-      String(p.category_attributes?.model || "").toLowerCase().includes(q) ||
-      boxVal.includes(q) ||
-      rackVal.includes(q)
-    );
+    const compsText = getProductCompanies(p).join(" ").toLowerCase();
+    const modsText = getProductModels(p).join(" ").toLowerCase();
+    const haystack = [
+      p.name.toLowerCase(),
+      p.sku.toLowerCase(),
+      String(p.barcode || "").toLowerCase(),
+      String(p.brand || "").toLowerCase(),
+      String(p.category?.name || "").toLowerCase(),
+      String(p.subcategory?.name || "").toLowerCase(),
+      compsText,
+      modsText,
+      boxVal,
+      rackVal,
+    ].join(" ");
+    return qTerms.some((term) => haystack.includes(term));
   });
 
   const qtyInCart = (id: number) => posItems.find((c) => c.product.id === id)?.quantity || 0;
@@ -637,7 +693,7 @@ function BillingInner() {
             <input
               ref={searchRef}
               type="text"
-              placeholder="Search product name, SKU, Box, Rack or barcode (Enter to quick add)…"
+              placeholder="Search name, SKU, Box, Rack, or multiple Companies / Models (e.g. Oppo, Vivo)…"
               className="input h-9 pl-9 text-[13px]"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
@@ -655,7 +711,8 @@ function BillingInner() {
               onChange={(e) => {
                 setCategory(e.target.value);
                 setSubcategory("all");
-                setCompanyFilter("all");
+                setSelectedCompanies([]);
+                setSelectedModels([]);
                 setBoxFilter("all");
                 setRackFilter("all");
               }}
@@ -675,7 +732,8 @@ function BillingInner() {
                 value={subcategory}
                 onChange={(e) => {
                   setSubcategory(e.target.value);
-                  setCompanyFilter("all");
+                  setSelectedCompanies([]);
+                  setSelectedModels([]);
                   setBoxFilter("all");
                   setRackFilter("all");
                 }}
@@ -688,22 +746,34 @@ function BillingInner() {
                 ))}
               </select>
             )}
-            {companies.length > 0 && (
-              <select
-                value={companyFilter}
-                onChange={(e) => {
-                  setCompanyFilter(e.target.value);
+            {companyOptions.length > 0 && (
+              <MultiSelectFilterDropdown
+                label="Companies"
+                placeholder="Search company…"
+                options={companyOptions}
+                selected={selectedCompanies}
+                onChange={(next) => {
+                  setSelectedCompanies(next);
+                  setSelectedModels([]);
                   setBoxFilter("all");
                   setRackFilter("all");
                 }}
-                className="input h-9 text-xs flex-1 lg:w-36 lg:flex-none font-semibold text-sky-900"
-                aria-label="Company"
-              >
-                <option value="all">All Companies</option>
-                {companies.map((comp) => (
-                  <option key={comp} value={comp}>{comp}</option>
-                ))}
-              </select>
+                tone="sky"
+              />
+            )}
+            {modelOptions.length > 0 && (
+              <MultiSelectFilterDropdown
+                label="Models"
+                placeholder="Search model…"
+                options={modelOptions}
+                selected={selectedModels}
+                onChange={(next) => {
+                  setSelectedModels(next);
+                  setBoxFilter("all");
+                  setRackFilter("all");
+                }}
+                tone="emerald"
+              />
             )}
             {boxes.length > 0 && (
               <select
@@ -749,6 +819,44 @@ function BillingInner() {
             </Link>
           </div>
         </div>
+
+        {(selectedCompanies.length > 0 || selectedModels.length > 0) && (
+          <div className="flex flex-wrap items-center gap-1.5 mt-2 pt-2 border-t border-slate-100 text-[11px]">
+            <span className="font-bold text-slate-400 uppercase tracking-wide mr-1">Active:</span>
+            {selectedCompanies.map((c) => (
+              <button
+                key={`cmp-${c}`}
+                type="button"
+                onClick={() => setSelectedCompanies((prev) => prev.filter((x) => x !== c))}
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-sky-50 border border-sky-200 text-sky-900 font-semibold hover:bg-sky-100 cursor-pointer"
+              >
+                <span>{c}</span>
+                <span className="text-sky-600">✕</span>
+              </button>
+            ))}
+            {selectedModels.map((m) => (
+              <button
+                key={`mod-${m}`}
+                type="button"
+                onClick={() => setSelectedModels((prev) => prev.filter((x) => x !== m))}
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-900 font-semibold hover:bg-emerald-100 cursor-pointer"
+              >
+                <span>{m}</span>
+                <span className="text-emerald-600">✕</span>
+              </button>
+            ))}
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedCompanies([]);
+                setSelectedModels([]);
+              }}
+              className="text-rose-600 font-bold hover:underline ml-1 cursor-pointer"
+            >
+              Clear selected
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Product Grid (Catalog-style Cards) */}
@@ -776,7 +884,8 @@ function BillingInner() {
                     setSearchQuery("");
                     setCategory("all");
                     setSubcategory("all");
-                    setCompanyFilter("all");
+                    setSelectedCompanies([]);
+                    setSelectedModels([]);
                     setBoxFilter("all");
                     setRackFilter("all");
                   }}
@@ -857,8 +966,8 @@ function BillingInner() {
                   {[p.sku, p.category?.name, p.subcategory?.name].filter(Boolean).join(" · ")}
                 </div>
 
-                {/* Box & Rack Location Badges */}
-                {(getProductBox(p) || getProductRack(p)) && (
+                {/* Box, Rack, Company & Model Tags */}
+                {(getProductBox(p) || getProductRack(p) || getProductCompanies(p).length > 0 || getProductModels(p).length > 0) && (
                   <div className="px-2.5 mt-1 flex flex-wrap items-center gap-1">
                     {getProductBox(p) && (
                       <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-amber-50 border border-amber-200/80 text-amber-800 text-[10px] font-bold">
@@ -869,6 +978,19 @@ function BillingInner() {
                       <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-sky-50 border border-sky-200/80 text-sky-800 text-[10px] font-bold">
                         Rack {getProductRack(p)}
                       </span>
+                    )}
+                    {getProductCompanies(p).slice(0, 2).map((comp) => (
+                      <span key={comp} className="inline-flex items-center px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200/80 text-slate-700 text-[10px] font-semibold truncate max-w-[78px]">
+                        {comp}
+                      </span>
+                    ))}
+                    {getProductModels(p).slice(0, 2).map((mod) => (
+                      <span key={mod} className="inline-flex items-center px-1.5 py-0.5 rounded bg-emerald-50 border border-emerald-200/80 text-emerald-800 text-[10px] font-semibold truncate max-w-[78px]">
+                        {mod}
+                      </span>
+                    ))}
+                    {getProductModels(p).length > 2 && (
+                      <span className="text-[10px] font-semibold text-emerald-700">+{getProductModels(p).length - 2}</span>
                     )}
                   </div>
                 )}
