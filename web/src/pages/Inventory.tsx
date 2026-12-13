@@ -85,6 +85,7 @@ type ExportColumnKey =
   | "show"
   | "stock"
   | "purchase_price"
+  | "margin_amount"
   | "selling_price"
   | "live_price"
   | "margin_percent"
@@ -108,6 +109,7 @@ const EXPORT_COLUMNS: Array<{
   { key: "show", label: "Show", wch: 10, group: "Core" },
   { key: "stock", label: "Stock", wch: 10, group: "Pricing & Stock" },
   { key: "purchase_price", label: "Purchase Price", wch: 14, group: "Pricing & Stock" },
+  { key: "margin_amount", label: "MRG", wch: 12, group: "Calculated" },
   { key: "selling_price", label: "Selling Price", wch: 14, group: "Pricing & Stock" },
   { key: "live_price", label: "Live Price", wch: 12, group: "Pricing & Stock" },
   { key: "margin_percent", label: "Margin (%)", wch: 12, group: "Calculated" },
@@ -151,6 +153,7 @@ interface InlineEditDraft {
   company: string;
   model: string;
   purchasePrice: string;
+  marginAmount: string;
   sellingPrice: string;
   livePrice: string;
   marginPercent: string;
@@ -720,6 +723,7 @@ export default function Inventory({
     const lp = p.live_price ? String(p.live_price) : "";
     const currentStock = getProductStock(p);
     const margin = sp > 0 ? (((sp - pp) / sp) * 100).toFixed(1) : "0.0";
+    const mrgAmt = (sp - pp).toFixed(2);
 
     setEditingRowId(p.id);
     setInlineDraft({
@@ -731,6 +735,7 @@ export default function Inventory({
       company: getProductCompany(p),
       model: getProductModel(p),
       purchasePrice: String(pp),
+      marginAmount: mrgAmt,
       sellingPrice: String(sp),
       livePrice: lp,
       marginPercent: margin,
@@ -747,6 +752,7 @@ export default function Inventory({
   function handleDraftChange(
     field:
       | "purchasePrice"
+      | "marginAmount"
       | "sellingPrice"
       | "livePrice"
       | "marginPercent"
@@ -766,18 +772,33 @@ export default function Inventory({
       const newPp = Math.max(0, Number(value) || 0);
       const sp = Math.max(0, Number(inlineDraft.sellingPrice) || 0);
       const newMargin = sp > 0 ? (((sp - newPp) / sp) * 100).toFixed(1) : "0.0";
+      const newMrgAmt = (sp - newPp).toFixed(2);
       setInlineDraft({
         ...inlineDraft,
         purchasePrice: value,
+        marginAmount: newMrgAmt,
+        marginPercent: newMargin,
+      });
+    } else if (field === "marginAmount") {
+      const pp = Math.max(0, Number(inlineDraft.purchasePrice) || 0);
+      const mrg = Number(value) || 0;
+      const newSp = Math.max(0, pp + mrg);
+      const newMargin = newSp > 0 ? (((newSp - pp) / newSp) * 100).toFixed(1) : "0.0";
+      setInlineDraft({
+        ...inlineDraft,
+        marginAmount: value,
+        sellingPrice: newSp.toFixed(2),
         marginPercent: newMargin,
       });
     } else if (field === "sellingPrice") {
       const pp = Math.max(0, Number(inlineDraft.purchasePrice) || 0);
       const newSp = Math.max(0, Number(value) || 0);
       const newMargin = newSp > 0 ? (((newSp - pp) / newSp) * 100).toFixed(1) : "0.0";
+      const newMrgAmt = (newSp - pp).toFixed(2);
       setInlineDraft({
         ...inlineDraft,
         sellingPrice: value,
+        marginAmount: newMrgAmt,
         marginPercent: newMargin,
       });
     } else if (field === "marginPercent") {
@@ -788,10 +809,12 @@ export default function Inventory({
         targetMargin < 100 && pp > 0
           ? (pp / (1 - targetMargin / 100)).toFixed(2)
           : inlineDraft.sellingPrice;
+      const calculatedMrgAmt = ((Number(calculatedSp) || 0) - pp).toFixed(2);
       setInlineDraft({
         ...inlineDraft,
         marginPercent: value,
         sellingPrice: calculatedSp,
+        marginAmount: calculatedMrgAmt,
       });
     } else if (field === "categoryId") {
       const nextCatId = value ? Number(value) : null;
@@ -1409,6 +1432,8 @@ export default function Inventory({
             return s;
           case "purchase_price":
             return pp;
+          case "margin_amount":
+            return Number((sp - pp).toFixed(2));
           case "selling_price":
             return sp;
           case "live_price":
@@ -2020,6 +2045,7 @@ export default function Inventory({
                 <th className="px-1.5 py-2 w-20 max-w-[90px]">Company</th>
                 <th className="px-1.5 py-2 w-20 max-w-[92px]">Model</th>
                 <th className="px-1.5 py-2 text-right w-16">Purchase</th>
+                <th className="px-1.5 py-2 text-right w-16" title="Margin Amount in ₹ (Selling − Purchase)">MRG</th>
                 <th className="px-1.5 py-2 text-right w-16">Selling</th>
                 {/* Arrow Header: Copy Selling Price to Live Price */}
                 <th className="px-0.5 py-1.5 text-center w-7">
@@ -2060,7 +2086,7 @@ export default function Inventory({
             <tbody className="divide-y divide-slate-100">
               {paginatedProducts.length === 0 ? (
                 <tr>
-                  <td colSpan={18} className="p-12 text-center text-slate-400">
+                  <td colSpan={19} className="p-12 text-center text-slate-400">
                     No products match the selected inventory filter.
                   </td>
                 </tr>
@@ -2070,6 +2096,7 @@ export default function Inventory({
                   const stock = getProductStock(p);
                   const purchasePrice = Number(p.purchase_price || 0);
                   const sellingPrice = Number(p.selling_price || 0);
+                  const marginAmount = sellingPrice - purchasePrice;
                   const stockValue = Math.max(0, stock) * purchasePrice;
                   const coverImg = (
                     p.images?.find((i) => i.is_primary) || p.images?.[0]
@@ -2321,6 +2348,37 @@ export default function Inventory({
                         ) : (
                           <span className="font-medium text-slate-700">
                             {formatINR(purchasePrice)}
+                          </span>
+                        )}
+                      </td>
+
+                      {/* MRG (Margin Amount in ₹ = Selling - Purchase) */}
+                      <td className="px-1.5 py-2 text-right whitespace-nowrap tabular">
+                        {isEditing ? (
+                          <div className="flex items-center justify-end">
+                            <span className="text-slate-400 text-[10px] mr-0.5 font-bold">₹</span>
+                            <input
+                              type="number"
+                              step="0.01"
+                              value={inlineDraft.marginAmount}
+                              onChange={(e) =>
+                                handleDraftChange("marginAmount", e.target.value)
+                              }
+                              className="w-14 px-1 py-0.5 text-right font-bold text-[11px] bg-amber-50 border border-amber-400 text-amber-900 rounded-lg focus:ring-2 focus:ring-amber-500 outline-none"
+                              title="Edit MRG (₹) to auto-calculate Selling Price"
+                            />
+                          </div>
+                        ) : (
+                          <span
+                            className={`font-bold tabular ${
+                              marginAmount > 0
+                                ? "text-emerald-700"
+                                : marginAmount < 0
+                                ? "text-rose-600"
+                                : "text-slate-400"
+                            }`}
+                          >
+                            {formatINR(marginAmount)}
                           </span>
                         )}
                       </td>
@@ -2698,11 +2756,15 @@ export default function Inventory({
                     </div>
                   </div>
 
-                  {/* Pricing Row: Purchase, Selling, Live Price, Margin */}
-                  <div className="grid grid-cols-3 gap-2 pt-1 border-t border-slate-100 text-center">
+                  {/* Pricing Row: Purchase, MRG, Selling, Margin % */}
+                  <div className="grid grid-cols-4 gap-1.5 pt-1 border-t border-slate-100 text-center">
                     <div className="p-1.5 rounded-lg bg-slate-50">
                       <div className="text-[10px] text-slate-400 font-semibold uppercase">Purchase</div>
                       <div className="text-xs font-bold text-slate-700 tabular">{formatINR(pp)}</div>
+                    </div>
+                    <div className="p-1.5 rounded-lg bg-teal-50/70 border border-teal-100/80">
+                      <div className="text-[10px] text-teal-800 font-semibold uppercase">MRG</div>
+                      <div className={`text-xs font-bold tabular ${sp - pp >= 0 ? "text-teal-900" : "text-rose-700"}`}>{formatINR(sp - pp)}</div>
                     </div>
                     <div className="p-1.5 rounded-lg bg-emerald-50/70 border border-emerald-100/80">
                       <div className="text-[10px] text-emerald-800 font-semibold uppercase">Selling</div>
