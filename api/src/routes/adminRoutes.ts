@@ -41,6 +41,7 @@ import {
   updateAdminPlatformSettings,
   changeAdminPassword,
   getAdminPlans,
+  seedAdminPlans,
   createAdminPlan,
   updateAdminPlan,
   getAdminSubscriptions,
@@ -122,6 +123,7 @@ router.patch("/me/password", changeAdminPassword);
 
 // Subscriptions & Billing
 router.get("/plans", getAdminPlans);
+router.post("/plans/seed-defaults", seedAdminPlans);
 router.post("/plans", createAdminPlan);
 router.put("/plans/:id", updateAdminPlan);
 router.get("/subscriptions", getAdminSubscriptions);

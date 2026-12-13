@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import {
   fetchAdminPlans,
+  seedAdminPlans,
   createAdminPlan,
   updateAdminPlan,
   fetchAdminSubscriptions,
@@ -42,19 +43,20 @@ export default function AdminSubscriptions() {
           { key: "payments", label: "Payments" },
         ]}
       />
-      {tab === "shops" && <ShopsTab plans={plans} onChanged={loadPlans} />}
+      {tab === "shops" && <ShopsTab plans={plans} onChanged={loadPlans} onOpenPlans={() => setParams({ tab: "plans" })} />}
       {tab === "plans" && <PlansTab plans={plans} reload={loadPlans} />}
       {tab === "payments" && <PaymentsTab />}
     </div>
   );
 }
 
-function ShopsTab({ plans, onChanged }: { plans: SubscriptionPlan[]; onChanged: () => void }) {
+function ShopsTab({ plans, onChanged, onOpenPlans }: { plans: SubscriptionPlan[]; onChanged: () => void; onOpenPlans: () => void }) {
   const [rows, setRows] = useState<ShopSubscriptionRow[]>([]);
   const [summary, setSummary] = useState<Record<string, number>>({});
   const [q, setQ] = useState("");
   const [filter, setFilter] = useState("");
   const [loading, setLoading] = useState(true);
+  const [seedingPlans, setSeedingPlans] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const [assign, setAssign] = useState<ShopSubscriptionRow | null>(null);
@@ -107,7 +109,38 @@ function ShopsTab({ plans, onChanged }: { plans: SubscriptionPlan[]; onChanged: 
         ))}
       </div>
       <input className="input h-10 text-sm bg-white w-full sm:w-72" placeholder="Find shop or owner" value={q} onChange={(e) => setQ(e.target.value)} />
-      {plans.filter((p) => p.is_active).length === 0 && <Notice kind="error">Create a plan in the Plans tab before putting shops on a plan.</Notice>}
+      {plans.filter((p) => p.is_active).length === 0 && (
+        <div className="rounded-xl border border-amber-300 bg-amber-50 p-3.5 flex flex-wrap items-center justify-between gap-3">
+          <div className="text-xs font-semibold text-amber-950">
+            No active plans yet. Create a plan in the Plans tab or load the 3 starter plans before putting shops on a plan.
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              disabled={seedingPlans}
+              onClick={async () => {
+                setSeedingPlans(true);
+                setError(null);
+                try {
+                  const res = await seedAdminPlans();
+                  setMsg(res.data?.message || "Starter plans created.");
+                  onChanged();
+                } catch (err) {
+                  setError(apiError(err, "Could not create starter plans"));
+                } finally {
+                  setSeedingPlans(false);
+                }
+              }}
+              className="btn-primary btn-sm text-xs disabled:opacity-50"
+            >
+              {seedingPlans ? "Creating…" : "Load Starter Plans"}
+            </button>
+            <button type="button" onClick={onOpenPlans} className="btn-secondary btn-sm text-xs">
+              Go to Plans tab
+            </button>
+          </div>
+        </div>
+      )}
       {error && <Notice kind="error">{error}</Notice>}
       {msg && <Notice kind="ok">{msg}</Notice>}
       <div className="card overflow-hidden">
@@ -344,6 +377,7 @@ function PlansTab({ plans, reload }: { plans: SubscriptionPlan[]; reload: () => 
   const [edit, setEdit] = useState<Partial<SubscriptionPlan> | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [seeding, setSeeding] = useState(false);
 
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -365,7 +399,28 @@ function PlansTab({ plans, reload }: { plans: SubscriptionPlan[]; reload: () => 
 
   return (
     <div className="space-y-3">
-      <div className="flex justify-end">
+      <div className="flex justify-end gap-2">
+        {plans.length === 0 && (
+          <button
+            type="button"
+            disabled={seeding}
+            onClick={async () => {
+              setSeeding(true);
+              setError(null);
+              try {
+                await seedAdminPlans();
+                reload();
+              } catch (err) {
+                setError(apiError(err, "Could not load starter plans"));
+              } finally {
+                setSeeding(false);
+              }
+            }}
+            className="btn-secondary btn-sm text-xs disabled:opacity-50"
+          >
+            {seeding ? "Loading…" : "Load Starter Plans"}
+          </button>
+        )}
         <button type="button" className="btn-primary btn-sm text-xs" onClick={() => setEdit({ name: "", price: 0, billing_period: "monthly", is_active: true })}>
           + New plan
         </button>

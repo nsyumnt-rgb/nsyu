@@ -355,6 +355,9 @@ async function ensurePlatformAdminSchema() {
   try {
     const { PlatformSetting, SubscriptionPlan, ShopSubscription, SubscriptionPayment } = await import("./models/Platform");
     for (const m of [PlatformSetting, SubscriptionPlan, ShopSubscription, SubscriptionPayment]) await m.sync();
+    const { ensureDefaultSubscriptionPlans } = await import("./controllers/adminPlatformController");
+    const seededPlans = await ensureDefaultSubscriptionPlans();
+    if (seededPlans > 0) console.log(`✅ Seeded ${seededPlans} default subscription plans`);
     console.log("✅ Platform admin schema verified");
   } catch (err) {
     console.warn("⚠️ Platform admin schema — check warning:", err);

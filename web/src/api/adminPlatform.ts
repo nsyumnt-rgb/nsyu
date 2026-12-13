@@ -165,6 +165,7 @@ export interface SubscriptionPaymentRow {
   shop: { name: string; code: string } | null;
 }
 export const fetchAdminPlans = () => api.get<{ success: boolean; data: SubscriptionPlan[] }>("/admin/plans");
+export const seedAdminPlans = () => api.post<{ success: boolean; message: string; data: SubscriptionPlan[] }>("/admin/plans/seed-defaults");
 export const createAdminPlan = (data: Partial<SubscriptionPlan>) => api.post("/admin/plans", data);
 export const updateAdminPlan = (id: number, data: Partial<SubscriptionPlan>) => api.put(`/admin/plans/${id}`, data);
 export const fetchAdminSubscriptions = (q?: string) =>

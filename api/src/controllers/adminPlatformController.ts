@@ -643,6 +643,43 @@ function planInput(body: any, partial: boolean) {
   return { data: out };
 }
 
+export const DEFAULT_STARTER_PLANS = [
+  {
+    name: "Starter",
+    price: 299,
+    billing_period: "monthly" as const,
+    description: "Essential plan for a single shop",
+    features: "1 shop\nPOS billing & receipts\nInventory & categories",
+    is_active: true,
+    sort_order: 1,
+  },
+  {
+    name: "Growth",
+    price: 799,
+    billing_period: "quarterly" as const,
+    description: "Best for growing retail & mobile stores",
+    features: "1 shop\nOnline marketplace storefront\nCustomer ledger & reports",
+    is_active: true,
+    sort_order: 2,
+  },
+  {
+    name: "Pro Annual",
+    price: 2999,
+    billing_period: "yearly" as const,
+    description: "Full-year savings for active businesses",
+    features: "Multiple shops\nBulk Excel import & export\nPriority support",
+    is_active: true,
+    sort_order: 3,
+  },
+];
+
+export async function ensureDefaultSubscriptionPlans(): Promise<number> {
+  const existingCount = await SubscriptionPlan.count();
+  if (existingCount > 0) return 0;
+  await SubscriptionPlan.bulkCreate(DEFAULT_STARTER_PLANS as any);
+  return DEFAULT_STARTER_PLANS.length;
+}
+
 /** GET /admin/plans */
 export async function getAdminPlans(_req: Request, res: Response) {
   try {
@@ -652,6 +689,24 @@ export async function getAdminPlans(_req: Request, res: Response) {
     return res.json({ success: true, data: plans.map((p) => ({ ...(p.toJSON() as any), price: Number(p.price), shops: byPlan.get(p.id) || 0 })) });
   } catch (err) {
     return fail(res, err, "load plans");
+  }
+}
+
+/** POST /admin/plans/seed-defaults */
+export async function seedAdminPlans(req: Request, res: Response) {
+  try {
+    const createdCount = await ensureDefaultSubscriptionPlans();
+    if (createdCount > 0) {
+      await audit(req, "plans_seeded", "plan", 0, "Starter plans", { createdCount });
+    }
+    const plans = await SubscriptionPlan.findAll({ order: [["sort_order", "ASC"], ["price", "ASC"]] });
+    return res.status(createdCount > 0 ? 201 : 200).json({
+      success: true,
+      message: createdCount > 0 ? `Created ${createdCount} starter plans` : "Plans already exist",
+      data: plans.map((p) => ({ ...(p.toJSON() as any), price: Number(p.price), shops: 0 })),
+    });
+  } catch (err) {
+    return fail(res, err, "create starter plans");
   }
 }
 

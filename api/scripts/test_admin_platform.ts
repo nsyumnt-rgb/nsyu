@@ -191,6 +191,10 @@ async function main() {
   check("month-end start date is handled", _test.addPeriod("2026-01-31", "monthly") === "2026-02-27");
   check("yearly period", _test.addPeriod("2026-03-01", "yearly") === "2027-02-28");
   check("lifetime has no end", _test.addPeriod("2026-03-01", "lifetime") === null);
+  r = await call("POST", "/admin/plans/seed-defaults");
+  check("starter plans seeded when none exist", r.s === 201 && Array.isArray(r.j?.data) && r.j.data.length === 3, r);
+  r = await call("POST", "/admin/plans/seed-defaults");
+  check("seed-defaults is idempotent when plans already exist", r.s === 200 && r.j?.data?.length === 3, r);
   r = await call("POST", "/admin/plans", { name: "Basic", price: 299, billing_period: "monthly", features: "1 shop\nPOS billing" });
   const basic = r.j?.data;
   check("plan created", r.s === 201 && basic?.name === "Basic", r);
