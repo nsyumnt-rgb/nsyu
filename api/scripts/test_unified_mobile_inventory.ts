@@ -337,6 +337,43 @@ async function run() {
       }
     );
 
+    // Partial update WITHOUT Purchase Price: change Selling Price + Stock only on existing SKU, preserve DB Purchase Price (34)
+    const partialNoPpBuf = buildXlsxBuffer(
+      ["SKU", "Purchase Price", "Selling Price", "Stock", "Rack"],
+      [["TG-001", "", 179, 55, ""]]
+    );
+    const valPartialNoPp = await callFile("/products/import/validate", tokOwner, partialNoPpBuf, "partial_no_pp.xlsx", { importMode: "create_and_update" });
+    const commitPartialNoPp = await callJson("POST", "/products/import/commit", tokOwner, {
+      filename: "partial_no_pp.xlsx",
+      fileFormat: "xlsx",
+      importMode: "create_and_update",
+      confirmOverwrite: true,
+      preview: valPartialNoPp.json.data,
+    });
+    const tgAfterNoPp = await Product.findOne({ where: { owner_id: owner.id, sku: "TG-001" } });
+    const tgStockAfterNoPp = await ProductStock.findOne({ where: { product_id: tgAfterNoPp.id, shop_id: shop.id } });
+    check("Existing SKU update with empty Purchase Price updates changed Selling Price (179) & Stock (55) and keeps DB Purchase Price (34) & Rack (R2)",
+      commitPartialNoPp.status === 200 &&
+      Number(tgAfterNoPp.purchase_price) === 34 &&
+      Number(tgAfterNoPp.selling_price) === 179 &&
+      tgStockAfterNoPp?.current_stock === 55 &&
+      tgAfterNoPp.category_attributes?.rack === "R2"
+    );
+
+    // Restore TG-001 stock/price back for downstream TC15/TC16 assertions (50 stock, 169 selling price)
+    const restoreBuf = buildXlsxBuffer(
+      ["SKU", "Purchase Price", "Selling Price", "Stock"],
+      [["TG-001", "", 169, 50]]
+    );
+    const valRestore = await callFile("/products/import/validate", tokOwner, restoreBuf, "restore.xlsx", { importMode: "update_only" });
+    await callJson("POST", "/products/import/commit", tokOwner, {
+      filename: "restore.xlsx",
+      fileFormat: "xlsx",
+      importMode: "update_only",
+      confirmOverwrite: true,
+      preview: valRestore.json.data,
+    });
+
     console.log("\n=== 6. Test Case 12: Large File Batch Import (250 rows) ===");
     const largeRows: any[][] = [];
     for (let i = 1; i <= 250; i++) {
@@ -464,6 +501,40 @@ async function run() {
 
     const subDel = await callJson("DELETE", `/categories/subcategories/${lcdFlexSub.id}`, tokOwner);
     check("Delete Subcategory succeeds and unassigns products safely", subDel.status === 200);
+
+    // Multi-column merge mapping: two uploaded columns combined into Company & Model
+    const multiColBuf = buildXlsxBuffer(
+      ["Item Title", "SKU", "Comp A", "Comp B", "Mod A", "Mod B", "Cost"],
+      [["Combo Tempered Glass", "MC-001", "Oppo", "Vivo", "OPP11", "Vivo11", 40]]
+    );
+    const multiMap = {
+      "Item Title": "name",
+      "SKU": "sku",
+      "Comp A": "brand",
+      "Comp B": "brand",
+      "Mod A": "model",
+      "Mod B": "model",
+      "Cost": "purchase_price",
+    };
+    const multiVal = await callFile("/products/import/validate", tokOwner, multiColBuf, "multi_cols.xlsx", {
+      columnMapping: JSON.stringify(multiMap),
+      importMode: "create_and_update",
+    });
+    const multiCommit = await callJson("POST", "/products/import/commit", tokOwner, {
+      filename: "multi_cols.xlsx",
+      fileFormat: "xlsx",
+      importMode: "create_and_update",
+      confirmOverwrite: false,
+      preview: multiVal.json.data,
+    });
+    const multiProd = await Product.findOne({ where: { owner_id: owner.id, sku: "MC-001" } });
+    check(
+      "Multi-column mapping merges Comp A+B and Mod A+B into Company & Model",
+      multiCommit.status === 200 &&
+        multiProd?.brand === "Oppo, Vivo" &&
+        multiProd?.category_attributes?.model === "OPP11, Vivo11",
+      { brand: multiProd?.brand, attrs: multiProd?.category_attributes }
+    );
 
     console.log(`\nSummary: ${passed} passed, ${failed} failed`);
     if (failed > 0) process.exitCode = 1;

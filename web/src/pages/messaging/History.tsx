@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { EmptyState, Icon, Pagination, SearchInput, Segmented } from "../../components/ui";
+import { Avatar, EmptyState, Icon, Pagination, SearchInput, Segmented } from "../../components/ui";
 import { AUTOMATION_LABELS, messagingApi, type Campaign, type HistoryItem } from "../../api/messaging";
 import { apiErrorMessage } from "../../api/client";
 import type { MessagingCtx } from "./Messaging";
@@ -160,20 +160,31 @@ export default function History({ ctx }: { ctx: MessagingCtx }) {
         <Scheduled ctx={ctx} />
       ) : (
         <div className="card overflow-hidden">
-          <div className="p-4 sm:p-5 flex flex-col lg:flex-row gap-3 lg:items-center border-b border-slate-100">
-            <SearchInput className="lg:max-w-xs w-full" value={search} onChange={(v) => { setSearch(v); setPage(1); }} placeholder="Search customer or text" />
-            <div className="flex flex-wrap gap-2">
-              <select className="input w-auto" value={channel} onChange={(e) => { setChannel(e.target.value); setPage(1); }}>
-                <option value="">All channels</option>
-                <option value="whatsapp">WhatsApp</option>
-                <option value="email">Email</option>
-              </select>
-              <select className="input w-auto" value={status} onChange={(e) => { setStatus(e.target.value); setPage(1); }}>
-                <option value="">Any status</option>
-                {["queued", "sent", "delivered", "read", "failed", "skipped", "cancelled"].map((s) => <option key={s} value={s} className="capitalize">{s}</option>)}
-              </select>
-              <button type="button" className="btn btn-ghost btn-sm" onClick={load} aria-label="Refresh"><Icon name="refresh" className="w-4 h-4" /></button>
+          <div className="p-3 flex flex-wrap items-center gap-2 border-b border-slate-100 bg-white">
+            <div className="flex-1 min-w-[200px]">
+              <SearchInput value={search} onChange={(v) => { setSearch(v); setPage(1); }} placeholder="Search messages, customer or text…" />
             </div>
+            <select className="input h-8 w-auto py-1 pr-7 text-xs font-semibold text-slate-700" value={channel} onChange={(e) => { setChannel(e.target.value); setPage(1); }} aria-label="Channel">
+              <option value="">All channels</option>
+              <option value="whatsapp">WhatsApp</option>
+              <option value="email">Email</option>
+            </select>
+            <select className="input h-8 w-auto py-1 pr-7 text-xs font-semibold text-slate-700" value={status} onChange={(e) => { setStatus(e.target.value); setPage(1); }} aria-label="Status">
+              <option value="">Any status</option>
+              {["queued", "sent", "delivered", "read", "failed", "skipped", "cancelled"].map((s) => <option key={s} value={s} className="capitalize">{s}</option>)}
+            </select>
+            {(channel || status || search) && (
+              <button
+                type="button"
+                onClick={() => { setChannel(""); setStatus(""); setSearch(""); setPage(1); }}
+                className="h-8 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-bold text-slate-600 flex items-center gap-1 cursor-pointer"
+              >
+                <Icon name="refresh" className="w-3.5 h-3.5" /> Reset
+              </button>
+            )}
+            <button type="button" onClick={load} className="h-8 px-3 rounded-lg bg-[#0D6E48] hover:bg-[#09593A] text-white text-xs font-bold flex items-center gap-1 cursor-pointer">
+              <Icon name="filter" className="w-3.5 h-3.5" /> Filter
+            </button>
           </div>
           {err && <div className="px-5 py-3 text-[12.5px] text-rose-700">{err}</div>}
           {!data ? (
@@ -181,35 +192,87 @@ export default function History({ ctx }: { ctx: MessagingCtx }) {
           ) : groups.length === 0 ? (
             <EmptyState icon="message" title="No messages yet" text="Messages you send and automatic notifications will appear here with their delivery status." />
           ) : (
-            <ul className="divide-y divide-slate-100">
-              {groups.map(([key, items]) => {
-                const first = items[0];
-                const isOpen = open === key;
-                return (
-                  <li key={key} className="px-4 sm:px-5 py-3">
-                    <button type="button" className="w-full text-left flex flex-col md:flex-row md:items-center gap-2 md:gap-4" onClick={() => setOpen(isOpen ? null : key)}>
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <span className="text-[13px] font-bold text-navy-900 truncate">{first.customerName || first.recipient || "Customer"}</span>
-                          {EVENT_LABEL(first.eventType) && <span className="chip text-[10.5px]">{EVENT_LABEL(first.eventType)}</span>}
-                          {first.messageType === "promotional" && <span className="chip text-[10.5px]">Promotional</span>}
-                        </div>
-                        <div className="text-[12px] text-slate-500 truncate">{first.subject || first.body || "—"}</div>
-                        <div className="text-[11px] text-slate-400 flex flex-wrap gap-x-3">
-                          <span>{fmtDateTime(first.createdAt)}</span>
-                          {first.templateName && <span>Template: {first.templateName}</span>}
-                        </div>
-                      </div>
-                      <div className="flex flex-wrap items-center gap-1.5 md:justify-end shrink-0">
-                        {items.map((d) => <StatusChip key={d.id} status={d.status} channel={d.channel} />)}
-                        <Icon name={isOpen ? "arrowUp" : "arrowDown"} className="w-3.5 h-3.5 text-slate-400 ml-1" />
-                      </div>
-                    </button>
-                    {isOpen && <Detail items={items} onRetry={retry} />}
-                  </li>
-                );
-              })}
-            </ul>
+            <div className="overflow-x-auto">
+              <table>
+                <thead>
+                  <tr className="bg-slate-50/90">
+                    <th>From / Recipient</th>
+                    <th>Subject</th>
+                    <th>Message</th>
+                    <th>Type</th>
+                    <th>Date &amp; Time</th>
+                    <th>Status</th>
+                    <th className="!text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {groups.map(([key, items]) => {
+                    const first = items[0];
+                    const isOpen = open === key;
+                    const displayName = first.customerName || first.recipient || "Customer";
+                    const subj = first.subject || EVENT_LABEL(first.eventType) || first.templateName || "Direct Message";
+                    const bodyPreview = first.body || "—";
+                    const ch = first.channel === "whatsapp" ? "WhatsApp" : "Email";
+                    const dtObj = first.createdAt ? new Date(first.createdAt) : null;
+                    const dateTxt = dtObj ? dtObj.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }) : "—";
+                    const timeTxt = dtObj ? dtObj.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" }) : "";
+                    return (
+                      <Fragment key={key}>
+                        <tr className="hover:bg-slate-50/70">
+                          <td>
+                            <div className="flex items-center gap-2 min-w-[155px]">
+                              <Avatar name={displayName} size="sm" />
+                              <div className="min-w-0">
+                                <div className="text-xs font-bold text-[#0B1E36] truncate max-w-[160px]">{displayName}</div>
+                                {first.recipient && (
+                                  <div className="text-[11px] text-slate-400 tabular truncate max-w-[160px]">{first.recipient}</div>
+                                )}
+                              </div>
+                            </div>
+                          </td>
+                          <td className="text-xs font-semibold text-slate-800 max-w-[180px] truncate">{subj}</td>
+                          <td className="text-xs text-slate-500 max-w-[260px] truncate">{bodyPreview}</td>
+                          <td className="whitespace-nowrap">
+                            <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[11px] font-bold ${
+                              first.channel === "whatsapp"
+                                ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                : "bg-sky-50 text-sky-700 border-sky-200"
+                            }`}>
+                              {ch}
+                            </span>
+                          </td>
+                          <td className="whitespace-nowrap tabular">
+                            <div className="text-xs font-medium text-slate-700">{dateTxt}</div>
+                            {timeTxt && <div className="text-[11px] text-slate-400">{timeTxt}</div>}
+                          </td>
+                          <td className="whitespace-nowrap">
+                            <div className="flex flex-wrap items-center gap-1">
+                              {items.map((d) => <StatusChip key={d.id} status={d.status} channel={d.channel} />)}
+                            </div>
+                          </td>
+                          <td className="text-right whitespace-nowrap">
+                            <button
+                              type="button"
+                              onClick={() => setOpen(isOpen ? null : key)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#16314F] hover:bg-[#0D2138] text-white text-[11px] font-bold transition cursor-pointer"
+                            >
+                              <Icon name="eye" className="w-3.5 h-3.5" /> {isOpen ? "Hide" : "View"}
+                            </button>
+                          </td>
+                        </tr>
+                        {isOpen && (
+                          <tr key={`${key}-detail`} className="bg-slate-50/40">
+                            <td colSpan={7} className="!p-4">
+                              <Detail items={items} onRetry={retry} />
+                            </td>
+                          </tr>
+                        )}
+                      </Fragment>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
           )}
           {data && data.pagination.total > 0 && (
             <Pagination page={data.pagination.page} pages={data.pagination.pages} total={data.pagination.total} pageSize={data.pagination.limit} onPage={setPage} noun="messages" />

@@ -25,7 +25,7 @@ export default function PageTabs<K extends string>({ tabs, active, onSelect }: {
   const visible = tabs.filter((t) => !t.hidden);
   if (visible.length < 2) return null;
   return (
-    <div role="tablist" className="flex items-center gap-1 border-b border-slate-200 mb-5 overflow-x-auto overflow-y-hidden scrollbar-none">
+    <div role="tablist" className="flex items-center gap-1 border-b border-slate-200 mb-3 overflow-x-auto overflow-y-hidden scrollbar-none">
       {visible.map((t) => {
         const on = t.key === active;
         return (
@@ -36,7 +36,7 @@ export default function PageTabs<K extends string>({ tabs, active, onSelect }: {
             aria-selected={on}
             onClick={() => onSelect(t.key)}
             className={clsx(
-              "relative -mb-px inline-flex items-center gap-2 px-4 py-2.5 text-[13.5px] font-semibold whitespace-nowrap border-b-2 transition-colors",
+              "relative -mb-px inline-flex items-center gap-2 px-3.5 py-2 text-[13px] font-semibold whitespace-nowrap border-b-2 transition-colors",
               on ? "border-brand-600 text-brand-800" : "border-transparent text-slate-500 hover:text-navy-900 hover:border-slate-300"
             )}
           >

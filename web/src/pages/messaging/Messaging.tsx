@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { PageHeader, Segmented, StatCard, Toast, Icon } from "../../components/ui";
+import { SuiteKpiCard, Toast, Icon } from "../../components/ui";
 import { messagingApi, type MessagingSettings, type Readiness } from "../../api/messaging";
 import { apiErrorMessage } from "../../api/client";
 import Composer from "./Composer";
@@ -76,36 +76,111 @@ export default function Messaging() {
   const sum = (ch: "whatsapp" | "email", keys: string[]) => keys.reduce((a, k) => a + (overview?.counts?.[ch]?.[k] || 0), 0);
   const delivered = ["sent", "delivered", "read"];
 
+  const waSent = sum("whatsapp", delivered);
+  const emailSent = sum("email", delivered);
+  const failedTotal = sum("whatsapp", ["failed"]) + sum("email", ["failed"]);
+
   return (
-    <div className="space-y-6 page-enter">
-      <PageHeader
-        eyebrow="Customer communication"
-        title="Messaging"
-        subtitle="Send WhatsApp and email messages to one customer or a group, set up automatic notifications and track every delivery."
-        actions={
-          overview ? (
-            <div className="flex flex-wrap gap-2">
+    <div className="space-y-3 page-enter pb-8">
+      {/* Header Row */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3 min-w-0">
+          <span className="w-10 h-10 rounded-xl bg-[#16314F] text-white flex items-center justify-center shadow-xs shrink-0">
+            <Icon name="message" className="w-5 h-5" />
+          </span>
+          <div className="min-w-0">
+            <h1 className="text-[20px] sm:text-[22px] font-extrabold text-[#0B1E36] tracking-tight leading-tight">
+              Messages
+            </h1>
+            <p className="text-xs text-slate-500 font-medium truncate">
+              View and manage customer and system messages
+            </p>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {overview && (
+            <div className="hidden sm:flex items-center gap-1.5">
               <ChannelPill label="WhatsApp" ready={overview.readiness.whatsapp.ready} reason={overview.readiness.whatsapp.reason} />
               <ChannelPill label="Email" ready={overview.readiness.email.ready} reason={overview.readiness.email.reason} />
             </div>
-          ) : null
-        }
-      />
+          )}
+          <button
+            type="button"
+            onClick={() => navigate("/app/messaging/compose")}
+            className="px-3.5 py-2 rounded-xl bg-[#0D8A58] hover:bg-[#0A7047] text-white text-xs font-bold shadow-xs flex items-center gap-1.5 transition cursor-pointer"
+          >
+            <Icon name="send" className="w-3.5 h-3.5" /> New Message
+          </button>
+        </div>
+      </div>
+
+      {/* 4 Executive Pastel KPI Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
+        <SuiteKpiCard
+          tone="blue"
+          icon="message"
+          label="WhatsApp Sent · 30d"
+          value={!overview ? "—" : waSent.toLocaleString("en-IN")}
+          hint={<span className="text-emerald-700">{overview?.counts?.whatsapp?.read || 0} read</span>}
+          loading={!overview}
+          onClick={() => navigate("/app/messaging/history?channel=whatsapp")}
+        />
+        <SuiteKpiCard
+          tone="emerald"
+          icon="mail"
+          label="Emails Sent · 30d"
+          value={!overview ? "—" : emailSent.toLocaleString("en-IN")}
+          hint={<span className="text-slate-500">via Gmail / SMTP</span>}
+          loading={!overview}
+          onClick={() => navigate("/app/messaging/history?channel=email")}
+        />
+        <SuiteKpiCard
+          tone="violet"
+          icon="alert"
+          label="Failed · 30d"
+          value={!overview ? "—" : failedTotal.toLocaleString("en-IN")}
+          hint={<span className="text-rose-600">Open history to retry</span>}
+          loading={!overview}
+          onClick={() => navigate("/app/messaging/history?status=failed")}
+        />
+        <SuiteKpiCard
+          tone="amber"
+          icon="clock"
+          label="Scheduled"
+          value={!overview ? "—" : (overview?.scheduled ?? 0).toLocaleString("en-IN")}
+          hint={<span className="text-amber-700">One-off &amp; recurring</span>}
+          loading={!overview}
+          onClick={() => navigate("/app/messaging/history?view=scheduled")}
+        />
+      </div>
 
       {loadErr && (
-        <div className="card p-4 flex items-start gap-3 text-[13px] text-rose-700 bg-rose-50/60 border-rose-200">
+        <div className="card p-3 flex items-start gap-2.5 text-xs text-rose-700 bg-rose-50/60 border-rose-200">
           <Icon name="alert" className="w-4 h-4 mt-0.5 shrink-0" /> {loadErr}
         </div>
       )}
 
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 stagger">
-        <StatCard label="WhatsApp sent · 30d" value={sum("whatsapp", delivered)} icon="message" tone="emerald" loading={!overview} hint={`${overview?.counts?.whatsapp?.read || 0} read`} />
-        <StatCard label="Emails sent · 30d" value={sum("email", delivered)} icon="mail" tone="sky" loading={!overview} hint="via Gmail / SMTP" />
-        <StatCard label="Failed · 30d" value={sum("whatsapp", ["failed"]) + sum("email", ["failed"])} icon="alert" tone="rose" loading={!overview} onClick={() => navigate("/app/messaging/history?status=failed")} hint="Open to retry" />
-        <StatCard label="Scheduled" value={overview?.scheduled ?? 0} icon="clock" tone="amber" loading={!overview} onClick={() => navigate("/app/messaging/history?view=scheduled")} hint="One-off & recurring" />
+      {/* Pill Navigation Tabs */}
+      <div className="flex flex-wrap items-center gap-1.5">
+        {TABS.map((t) => {
+          const on = tab === t.key;
+          return (
+            <button
+              key={t.key}
+              type="button"
+              onClick={() => navigate(`/app/messaging/${t.key}`)}
+              className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition cursor-pointer ${
+                on
+                  ? "bg-[#0D7A50] text-white shadow-xs"
+                  : "bg-white border border-slate-200 text-slate-700 hover:bg-slate-50"
+              }`}
+            >
+              {t.label}
+            </button>
+          );
+        })}
       </div>
-
-      <Segmented options={TABS} value={tab} onChange={(k) => navigate(`/app/messaging/${k}`)} />
 
       <div key={tab} className="animate-fade-in">
         {tab === "compose" && <Composer ctx={ctx} />}

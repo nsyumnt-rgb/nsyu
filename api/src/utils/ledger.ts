@@ -347,7 +347,7 @@ export async function recordCustomerPaymentTransaction(params: ProcessPaymentPar
         const total = round2(Number(targetSale.total_amount || 0));
         const curPaid = round2(Number(targetSale.paid_amount || 0));
         const remainingDue = Math.max(0, round2(total - curPaid));
-        if (remainingDue <= 0.01) {
+        if (!params.allowAdvance && remainingDue <= 0.01) {
           throw Object.assign(new Error("Bill is already fully paid (₹0 due)"), { status: 400 });
         }
         if (!params.allowAdvance && numAmount > remainingDue + 0.01) {
@@ -358,12 +358,21 @@ export async function recordCustomerPaymentTransaction(params: ProcessPaymentPar
         }
 
         const applyAmount = params.allowAdvance ? numAmount : Math.min(numAmount, remainingDue);
-        const newPaid = Math.min(total, round2(curPaid + applyAmount));
+        const newPaid = params.allowAdvance
+          ? round2(curPaid + applyAmount)
+          : Math.min(total, round2(curPaid + applyAmount));
         const newDue = Math.max(0, round2(total - newPaid));
         targetSale.paid_amount = newPaid;
         targetSale.due_amount = newDue <= 0.01 ? 0 : newDue;
+        targetSale.payment_failed = false;
+        targetSale.refund_pending = false;
         targetSale.status = computeSaleStatus(total, targetSale.paid_amount);
-        targetSale.payment_status = computeBillPaymentStatus(total, targetSale.paid_amount, targetSale.status);
+        targetSale.payment_status = computeBillPaymentStatus(
+          total,
+          targetSale.paid_amount,
+          targetSale.status,
+          Number(targetSale.refunded_amount || 0)
+        );
         await targetSale.save({ transaction: t });
         updatedSales.push(targetSale);
       } else {

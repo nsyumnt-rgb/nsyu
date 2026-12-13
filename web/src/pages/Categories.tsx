@@ -481,7 +481,7 @@ export default function Categories() {
   const activeCount = categories.filter((c) => c.status === "active").length;
 
   return (
-    <div className="p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto space-y-6">
+    <div className="space-y-3 pb-8">
       {/* Toast Notification */}
       {toastMsg && (
         <div className="fixed top-5 right-5 z-50 bg-emerald-800 text-white font-bold text-xs px-4 py-2.5 rounded-xl shadow-xl flex items-center gap-2 animate-bounce">
@@ -498,23 +498,27 @@ export default function Categories() {
         className="hidden"
       />
 
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-2 border-b border-slate-100">
-        <div>
-          <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-emerald-600 text-white flex items-center justify-center font-bold shadow-xs">
-              📁
-            </div>
-            <h1 className="page-title">
-              Categories & Subcategories
-            </h1>
+      {/* Compact Header & Summary Strip */}
+      <div className="flex flex-wrap items-center justify-between gap-2.5">
+        <div className="flex flex-wrap items-center gap-2.5 min-w-0">
+          <h1 className="text-[20px] sm:text-[22px] font-extrabold text-navy-900 tracking-tight">Categories & Subcategories</h1>
+          <div className="flex flex-wrap items-center gap-1.5 text-xs">
+            <span className="px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-slate-700 font-semibold tabular">
+              Categories <b>{categories.length}</b>
+            </span>
+            <span className="px-2.5 py-1 rounded-lg bg-indigo-50 border border-indigo-200 text-indigo-800 font-semibold tabular">
+              Subcategories <b>{totalSubcategories}</b>
+            </span>
+            <span className="px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 font-semibold tabular">
+              Active <b>{activeCount}</b>
+            </span>
+            <span className="px-2.5 py-1 rounded-lg bg-sky-50 border border-sky-200 text-sky-800 font-semibold tabular">
+              Products <b>{totalProducts}</b>
+            </span>
           </div>
-          <p className="text-xs text-slate-500 mt-1 font-medium">
-            Manage store categories, subcategories, icon badges, and PNG / image covers.
-          </p>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0 self-start sm:self-auto">
+        <div className="flex items-center gap-2 shrink-0">
           <button
             type="button"
             onClick={async () => {
@@ -526,60 +530,18 @@ export default function Categories() {
                 alert(apiErrorMessage(err, "Failed to load mobile categories"));
               }
             }}
-            className="px-3.5 py-2.5 bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 text-emerald-900 font-bold rounded-xl text-xs transition cursor-pointer"
+            className="px-3 py-1.5 bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 text-emerald-900 font-bold rounded-lg text-xs transition cursor-pointer"
           >
-            📱 Load 11 Mobile Categories
+            📱 Load Mobile Categories
           </button>
           <button
             type="button"
             onClick={openAddModal}
-            className="px-4 py-2.5 bg-emerald-700 hover:bg-emerald-800 active:scale-[0.99] text-white font-bold rounded-xl text-xs transition flex items-center gap-2 shadow-xs cursor-pointer"
+            className="px-3.5 py-1.5 bg-emerald-700 hover:bg-emerald-800 active:scale-[0.99] text-white font-bold rounded-lg text-xs transition flex items-center gap-1.5 shadow-2xs cursor-pointer"
           >
-            <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-              <line x1="12" y1="5" x2="12" y2="19" />
-              <line x1="5" y1="12" x2="19" y2="12" />
-            </svg>
+            <span className="font-black">+</span>
             <span>Add Category</span>
           </button>
-        </div>
-      </div>
-
-      {/* Summary KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-xs">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-slate-500">Total Categories</span>
-            <span className="text-base">🗂️</span>
-          </div>
-          <div className="text-2xl font-extrabold tracking-tight text-slate-900 tabular mt-2">{categories.length}</div>
-          <div className="text-[11px] text-slate-400 mt-0.5 font-medium">Organizing your product catalog</div>
-        </div>
-
-        <div className="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-xs">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-slate-500">Subcategories</span>
-            <span className="text-base">🏷️</span>
-          </div>
-          <div className="text-2xl font-extrabold tracking-tight text-indigo-700 tabular mt-2">{totalSubcategories}</div>
-          <div className="text-[11px] text-slate-400 mt-0.5 font-medium">Nested under categories</div>
-        </div>
-
-        <div className="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-xs">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-slate-500">Active Categories</span>
-            <span className="text-base">✅</span>
-          </div>
-          <div className="text-2xl font-extrabold tracking-tight text-emerald-700 tabular mt-2">{activeCount}</div>
-          <div className="text-[11px] text-slate-400 mt-0.5 font-medium">Visible on storefront & marketplace</div>
-        </div>
-
-        <div className="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-xs">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-slate-500">Linked Products</span>
-            <span className="text-base">📦</span>
-          </div>
-          <div className="text-2xl font-extrabold tracking-tight text-blue-700 tabular mt-2">{totalProducts}</div>
-          <div className="text-[11px] text-slate-400 mt-0.5 font-medium">Items assigned across all categories</div>
         </div>
       </div>
 

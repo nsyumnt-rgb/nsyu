@@ -3,7 +3,6 @@ import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import { usePortalStore } from "../store/portalStore";
 import { usePosStore } from "../store/posStore";
 import { getMarketCart } from "../api/marketplace";
-import { FEATURES } from "../config/features";
 
 interface MobileBottomNavProps {
   mode: "dashboard" | "portal" | "market";
@@ -297,10 +296,10 @@ export default function MobileBottomNav({ mode }: MobileBottomNavProps) {
 
             {/* Grid of Action Links */}
             <div className="p-4 grid grid-cols-2 gap-3">
-              {/* Sales invoices */}
+              {/* Bill / Order */}
               <button
                 type="button"
-                onClick={() => { navigate("/app/sales"); setMoreOpen(false); }}
+                onClick={() => { navigate("/app/bills-orders"); setMoreOpen(false); }}
                 className="flex items-center gap-3 p-3.5 rounded-2xl bg-white border border-border shadow-xs active:scale-[0.98] active:bg-brand-50 hover:border-brand-200 text-left transition-all duration-200"
               >
                 <div className="w-10 h-10 rounded-xl bg-purple-100/80 text-purple-800 flex items-center justify-center shrink-0">
@@ -310,8 +309,8 @@ export default function MobileBottomNav({ mode }: MobileBottomNavProps) {
                   </svg>
                 </div>
                 <div className="min-w-0">
-                  <div className="text-[13.5px] font-bold text-navy-900 leading-snug">Sales invoices</div>
-                  <div className="text-[11px] text-slate-500 truncate">Bill history & PDFs</div>
+                  <div className="text-[13.5px] font-bold text-navy-900 leading-snug">Bill / Order</div>
+                  <div className="text-[11px] text-slate-500 truncate">Bills, orders &amp; PDFs</div>
                 </div>
               </button>
 
@@ -388,26 +387,6 @@ export default function MobileBottomNav({ mode }: MobileBottomNavProps) {
                 </div>
               </button>
 
-              {/* Orders: only when the menu flag is on */}
-              {FEATURES.showOrdersMenu && (
-              <button
-                type="button"
-                onClick={() => { navigate("/app/orders"); setMoreOpen(false); }}
-                className="flex items-center gap-3 p-3.5 rounded-2xl bg-white border border-border shadow-xs active:scale-[0.98] active:bg-brand-50 hover:border-brand-200 text-left transition-all duration-200"
-              >
-                <div className="w-10 h-10 rounded-xl bg-amber-100/80 text-amber-800 flex items-center justify-center shrink-0">
-                  <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                    <path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z" />
-                    <path d="M3 6h18" />
-                    <path d="M16 10a4 4 0 0 1-8 0" />
-                  </svg>
-                </div>
-                <div className="min-w-0">
-                  <div className="text-[13.5px] font-bold text-navy-900 leading-snug">Orders</div>
-                  <div className="text-[11px] text-slate-500 truncate">Online orders</div>
-                </div>
-              </button>
-              )}
             </div>
 
             {/* Quick App Info & Close */}

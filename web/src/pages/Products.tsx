@@ -20,7 +20,27 @@ import { useAuthStore } from "../store/authStore";
 import { usePosStore } from "../store/posStore";
 import { byRecentChange } from "../utils/productRecency";
 import RequireModule from "../components/RequireModule";
-import type { Category, Product } from "../types";
+import type { Category, Product, ProductVisibility } from "../types";
+import { effectiveVisibility } from "../utils/productVisibility";
+
+function splitCommaTags(raw: string): string[] {
+  return String(raw || "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+function getProductCompany(p: Product): string {
+  return String(p.category_attributes?.company || p.brand || p.category_attributes?.brand || "").trim();
+}
+function getProductBox(p: Product): string {
+  return String(p.category_attributes?.box || p.category_attributes?.box_number || "").trim();
+}
+function getProductRack(p: Product): string {
+  return String(p.category_attributes?.rack || p.category_attributes?.rack_number || "").trim();
+}
+function getProductModel(p: Product): string {
+  return String(p.category_attributes?.model || "").trim();
+}
 
 // Helper for formatting INR currency without decimals if whole
 /** The product's cover photo (or its first photo), if it has any. */
@@ -145,6 +165,12 @@ function ProductsInner() {
   // Filters
   const [searchQuery, setSearchQuery] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("All");
+  const [subcategoryFilter, setSubcategoryFilter] = useState("All");
+  const [companyFilter, setCompanyFilter] = useState("All");
+  const [showFilter, setShowFilter] = useState<"All" | ProductVisibility>("All");
+  const [boxFilter, setBoxFilter] = useState("All");
+  const [rackFilter, setRackFilter] = useState("All");
+  const [modelFilter, setModelFilter] = useState("All");
   const [stockStatusFilter, setStockStatusFilter] = useState("All");
 
   // Pagination & Sorting
@@ -369,22 +395,160 @@ function ProductsInner() {
     setToastMsg(`✓ Added "${p.name}" to cart`);
   }
 
+  const availableSubcategoryOptions = useMemo(() => {
+    if (categoryFilter === "Uncategorized") return [];
+    const selectedCat =
+      categoryFilter !== "All" ? categories.find((c) => c.name === categoryFilter) : null;
+    const map = new Map<string, { id: number; name: string; count: number }>();
+    if (selectedCat) {
+      for (const s of selectedCat.subcategories || []) {
+        map.set(s.name, { id: s.id, name: s.name, count: 0 });
+      }
+    } else {
+      for (const c of categories) {
+        for (const s of c.subcategories || []) {
+          if (!map.has(s.name)) map.set(s.name, { id: s.id, name: s.name, count: 0 });
+        }
+      }
+    }
+    for (const p of products) {
+      if (categoryFilter !== "All" && p.category?.name !== categoryFilter) continue;
+      const scName = p.subcategory?.name;
+      if (!scName) continue;
+      const existing = map.get(scName);
+      if (existing) existing.count += 1;
+      else map.set(scName, { id: p.subcategory?.id || map.size + 1, name: scName, count: 1 });
+    }
+    return Array.from(map.values()).sort((a, b) => a.name.localeCompare(b.name));
+  }, [categories, categoryFilter, products]);
+
+  const {
+    availableCompanyOptions,
+    availableBoxOptions,
+    availableRackOptions,
+    availableModelOptions,
+    showCounts,
+    uncategorizedCount,
+  } = useMemo(() => {
+    const addCounts = (map: Map<string, { label: string; count: number }>, raw: string) => {
+      const seen = new Set<string>();
+      for (const tag of splitCommaTags(raw)) {
+        const key = tag.toLowerCase();
+        if (seen.has(key)) continue;
+        seen.add(key);
+        const cur = map.get(key);
+        if (cur) cur.count += 1;
+        else map.set(key, { label: tag, count: 1 });
+      }
+    };
+    const companies = new Map<string, { label: string; count: number }>();
+    const boxes = new Map<string, { label: string; count: number }>();
+    const racks = new Map<string, { label: string; count: number }>();
+    const models = new Map<string, { label: string; count: number }>();
+    const visCounts: Record<ProductVisibility, number> = {
+      both: 0,
+      marketplace: 0,
+      pos: 0,
+      hidden: 0,
+    };
+    let uncat = 0;
+
+    for (const p of products) {
+      if (!p.category?.name) uncat += 1;
+      const catMatches =
+        categoryFilter === "All" ||
+        (categoryFilter === "Uncategorized" ? !p.category?.name : p.category?.name === categoryFilter);
+      const subMatches = subcategoryFilter === "All" || p.subcategory?.name === subcategoryFilter;
+      if (catMatches && subMatches) {
+        addCounts(companies, getProductCompany(p));
+        addCounts(boxes, getProductBox(p));
+        addCounts(racks, getProductRack(p));
+        addCounts(models, getProductModel(p));
+      }
+      visCounts[effectiveVisibility(p)] += 1;
+    }
+
+    const sortOpts = (m: Map<string, { label: string; count: number }>) =>
+      Array.from(m.values()).sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true }));
+
+    return {
+      availableCompanyOptions: sortOpts(companies),
+      availableBoxOptions: sortOpts(boxes),
+      availableRackOptions: sortOpts(racks),
+      availableModelOptions: sortOpts(models),
+      showCounts: visCounts,
+      uncategorizedCount: uncat,
+    };
+  }, [products, categoryFilter, subcategoryFilter]);
+
+  useEffect(() => {
+    setSubcategoryFilter("All");
+  }, [categoryFilter]);
+
+  useEffect(() => {
+    if (companyFilter !== "All" && !availableCompanyOptions.some((o) => o.label.toLowerCase() === companyFilter.toLowerCase())) {
+      setCompanyFilter("All");
+    }
+    if (boxFilter !== "All" && !availableBoxOptions.some((o) => o.label.toLowerCase() === boxFilter.toLowerCase())) {
+      setBoxFilter("All");
+    }
+    if (rackFilter !== "All" && !availableRackOptions.some((o) => o.label.toLowerCase() === rackFilter.toLowerCase())) {
+      setRackFilter("All");
+    }
+    if (modelFilter !== "All" && !availableModelOptions.some((o) => o.label.toLowerCase() === modelFilter.toLowerCase())) {
+      setModelFilter("All");
+    }
+  }, [availableCompanyOptions, availableBoxOptions, availableRackOptions, availableModelOptions, companyFilter, boxFilter, rackFilter, modelFilter]);
+
+  useEffect(() => {
+    if (stockStatusFilter === "Offline" && showFilter !== "All" && showFilter !== "hidden") {
+      setShowFilter("All");
+    }
+  }, [stockStatusFilter, showFilter]);
+
   // Filter & Search Logic
   const filteredProducts = useMemo(() => {
+    const matchesTag = (raw: string, target: string) =>
+      splitCommaTags(raw).some((t) => t.toLowerCase() === target.toLowerCase());
+
     return products.filter((p) => {
-      // Search by name, SKU, or barcode
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase();
         const matchesName = p.name.toLowerCase().includes(q);
         const matchesSku = p.sku.toLowerCase().includes(q);
         const matchesBarcode = p.barcode?.toLowerCase().includes(q);
-        if (!matchesName && !matchesSku && !matchesBarcode) return false;
+        const matchesCompany = getProductCompany(p).toLowerCase().includes(q);
+        const matchesModel = getProductModel(p).toLowerCase().includes(q);
+        const matchesBox = getProductBox(p).toLowerCase().includes(q);
+        const matchesRack = getProductRack(p).toLowerCase().includes(q);
+        const matchesCat = p.category?.name?.toLowerCase().includes(q);
+        const matchesSubcat = p.subcategory?.name?.toLowerCase().includes(q);
+        if (
+          !matchesName &&
+          !matchesSku &&
+          !matchesBarcode &&
+          !matchesCompany &&
+          !matchesModel &&
+          !matchesBox &&
+          !matchesRack &&
+          !matchesCat &&
+          !matchesSubcat
+        ) {
+          return false;
+        }
       }
 
-      // Category filter
-      if (categoryFilter !== "All" && p.category?.name !== categoryFilter) {
+      if (categoryFilter === "Uncategorized") {
+        if (p.category?.name) return false;
+      } else if (categoryFilter !== "All" && p.category?.name !== categoryFilter) {
         return false;
       }
+      if (subcategoryFilter !== "All" && p.subcategory?.name !== subcategoryFilter) return false;
+      if (companyFilter !== "All" && !matchesTag(getProductCompany(p), companyFilter)) return false;
+      if (showFilter !== "All" && effectiveVisibility(p) !== showFilter) return false;
+      if (boxFilter !== "All" && !matchesTag(getProductBox(p), boxFilter)) return false;
+      if (rackFilter !== "All" && !matchesTag(getProductRack(p), rackFilter)) return false;
+      if (modelFilter !== "All" && !matchesTag(getProductModel(p), modelFilter)) return false;
 
       // Status & Stock filter
       if (stockStatusFilter === "Live" && p.status !== "active") return false;
@@ -396,7 +560,18 @@ function ProductsInner() {
 
       return true;
     });
-  }, [products, searchQuery, categoryFilter, stockStatusFilter]);
+  }, [
+    products,
+    searchQuery,
+    categoryFilter,
+    subcategoryFilter,
+    companyFilter,
+    showFilter,
+    boxFilter,
+    rackFilter,
+    modelFilter,
+    stockStatusFilter,
+  ]);
 
   // Sorting
   const sortedProducts = useMemo(() => {
@@ -632,7 +807,7 @@ function ProductsInner() {
 
 
   return (
-    <div className="space-y-6 pb-12">
+    <div className="space-y-3 pb-8">
       {/* Toast Alert */}
       {toastMsg && (
         <div className="fixed bottom-6 right-6 z-50 bg-navy-900 text-white px-4 py-2.5 rounded-xl shadow-pop ring-1 ring-white/10 text-xs font-bold flex items-center gap-2 animate-fade-in">
@@ -640,34 +815,66 @@ function ProductsInner() {
         </div>
       )}
 
-      {/* ============================================================== */}
-      {/* 1. HEADER (Matching Image 2)                                   */}
-      {/* ============================================================== */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-emerald-100/80 border border-emerald-300 flex items-center justify-center text-emerald-800">
-              <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
-                <path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z" />
-                <line x1="3" y1="6" x2="21" y2="6" />
-                <path d="M16 10a4 4 0 0 1-8 0" />
-              </svg>
-            </div>
-            <h1 className="page-title">Products</h1>
+      {/* 1. COMPACT HEADER & SUMMARY STRIP */}
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
+        <div className="flex flex-wrap items-center gap-2.5 min-w-0">
+          <h1 className="text-[20px] sm:text-[22px] font-extrabold text-navy-900 tracking-tight">Products</h1>
+          <div className="flex flex-wrap items-center gap-1.5 text-xs">
+            <button
+              type="button"
+              onClick={() => { setStockStatusFilter("All"); setCurrentPage(1); }}
+              className={`px-2.5 py-1 rounded-lg border font-semibold tabular transition cursor-pointer ${
+                stockStatusFilter === "All"
+                  ? "bg-emerald-50 border-emerald-400 text-emerald-900 ring-1 ring-emerald-500/30"
+                  : "bg-white border-slate-200 text-slate-700 hover:bg-slate-50"
+              }`}
+            >
+              Total <b>{totalCount}</b> <span className="text-[10.5px] text-emerald-700">({liveCount} Live · {offlineCount} Off)</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => { setStockStatusFilter("In Stock"); setCurrentPage(1); }}
+              className={`px-2.5 py-1 rounded-lg border font-semibold tabular transition cursor-pointer ${
+                stockStatusFilter === "In Stock"
+                  ? "bg-sky-50 border-sky-400 text-sky-900 ring-1 ring-sky-500/30"
+                  : "bg-white border-slate-200 text-slate-700 hover:bg-slate-50"
+              }`}
+            >
+              In Stock <b>{totalCount - outOfStockCount}</b>
+            </button>
+            <button
+              type="button"
+              onClick={() => { setStockStatusFilter("Low Stock"); setCurrentPage(1); }}
+              className={`px-2.5 py-1 rounded-lg border font-semibold tabular transition cursor-pointer ${
+                stockStatusFilter === "Low Stock"
+                  ? "bg-amber-50 border-amber-400 text-amber-900 ring-1 ring-amber-500/30"
+                  : "bg-amber-50/50 border-amber-200 text-amber-800 hover:bg-amber-50"
+              }`}
+            >
+              Low <b>{lowStockCount}</b>
+            </button>
+            <button
+              type="button"
+              onClick={() => { setStockStatusFilter("Out of Stock"); setCurrentPage(1); }}
+              className={`px-2.5 py-1 rounded-lg border font-semibold tabular transition cursor-pointer ${
+                stockStatusFilter === "Out of Stock"
+                  ? "bg-rose-50 border-rose-400 text-rose-900 ring-1 ring-rose-500/30"
+                  : "bg-rose-50/50 border-rose-200 text-rose-800 hover:bg-rose-50"
+              }`}
+            >
+              Out <b>{outOfStockCount}</b>
+            </button>
           </div>
-          <p className="text-xs text-slate-500 mt-1 font-medium">
-            Manage your products, update prices and stock, and keep your catalog up to date.
-          </p>
-          <LastRefreshed at={productRefresh.lastRefreshed} minutes={productRefresh.minutes} className="mt-1" />
+          <LastRefreshed at={productRefresh.lastRefreshed} minutes={productRefresh.minutes} />
         </div>
 
-        <div className="flex items-center gap-2 flex-wrap">
+        <div className="flex items-center gap-1.5 flex-wrap shrink-0">
           <button
             type="button"
             onClick={() => setShowImportModal(true)}
-            className="px-3.5 py-2 bg-white border border-slate-200 text-slate-700 font-bold rounded-xl text-xs hover:bg-slate-50 transition shadow-xs flex items-center gap-1.5"
+            className="px-3 py-1.5 bg-white border border-slate-200 text-slate-700 font-bold rounded-lg text-xs hover:bg-slate-50 transition flex items-center gap-1.5 cursor-pointer"
           >
-            <svg className="w-4 h-4 text-slate-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+            <svg className="w-3.5 h-3.5 text-slate-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
               <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
               <polyline points="17 8 12 3 7 8" />
               <line x1="12" y1="3" x2="12" y2="15" />
@@ -678,9 +885,9 @@ function ProductsInner() {
           <button
             type="button"
             onClick={handleExportCSV}
-            className="px-3.5 py-2 bg-white border border-slate-200 text-slate-700 font-bold rounded-xl text-xs hover:bg-slate-50 transition shadow-xs flex items-center gap-1.5"
+            className="px-3 py-1.5 bg-white border border-slate-200 text-slate-700 font-bold rounded-lg text-xs hover:bg-slate-50 transition flex items-center gap-1.5 cursor-pointer"
           >
-            <svg className="w-4 h-4 text-slate-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+            <svg className="w-3.5 h-3.5 text-slate-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
               <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
               <polyline points="7 10 12 15 17 10" />
               <line x1="12" y1="15" x2="12" y2="3" />
@@ -691,187 +898,201 @@ function ProductsInner() {
           <button
             type="button"
             onClick={() => setShowBulkEditModal(true)}
-            className="px-3.5 py-2 bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 font-bold rounded-xl text-xs transition shadow-xs flex items-center gap-1.5"
+            className="px-3 py-1.5 bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 font-bold rounded-lg text-xs transition flex items-center gap-1 cursor-pointer"
             title="Fast batch stock and price adjustments across products"
           >
-            <span className="text-sm">⚡</span>
-            <span>Bulk Stock & Price</span>
+            <span>⚡ Bulk Edit</span>
           </button>
 
           <button
             type="button"
             onClick={openCreate}
-            className="px-4 py-2 bg-[#047857] hover:bg-emerald-700 text-white font-bold rounded-xl text-xs transition shadow-sm flex items-center gap-1.5"
+            className="px-3.5 py-1.5 bg-[#047857] hover:bg-emerald-700 text-white font-bold rounded-lg text-xs transition shadow-2xs flex items-center gap-1 cursor-pointer"
           >
-            <span className="text-sm font-black">+</span>
+            <span className="font-black">+</span>
             <span>Add Product</span>
           </button>
         </div>
       </div>
 
-      {/* ============================================================== */}
-      {/* 2. SUMMARY METRICS CARDS (Matching Image 2)                    */}
-      {/* ============================================================== */}
-      <div className="grid grid-cols-1 min-[420px]:grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4">
-        {/* Total Products */}
-        <div
-          onClick={() => { setStockStatusFilter("All"); setCurrentPage(1); }}
-          className={`bg-white rounded-2xl border p-4 sm:p-5 flex items-center justify-between cursor-pointer transition-all duration-300 shadow-card hover:shadow-lift hover:-translate-y-0.5 min-w-0 ${
-            stockStatusFilter === "All" ? "border-emerald-500 bg-emerald-50/20 ring-1 ring-emerald-500" : "border-slate-200"
-          }`}
-        >
-          <div className="flex items-center gap-3.5">
-            <div className="w-11 h-11 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-700 flex items-center justify-center">
-              <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
-                <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z" />
-              </svg>
-            </div>
-            <div>
-              <div className="text-xs text-slate-500 font-bold">Total Products</div>
-              <div className="text-xl sm:text-2xl font-extrabold text-navy-900 tracking-tight tabular">{totalCount}</div>
-              <div className="flex flex-wrap items-center gap-1.5 mt-1">
-                <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded-md border border-emerald-200">
-                  {liveCount} Live
-                </span>
-                <span className="text-[10px] font-bold text-slate-600 bg-slate-100 px-1.5 py-0.5 rounded-md border border-slate-200">
-                  {offlineCount} Offline
-                </span>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* In Stock */}
-        <div
-          onClick={() => { setStockStatusFilter("In Stock"); setCurrentPage(1); }}
-          className={`bg-white rounded-2xl border p-4 sm:p-5 flex items-center justify-between cursor-pointer transition-all duration-300 shadow-card hover:shadow-lift hover:-translate-y-0.5 min-w-0 ${
-            stockStatusFilter === "In Stock" ? "border-blue-500 bg-blue-50/20 ring-1 ring-blue-500" : "border-slate-200"
-          }`}
-        >
-          <div className="flex items-center gap-3.5">
-            <div className="w-11 h-11 rounded-2xl bg-blue-50 border border-blue-200 text-blue-600 flex items-center justify-center">
-              <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
-                <polyline points="21 8 21 21 3 21 3 8" />
-                <rect x="1" y="3" width="22" height="5" />
-                <line x1="10" y1="12" x2="14" y2="12" />
-              </svg>
-            </div>
-            <div>
-              <div className="text-xs text-slate-500 font-bold">In Stock</div>
-              <div className="text-xl sm:text-2xl font-extrabold text-navy-900 tracking-tight tabular">{totalCount - outOfStockCount}</div>
-            </div>
-          </div>
-        </div>
-
-        {/* Low Stock */}
-        <div
-          onClick={() => { setStockStatusFilter("Low Stock"); setCurrentPage(1); }}
-          className={`bg-white rounded-2xl border p-4 sm:p-5 flex items-center justify-between cursor-pointer transition-all duration-300 shadow-card hover:shadow-lift hover:-translate-y-0.5 min-w-0 ${
-            stockStatusFilter === "Low Stock" ? "border-amber-500 bg-amber-50/20 ring-1 ring-amber-500" : "border-slate-200"
-          }`}
-        >
-          <div className="flex items-center gap-3.5">
-            <div className="w-11 h-11 rounded-2xl bg-amber-50 border border-amber-200 text-amber-600 flex items-center justify-center">
-              <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
-                <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
-                <line x1="12" y1="9" x2="12" y2="13" />
-                <line x1="12" y1="17" x2="12.01" y2="17" />
-              </svg>
-            </div>
-            <div>
-              <div className="text-xs text-slate-500 font-bold">Low Stock</div>
-              <div className="text-xl sm:text-2xl font-extrabold text-navy-900 tracking-tight tabular">{lowStockCount}</div>
-            </div>
-          </div>
-        </div>
-
-        {/* Out of Stock */}
-        <div
-          onClick={() => { setStockStatusFilter("Out of Stock"); setCurrentPage(1); }}
-          className={`bg-white rounded-2xl border p-4 sm:p-5 flex items-center justify-between cursor-pointer transition-all duration-300 shadow-card hover:shadow-lift hover:-translate-y-0.5 min-w-0 ${
-            stockStatusFilter === "Out of Stock" ? "border-rose-500 bg-rose-50/20 ring-1 ring-rose-500" : "border-slate-200"
-          }`}
-        >
-          <div className="flex items-center gap-3.5">
-            <div className="w-11 h-11 rounded-2xl bg-rose-50 border border-rose-200 text-rose-600 flex items-center justify-center">
-              <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
-                <circle cx="12" cy="12" r="10" />
-                <line x1="15" y1="9" x2="9" y2="15" />
-                <line x1="9" y1="9" x2="15" y2="15" />
-              </svg>
-            </div>
-            <div>
-              <div className="text-xs text-slate-500 font-bold">Out of Stock</div>
-              <div className="text-xl sm:text-2xl font-extrabold text-navy-900 tracking-tight tabular">{outOfStockCount}</div>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* ============================================================== */}
-      {/* 3. SEARCH & FILTERS BAR (Matching Image 2)                     */}
-      {/* ============================================================== */}
-      <div className="flex flex-col md:flex-row items-center justify-between gap-3 bg-white p-3 rounded-2xl border border-slate-200 shadow-xs">
-        {/* Search input */}
-        <div className="relative flex-1 w-full">
+      {/* 2. COMPACT SEARCH & FILTERS BAR */}
+      <div className="flex flex-wrap items-center gap-1.5 bg-white p-2.5 rounded-xl border border-slate-200 shadow-2xs">
+        <div className="relative flex-1 min-w-[200px]">
           <input
             type="text"
             value={searchQuery}
             onChange={(e) => { setSearchQuery(e.target.value); setCurrentPage(1); }}
-            placeholder="Search product by name, SKU or barcode..."
-            className="w-full pl-9 pr-4 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 outline-none transition"
+            placeholder="Search product, SKU, barcode, company, model, box, rack…"
+            className="w-full pl-8 pr-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 outline-none transition"
           />
-          <svg className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+          <svg className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
             <circle cx="11" cy="11" r="8" />
             <line x1="21" y1="21" x2="16.65" y2="16.65" />
           </svg>
         </div>
 
-        {/* Filters & View Toggles */}
-        <div className="flex items-center gap-2.5 w-full md:w-auto shrink-0 flex-wrap">
-          <div className="flex items-center gap-1.5 min-w-0 max-w-full">
-            <select
-              value={categoryFilter}
-              onChange={(e) => { setCategoryFilter(e.target.value); setCurrentPage(1); }}
-              className="min-w-0 max-w-[60vw] sm:max-w-none px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 outline-none"
-            >
-              <option value="All">All Categories</option>
-              {categories.map((c) => (
-                <option key={c.id} value={c.name}>{c.name}</option>
-              ))}
-            </select>
-            <button
-              type="button"
-              onClick={() => setShowAddCategoryModal(true)}
-              className="px-2.5 py-2 bg-emerald-50 hover:bg-emerald-100 text-[#047857] font-bold rounded-xl text-xs border border-emerald-200 transition shadow-2xs flex items-center gap-1"
-              title="Add a new product category live"
-            >
-              <span>+</span>
-              <span>Category</span>
-            </button>
-          </div>
-
+        <div className="flex items-center gap-1 min-w-0">
           <select
-            value={stockStatusFilter}
-            onChange={(e) => { setStockStatusFilter(e.target.value); setCurrentPage(1); }}
-            className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 outline-none cursor-pointer"
+            value={categoryFilter}
+            onChange={(e) => { setCategoryFilter(e.target.value); setCurrentPage(1); }}
+            className="min-w-0 max-w-[55vw] sm:max-w-none px-2.5 py-1.5 bg-emerald-50/70 border border-emerald-200 rounded-lg text-xs font-bold text-emerald-950 outline-none cursor-pointer"
+            aria-label="Filter by category"
           >
-            <option value="All">All Status</option>
-            <option value="Live">Live (Active)</option>
-            <option value="Offline">Offline (Inactive)</option>
-            <option value="In Stock">In Stock</option>
-            <option value="Low Stock">Low Stock</option>
-            <option value="Out of Stock">Out of Stock</option>
+            <option value="All">All Categories ({products.length})</option>
+            {categories.map((c) => {
+              const count = products.filter((p) => p.category?.name === c.name).length;
+              return (
+                <option key={c.id} value={c.name}>{c.name} ({count})</option>
+              );
+            })}
+            {uncategorizedCount > 0 && (
+              <option value="Uncategorized">Uncategorized ({uncategorizedCount})</option>
+            )}
           </select>
+          <button
+            type="button"
+            onClick={() => setShowAddCategoryModal(true)}
+            className="px-2 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-[#047857] font-bold rounded-lg text-xs border border-emerald-200 transition flex items-center cursor-pointer shrink-0"
+            title="Add a new product category live"
+          >
+            + Cat
+          </button>
+        </div>
 
-          <div className="flex items-center p-0.5 bg-slate-100 rounded-xl border border-slate-200">
+        {availableSubcategoryOptions.length > 0 && (
+          <select
+            value={subcategoryFilter}
+            onChange={(e) => { setSubcategoryFilter(e.target.value); setCurrentPage(1); }}
+            className="px-2.5 py-1.5 bg-indigo-50/70 border border-indigo-200 rounded-lg text-xs font-bold text-indigo-950 outline-none cursor-pointer"
+            aria-label="Filter by subcategory"
+          >
+            <option value="All">All Subcategories</option>
+            {availableSubcategoryOptions.map((s) => (
+              <option key={s.id} value={s.name}>{s.name} ({s.count})</option>
+            ))}
+          </select>
+        )}
+
+        {availableCompanyOptions.length > 0 && (
+          <select
+            value={companyFilter}
+            onChange={(e) => { setCompanyFilter(e.target.value); setCurrentPage(1); }}
+            className="px-2.5 py-1.5 bg-sky-50/70 border border-sky-200 rounded-lg text-xs font-bold text-sky-950 outline-none cursor-pointer"
+            aria-label="Filter by company"
+          >
+            <option value="All">All Companies ({availableCompanyOptions.length})</option>
+            {availableCompanyOptions.map((opt) => (
+              <option key={opt.label} value={opt.label}>{opt.label} ({opt.count})</option>
+            ))}
+          </select>
+        )}
+
+        <select
+          value={showFilter}
+          onChange={(e) => { setShowFilter(e.target.value as "All" | ProductVisibility); setCurrentPage(1); }}
+          className="px-2.5 py-1.5 bg-violet-50/70 border border-violet-200 rounded-lg text-xs font-bold text-violet-950 outline-none cursor-pointer"
+          aria-label="Filter by show status"
+        >
+          <option value="All">Show: All</option>
+          <option value="both">BOTH · Market + POS ({showCounts.both})</option>
+          <option value="marketplace">MKT · Market Only ({showCounts.marketplace})</option>
+          <option value="pos">POS · Counter Only ({showCounts.pos})</option>
+          <option value="hidden">HIDE · Hidden ({showCounts.hidden})</option>
+        </select>
+
+        <select
+          value={stockStatusFilter}
+          onChange={(e) => { setStockStatusFilter(e.target.value); setCurrentPage(1); }}
+          className="px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-semibold text-slate-700 outline-none cursor-pointer"
+          aria-label="Filter by stock status"
+        >
+          <option value="All">All Status</option>
+          <option value="Live">Live (Active)</option>
+          <option value="Offline">Offline (Inactive)</option>
+          <option value="In Stock">In Stock</option>
+          <option value="Low Stock">Low Stock</option>
+          <option value="Out of Stock">Out of Stock</option>
+        </select>
+
+        {availableBoxOptions.length > 0 && (
+          <select
+            value={boxFilter}
+            onChange={(e) => { setBoxFilter(e.target.value); setCurrentPage(1); }}
+            className="px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-semibold text-slate-700 outline-none cursor-pointer"
+            aria-label="Filter by box"
+          >
+            <option value="All">All Boxes</option>
+            {availableBoxOptions.map((opt) => (
+              <option key={opt.label} value={opt.label}>Box {opt.label} ({opt.count})</option>
+            ))}
+          </select>
+        )}
+
+        {availableRackOptions.length > 0 && (
+          <select
+            value={rackFilter}
+            onChange={(e) => { setRackFilter(e.target.value); setCurrentPage(1); }}
+            className="px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-semibold text-slate-700 outline-none cursor-pointer"
+            aria-label="Filter by rack"
+          >
+            <option value="All">All Racks</option>
+            {availableRackOptions.map((opt) => (
+              <option key={opt.label} value={opt.label}>Rack {opt.label} ({opt.count})</option>
+            ))}
+          </select>
+        )}
+
+        {availableModelOptions.length > 0 && (
+          <select
+            value={modelFilter}
+            onChange={(e) => { setModelFilter(e.target.value); setCurrentPage(1); }}
+            className="px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-semibold text-slate-700 outline-none cursor-pointer max-w-[150px]"
+            aria-label="Filter by model"
+          >
+            <option value="All">All Models ({availableModelOptions.length})</option>
+            {availableModelOptions.map((opt) => (
+              <option key={opt.label} value={opt.label}>{opt.label} ({opt.count})</option>
+            ))}
+          </select>
+        )}
+
+        {(categoryFilter !== "All" ||
+          subcategoryFilter !== "All" ||
+          companyFilter !== "All" ||
+          showFilter !== "All" ||
+          boxFilter !== "All" ||
+          rackFilter !== "All" ||
+          modelFilter !== "All" ||
+          stockStatusFilter !== "All" ||
+          searchQuery.trim() !== "") && (
+          <button
+            type="button"
+            onClick={() => {
+              setCategoryFilter("All");
+              setSubcategoryFilter("All");
+              setCompanyFilter("All");
+              setShowFilter("All");
+              setBoxFilter("All");
+              setRackFilter("All");
+              setModelFilter("All");
+              setStockStatusFilter("All");
+              setSearchQuery("");
+              setCurrentPage(1);
+            }}
+            className="px-2.5 py-1.5 text-xs font-bold text-rose-700 bg-rose-50 border border-rose-200 hover:bg-rose-100 rounded-lg transition cursor-pointer"
+          >
+            Reset
+          </button>
+        )}
+
+        <div className="flex items-center p-0.5 bg-slate-100 rounded-lg border border-slate-200 ml-auto">
             <button
               type="button"
               onClick={() => setViewMode("grid")}
-              className={`p-1.5 rounded-lg transition ${viewMode === "grid" ? "bg-white text-emerald-800 shadow-xs" : "text-slate-400 hover:text-slate-600"}`}
+              className={`p-1 rounded-md transition ${viewMode === "grid" ? "bg-white text-emerald-800 shadow-2xs" : "text-slate-400 hover:text-slate-600"}`}
               title="Grid View"
             >
-              <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+              <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
                 <rect x="3" y="3" width="7" height="7" rx="1.5" />
                 <rect x="14" y="3" width="7" height="7" rx="1.5" />
                 <rect x="14" y="14" width="7" height="7" rx="1.5" />
@@ -881,10 +1102,10 @@ function ProductsInner() {
             <button
               type="button"
               onClick={() => setViewMode("list")}
-              className={`p-1.5 rounded-lg transition ${viewMode === "list" ? "bg-white text-emerald-800 shadow-xs" : "text-slate-400 hover:text-slate-600"}`}
+              className={`p-1 rounded-md transition ${viewMode === "list" ? "bg-white text-emerald-800 shadow-2xs" : "text-slate-400 hover:text-slate-600"}`}
               title="List View"
             >
-              <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+              <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
                 <line x1="8" y1="6" x2="21" y2="6" />
                 <line x1="8" y1="12" x2="21" y2="12" />
                 <line x1="8" y1="18" x2="21" y2="18" />
@@ -894,45 +1115,6 @@ function ProductsInner() {
               </svg>
             </button>
           </div>
-        </div>
-      </div>
-
-      {/* ============================================================== */}
-      {/* 3.5. HORIZONTAL SCROLLABLE CATEGORY NAVIGATION (Mobile-First)   */}
-      {/* ============================================================== */}
-      <div className="w-full flex items-center gap-2 overflow-x-auto no-scrollbar py-1">
-        <button
-          type="button"
-          onClick={() => { setCategoryFilter("All"); setCurrentPage(1); }}
-          className={`shrink-0 px-3.5 py-1.5 rounded-full text-xs font-bold transition-all ${
-            categoryFilter === "All"
-              ? "bg-[#064E3B] text-white shadow-xs"
-              : "bg-white text-slate-700 hover:bg-slate-100 border border-slate-200"
-          }`}
-        >
-          All Items ({products.length})
-        </button>
-        {categories.map((c) => {
-          const count = products.filter((p) => p.category?.name === c.name).length;
-          const isActive = categoryFilter === c.name;
-          return (
-            <button
-              key={c.id}
-              type="button"
-              onClick={() => { setCategoryFilter(c.name); setCurrentPage(1); }}
-              className={`shrink-0 px-3.5 py-1.5 rounded-full text-xs font-bold transition-all flex items-center gap-1.5 ${
-                isActive
-                  ? "bg-[#064E3B] text-white shadow-xs"
-                  : "bg-white text-slate-700 hover:bg-slate-100 border border-slate-200"
-              }`}
-            >
-              <span>{c.name}</span>
-              <span className={`text-[10px] px-1.5 py-0.2 rounded-full ${isActive ? "bg-white/20 text-white" : "bg-slate-100 text-slate-500 font-semibold"}`}>
-                {count}
-              </span>
-            </button>
-          );
-        })}
       </div>
 
       {/* ============================================================== */}

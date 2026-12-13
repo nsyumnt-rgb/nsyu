@@ -368,19 +368,7 @@ export default function Topbar({ onMenuClick }: { onMenuClick?: () => void } = {
       : notifications;
 
   return (
-    <header className="h-16 bg-white/85 backdrop-blur-xl supports-[backdrop-filter]:bg-white/70 border-b border-border/80 shadow-[0_6px_20px_-16px_rgba(15,42,35,0.25)] flex items-center justify-between gap-1.5 sm:gap-3 px-2.5 sm:px-6 lg:pl-5 lg:pr-8 sticky top-0 z-30 w-full max-w-full min-w-0">
-      {/* Desktop: brand mark aligned with the sidebar */}
-      <Link to="/app" className="hidden lg:flex items-center gap-2.5 w-[232px] shrink-0 group">
-        <span className="w-9 h-9 rounded-xl bg-brand-gradient text-white flex items-center justify-center font-black text-[15px] shadow-brand transition-transform duration-300 group-hover:scale-105 group-hover:-rotate-3">
-          N
-        </span>
-        <span className="leading-none">
-          <span className="block font-extrabold text-[17px] tracking-tight text-navy-900">
-            NSYU<span className="text-brand-500">.</span>
-          </span>
-          <span className="block mt-1 text-[10px] font-bold uppercase tracking-[0.14em] text-slate-400">Business suite</span>
-        </span>
-      </Link>
+    <header className="h-16 bg-white/95 backdrop-blur-xl border-b border-slate-200/80 shadow-[0_4px_16px_-14px_rgba(15,42,35,0.2)] flex items-center justify-between gap-1.5 sm:gap-3 px-3 sm:px-5 lg:px-6 sticky top-0 z-20 w-full max-w-full min-w-0">
       {/* Mobile: open navigation drawer */}
       <button
         type="button"

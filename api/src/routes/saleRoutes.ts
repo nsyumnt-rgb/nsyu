@@ -7,6 +7,7 @@ import {
   listSales,
   getSale,
   recordSalePayment,
+  recordSaleRefund,
   cancelSale,
   returnSale,
   downloadBillPdf,
@@ -31,6 +32,8 @@ router.put("/:saleId", requirePermission("sales", "edit"), updateSale);
 router.patch("/:saleId", requirePermission("sales", "edit"), updateSale);
 router.post("/:saleId/payments", requirePermission("billing", "create"), recordSalePayment);
 router.post("/:saleId/payment", requirePermission("billing", "create"), recordSalePayment); // alias
+router.post("/:saleId/refunds", requirePermission("billing", "create"), recordSaleRefund);
+router.post("/:saleId/refund", requirePermission("billing", "create"), recordSaleRefund); // alias
 router.post("/:saleId/cancel", requirePermission("sales", "delete"), cancelSale);
 router.post("/:saleId/returns", requirePermission("sales", "edit"), returnSale);
 router.post("/:saleId/return", requirePermission("sales", "edit"), returnSale); // alias

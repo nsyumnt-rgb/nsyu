@@ -26,6 +26,8 @@ export interface CreateOrderPayload {
   orderType?: string;
   paymentMethod?: string;
   paymentStatus?: string;
+  paidAmount?: number;
+  advanceAmount?: number;
   shippingAddress?: string;
   discountAmount?: number;
   taxPercent?: number;
@@ -49,6 +51,23 @@ export function getOrderChannel(o: Pick<OrderRecord, "channel" | "placed_by">): 
   return o.placed_by === "customer" ? "online" : "offline";
 }
 
+export interface OrderPaymentTransactionRecord {
+  id: number;
+  order_id: number;
+  sale_id?: number | null;
+  transaction_type: "payment" | "refund";
+  amount: number;
+  payment_method: string;
+  reference_number?: string | null;
+  status: "completed" | "failed" | "pending" | "reversed";
+  notes?: string | null;
+  actor_type: string;
+  actor_id: number;
+  actor_name?: string | null;
+  transaction_date: string;
+  created_at?: string;
+}
+
 export interface OrderRecord {
   id: number;
   order_number: string;
@@ -58,6 +77,12 @@ export interface OrderRecord {
   discount_amount: number;
   tax_amount: number;
   total_amount: number;
+  paid_amount?: number;
+  due_amount?: number;
+  refunded_amount?: number;
+  net_paid_amount?: number;
+  overpaid_amount?: number;
+  advance_amount?: number;
   status: string;
   order_type?: string;
   payment_method?: string;
@@ -82,10 +107,15 @@ export interface OrderRecord {
     invoice_number: string;
     status: string;
     payment_status?: string;
+    payment_method?: string;
     total_amount: number;
     paid_amount: number;
     due_amount: number;
+    refunded_amount?: number;
+    refund_pending?: boolean;
+    payment_failed?: boolean;
   } | null;
+  paymentTransactions?: OrderPaymentTransactionRecord[];
   customer_id: number;
   customer?: {
     id: number;
@@ -145,9 +175,41 @@ export function createOrder(payload: CreateOrderPayload) {
 
 export function updateOrderStatus(
   id: number | string,
-  payload: { status?: string; remarks?: string; payment_status?: string; force?: boolean }
+  payload: { status?: string; remarks?: string; payment_status?: string; force?: boolean; otp?: string }
 ) {
   return api.put<ApiEnvelope<OrderRecord>>(`/orders/${id}/status`, payload);
+}
+
+export function getOrderMeta() {
+  return api.get<ApiEnvelope<any>>("/orders/meta");
+}
+
+export function recordOrderPayment(
+  id: number | string,
+  payload: {
+    amount: number;
+    paymentMethod: string;
+    referenceNumber?: string;
+    notes?: string;
+    status?: "completed" | "failed";
+    transactionDate?: string;
+  }
+) {
+  return api.post<ApiEnvelope<OrderRecord>>(`/orders/${id}/payments`, payload);
+}
+
+export function recordOrderRefund(
+  id: number | string,
+  payload: {
+    amount?: number;
+    paymentMethod?: string;
+    referenceNumber?: string;
+    notes?: string;
+    markPending?: boolean;
+    transactionDate?: string;
+  }
+) {
+  return api.post<ApiEnvelope<OrderRecord>>(`/orders/${id}/refunds`, payload);
 }
 
 export function convertOrderToBill(

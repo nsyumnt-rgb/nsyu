@@ -462,10 +462,13 @@ export interface Sale {
   total_amount: number;
   paid_amount: number;
   due_amount: number;
+  refunded_amount?: number;
+  refund_pending?: boolean;
+  payment_failed?: boolean;
   payment_method?: string;
   is_emi?: boolean;
   status: "paid" | "partially_paid" | "unpaid" | "cancelled" | "returned" | "partially_returned";
-  payment_status?: "PAID" | "PARTIAL" | "UNPAID" | "CANCELLED";
+  payment_status?: string;
   order_id?: number | null;
   client_request_id?: string | null;
   notes?: string;

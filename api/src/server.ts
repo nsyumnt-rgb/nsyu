@@ -85,6 +85,80 @@ async function ensureSingleLedgerSchema() {
       CREATE INDEX IF NOT EXISTS email_notif_owner_status_idx ON public.email_notifications (owner_id, status);
       CREATE INDEX IF NOT EXISTS email_notif_customer_idx ON public.email_notifications (customer_id);
       CREATE INDEX IF NOT EXISTS email_notif_type_idx ON public.email_notifications (notification_type);
+
+      -- Independent Order Status & Payment Status schema (OrderPaymentTransaction + Order/Sale columns)
+      ALTER TABLE public.orders ADD COLUMN IF NOT EXISTS paid_amount DECIMAL(12, 2) NOT NULL DEFAULT 0;
+      ALTER TABLE public.orders ADD COLUMN IF NOT EXISTS due_amount DECIMAL(12, 2) NOT NULL DEFAULT 0;
+      ALTER TABLE public.orders ADD COLUMN IF NOT EXISTS refunded_amount DECIMAL(12, 2) NOT NULL DEFAULT 0;
+      ALTER TABLE public.order_status_history ADD COLUMN IF NOT EXISTS changed_by_name VARCHAR(150);
+      ALTER TABLE public.order_status_history ADD COLUMN IF NOT EXISTS history_type VARCHAR(30) NOT NULL DEFAULT 'order_status';
+      ALTER TABLE public.sales ADD COLUMN IF NOT EXISTS refunded_amount DECIMAL(12, 2) NOT NULL DEFAULT 0;
+      ALTER TABLE public.sales ADD COLUMN IF NOT EXISTS refund_pending BOOLEAN NOT NULL DEFAULT false;
+      ALTER TABLE public.sales ADD COLUMN IF NOT EXISTS payment_failed BOOLEAN NOT NULL DEFAULT false;
+      ALTER TABLE public.sales ALTER COLUMN payment_status TYPE VARCHAR(32);
+
+      DO $$
+      BEGIN
+        IF EXISTS (SELECT 1 FROM pg_type WHERE typname = 'enum_sales_payment_method') THEN
+          BEGIN
+            ALTER TYPE "enum_sales_payment_method" ADD VALUE IF NOT EXISTS 'wallet';
+          EXCEPTION WHEN duplicate_object THEN NULL;
+          END;
+          BEGIN
+            ALTER TYPE "enum_sales_payment_method" ADD VALUE IF NOT EXISTS 'khata';
+          EXCEPTION WHEN duplicate_object THEN NULL;
+          END;
+        END IF;
+      END $$;
+
+      CREATE TABLE IF NOT EXISTS public.order_payment_transactions (
+        id BIGSERIAL PRIMARY KEY,
+        owner_id INTEGER NOT NULL,
+        shop_id INTEGER NOT NULL,
+        order_id BIGINT NOT NULL REFERENCES public.orders(id) ON DELETE CASCADE,
+        sale_id BIGINT,
+        customer_id INTEGER,
+        transaction_type VARCHAR(20) NOT NULL DEFAULT 'payment',
+        amount DECIMAL(12, 2) NOT NULL DEFAULT 0,
+        payment_method VARCHAR(50) NOT NULL DEFAULT 'cash',
+        reference_number VARCHAR(100),
+        status VARCHAR(20) NOT NULL DEFAULT 'completed',
+        notes TEXT,
+        actor_type VARCHAR(20) NOT NULL DEFAULT 'owner',
+        actor_id INTEGER NOT NULL DEFAULT 0,
+        actor_name VARCHAR(150),
+        transaction_date TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS order_pay_tx_order_idx ON public.order_payment_transactions (order_id);
+      CREATE INDEX IF NOT EXISTS order_pay_tx_owner_shop_idx ON public.order_payment_transactions (owner_id, shop_id);
+      CREATE INDEX IF NOT EXISTS order_pay_tx_type_idx ON public.order_payment_transactions (transaction_type);
+
+      -- Backfill order paid_amount / due_amount cleanly from advance_amount or linked sales where untouched
+      UPDATE public.orders o
+      SET
+        paid_amount = CASE
+          WHEN COALESCE(o.advance_amount, 0) > 0 THEN o.advance_amount
+          WHEN LOWER(COALESCE(o.payment_status, '')) = 'paid' THEN COALESCE(o.total_amount, 0)
+          ELSE 0
+        END,
+        due_amount = CASE
+          WHEN LOWER(COALESCE(o.status, '')) IN ('cancelled', 'returned') THEN 0
+          WHEN COALESCE(o.advance_amount, 0) > 0 THEN GREATEST(0, COALESCE(o.total_amount, 0) - o.advance_amount)
+          WHEN LOWER(COALESCE(o.payment_status, '')) = 'paid' THEN 0
+          ELSE COALESCE(o.total_amount, 0)
+        END
+      WHERE o.paid_amount = 0 AND o.due_amount = 0 AND o.total_amount > 0 AND o.converted_sale_id IS NULL;
+
+      UPDATE public.orders o
+      SET
+        paid_amount = COALESCE(s.paid_amount, 0),
+        due_amount = GREATEST(0, COALESCE(s.total_amount, 0) - COALESCE(s.paid_amount, 0)),
+        refunded_amount = COALESCE(s.refunded_amount, 0)
+      FROM public.sales s
+      WHERE COALESCE(o.billed_bill_id, o.converted_sale_id) = s.id
+        AND (o.paid_amount = 0 AND s.paid_amount > 0 OR o.due_amount = 0 AND s.due_amount > 0);
     `);
     console.log("✅ Single ledger schema verified");
   } catch (err) {
@@ -477,6 +551,77 @@ async function ensureHierarchyMastersSchema() {
   }
 }
 
+/** Dialect-safe (MySQL + Postgres) columns & OrderPaymentTransaction table for independent Order/Payment Statuses. */
+async function ensureOrderPaymentSchema() {
+  try {
+    const { OrderPaymentTransaction } = await import("./models");
+    await OrderPaymentTransaction.sync();
+
+    if (sequelize.getDialect() === "mysql") {
+      const qi = sequelize.getQueryInterface();
+      const addMissing = async (table: string, specs: Record<string, any>) => {
+        const cols = await qi.describeTable(table);
+        for (const [col, def] of Object.entries(specs)) {
+          if (!cols[col]) await qi.addColumn(table, col, def);
+        }
+      };
+
+      await addMissing("orders", {
+        paid_amount: { type: DataTypes.DECIMAL(12, 2), allowNull: false, defaultValue: 0 },
+        due_amount: { type: DataTypes.DECIMAL(12, 2), allowNull: false, defaultValue: 0 },
+        refunded_amount: { type: DataTypes.DECIMAL(12, 2), allowNull: false, defaultValue: 0 },
+      });
+      await addMissing("order_status_history", {
+        changed_by_name: { type: DataTypes.STRING(150), allowNull: true },
+        history_type: { type: DataTypes.STRING(30), allowNull: false, defaultValue: "order_status" },
+      });
+      await addMissing("sales", {
+        refunded_amount: { type: DataTypes.DECIMAL(12, 2), allowNull: false, defaultValue: 0 },
+        refund_pending: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
+        payment_failed: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
+      });
+
+      await sequelize.query(`ALTER TABLE sales MODIFY COLUMN payment_status VARCHAR(32) NOT NULL DEFAULT 'UNPAID'`).catch(() => {});
+      await sequelize
+        .query(
+          `ALTER TABLE sales MODIFY COLUMN payment_method ENUM('cash','upi','bank_transfer','card','cheque','wallet','khata','other') NOT NULL DEFAULT 'cash'`
+        )
+        .catch(() => {});
+
+      await sequelize.query(`
+        UPDATE orders
+        SET
+          paid_amount = CASE
+            WHEN COALESCE(advance_amount, 0) > 0 THEN advance_amount
+            WHEN LOWER(COALESCE(payment_status, '')) = 'paid' THEN COALESCE(total_amount, 0)
+            ELSE 0
+          END,
+          due_amount = CASE
+            WHEN LOWER(COALESCE(status, '')) IN ('cancelled', 'returned') THEN 0
+            WHEN COALESCE(advance_amount, 0) > 0 THEN GREATEST(0, COALESCE(total_amount, 0) - advance_amount)
+            WHEN LOWER(COALESCE(payment_status, '')) = 'paid' THEN 0
+            ELSE COALESCE(total_amount, 0)
+          END
+        WHERE paid_amount = 0 AND due_amount = 0 AND total_amount > 0 AND converted_sale_id IS NULL
+      `).catch(() => {});
+
+      await sequelize.query(`
+        UPDATE orders o
+        INNER JOIN sales s ON COALESCE(o.billed_bill_id, o.converted_sale_id) = s.id
+        SET
+          o.paid_amount = COALESCE(s.paid_amount, 0),
+          o.due_amount = GREATEST(0, COALESCE(s.total_amount, 0) - COALESCE(s.paid_amount, 0)),
+          o.refunded_amount = COALESCE(s.refunded_amount, 0)
+        WHERE (o.paid_amount = 0 AND s.paid_amount > 0) OR (o.due_amount = 0 AND s.due_amount > 0)
+      `).catch(() => {});
+    }
+
+    console.log("✅ Order & Payment Status schema verified");
+  } catch (err) {
+    console.warn("⚠️ Order & Payment Status schema warning:", err);
+  }
+}
+
 async function start() {
   try {
     await sequelize.authenticate();
@@ -498,6 +643,7 @@ async function start() {
     await ensurePlatformAdminSchema();
     await ensureUnifiedMobileInventorySchema();
     await ensureHierarchyMastersSchema();
+    await ensureOrderPaymentSchema();
 
     app.listen(Number(PORT), "0.0.0.0", () => {
       console.log(`🚀 NSYU Business API running on port ${PORT} (0.0.0.0)`);

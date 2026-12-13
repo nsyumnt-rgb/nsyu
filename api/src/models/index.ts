@@ -34,6 +34,7 @@ import { CustomerRefreshToken } from "./CustomerRefreshToken";
 import { CustomerCart } from "./CustomerCart";
 import { CustomerCartItem } from "./CustomerCartItem";
 import { OrderStatusHistory } from "./OrderStatusHistory";
+import { OrderPaymentTransaction } from "./OrderPaymentTransaction";
 import { ShopPortalSettings } from "./ShopPortalSettings";
 import { PlatformAuditLog } from "./PlatformAuditLog";
 import { StatusHistory } from "./StatusHistory";
@@ -348,6 +349,11 @@ Product.belongsTo(ProductGroup, { foreignKey: "product_group_id", as: "productGr
 Product.belongsTo(Supplier, { foreignKey: "supplier_id", as: "supplier" });
 Supplier.hasMany(Product, { foreignKey: "supplier_id", as: "products" });
 
+Order.hasMany(OrderPaymentTransaction, { foreignKey: "order_id", as: "paymentTransactions" });
+OrderPaymentTransaction.belongsTo(Order, { foreignKey: "order_id", as: "order" });
+OrderPaymentTransaction.belongsTo(Sale, { foreignKey: "sale_id", as: "sale" });
+OrderPaymentTransaction.belongsTo(Customer, { foreignKey: "customer_id", as: "customer" });
+
 export {
   MessagingSettings,
   MessageTemplate,
@@ -392,6 +398,7 @@ export {
   CustomerCart,
   CustomerCartItem,
   OrderStatusHistory,
+  OrderPaymentTransaction,
   ShopPortalSettings,
   PlatformAuditLog,
   StatusHistory,

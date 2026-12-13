@@ -379,7 +379,7 @@ export function inspectImportFileApi(payload: { file?: File; csvText?: string })
 export function validateImportPreviewApi(payload: {
   file?: File;
   csvText?: string;
-  columnMapping?: Record<string, string>;
+  columnMapping?: Record<string, string | string[]>;
   targetCategoryId?: number | null;
   targetCategoryName?: string | null;
   importMode?: UnifiedImportMode;

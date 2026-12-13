@@ -28,6 +28,23 @@ interface Props {
 
 type Step = "upload" | "mapping" | "preview" | "confirm" | "result" | "history";
 
+const CORE_SYSTEM_IMPORT_FIELDS: Array<{ key: string; label: string; display: string }> = [
+  { key: "name", label: "Product Name", display: "Product Name (name)" },
+  { key: "category", label: "Category", display: "Category (category)" },
+  { key: "subcategory", label: "Subcategory", display: "Subcategory (subcategory)" },
+  { key: "sku", label: "SKU", display: "SKU * (sku — required)" },
+  { key: "box_number", label: "Box", display: "Box (box_number)" },
+  { key: "rack_number", label: "Rack", display: "Rack (rack_number)" },
+  { key: "brand", label: "Company", display: "Company (brand — single or comma-separated)" },
+  { key: "model", label: "Model", display: "Model (model — single or comma-separated)" },
+  { key: "status", label: "Show", display: "Show (status — BOTH, MKT, POS, HIDE)" },
+  { key: "opening_stock", label: "Stock", display: "Stock (opening_stock — Stock, Current/Opening Stock, Qty)" },
+  { key: "purchase_price", label: "Purchase Price", display: "Purchase Price * (purchase_price — required for new items)" },
+  { key: "selling_price", label: "Selling Price", display: "Selling Price (selling_price)" },
+  { key: "live_price", label: "Live Price", display: "Live Price (live_price)" },
+];
+const CORE_FIELD_KEYS = new Set(CORE_SYSTEM_IMPORT_FIELDS.map((f) => f.key));
+
 function saveBlob(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
@@ -47,10 +64,12 @@ export default function ProductImportWizardModal({ open, onClose, onSuccess, cat
   const [file, setFile] = useState<File | null>(null);
   const [csvText, setCsvText] = useState("");
   const [targetCategoryId, setTargetCategoryId] = useState<string>("");
-  const [importMode, setImportMode] = useState<UnifiedImportMode>("create_only");
+  const [importMode, setImportMode] = useState<UnifiedImportMode>(() =>
+    canEditProducts ? "create_and_update" : "create_only"
+  );
 
   const [inspectResult, setInspectResult] = useState<InspectImportResult | null>(null);
-  const [columnMapping, setColumnMapping] = useState<Record<string, string>>({});
+  const [fieldMapping, setFieldMapping] = useState<Record<string, string[]>>({});
   const [previewResult, setPreviewResult] = useState<UnifiedImportPreviewResult | null>(null);
   const [previewFilter, setPreviewFilter] = useState<"all" | "valid" | "yellow" | "invalid">("all");
   const [confirmOverwrite, setConfirmOverwrite] = useState(false);
@@ -81,8 +100,9 @@ export default function ProductImportWizardModal({ open, onClose, onSuccess, cat
     setStep("upload");
     setFile(null);
     setCsvText("");
+    setImportMode(canEditProducts ? "create_and_update" : "create_only");
     setInspectResult(null);
-    setColumnMapping({});
+    setFieldMapping({});
     setPreviewResult(null);
     setPreviewFilter("all");
     setConfirmOverwrite(false);
@@ -137,8 +157,27 @@ export default function ProductImportWizardModal({ open, onClose, onSuccess, cat
       });
       const data = res.data?.data;
       if (!data) throw new Error("Failed to read spreadsheet");
-      setInspectResult(data);
-      setColumnMapping(data.autoMapping || {});
+      const nextFieldMapping: Record<string, string[]> = {};
+      for (const f of CORE_SYSTEM_IMPORT_FIELDS) {
+        nextFieldMapping[f.key] = [];
+      }
+      for (const [hdr, rawKey] of Object.entries(data.autoMapping || {})) {
+        const mapped = rawKey === "current_stock" ? "opening_stock" : rawKey;
+        if (CORE_FIELD_KEYS.has(mapped) && !nextFieldMapping[mapped].includes(hdr)) {
+          nextFieldMapping[mapped].push(hdr);
+        }
+      }
+      setInspectResult({
+        ...data,
+        systemFields: CORE_SYSTEM_IMPORT_FIELDS.map((f) => ({
+          key: f.key,
+          label: f.label,
+          required: f.key === "sku" || f.key === "purchase_price",
+          group: "core",
+          aliases: [],
+        })),
+      });
+      setFieldMapping(nextFieldMapping);
       setStep("mapping");
     } catch (err) {
       setError(apiErrorMessage(err, "Could not inspect uploaded file"));
@@ -147,19 +186,39 @@ export default function ProductImportWizardModal({ open, onClose, onSuccess, cat
     }
   }
 
-  // Required mappings: ONLY SKU and Purchase Price (all other fields are optional)
+  // Convert fixed database-field mapping (fieldKey -> header[]) into header -> fieldKey(s) for API
+  const compiledColumnMapping = useMemo(() => {
+    const out: Record<string, string | string[]> = {};
+    for (const f of CORE_SYSTEM_IMPORT_FIELDS) {
+      const hdrs = fieldMapping[f.key] || [];
+      for (const hdr of hdrs) {
+        if (!hdr) continue;
+        const prev = out[hdr];
+        if (!prev) {
+          out[hdr] = f.key;
+        } else if (Array.isArray(prev)) {
+          if (!prev.includes(f.key)) prev.push(f.key);
+        } else if (prev !== f.key) {
+          out[hdr] = [prev, f.key];
+        }
+      }
+    }
+    return out;
+  }, [fieldMapping]);
+
+  // Required mappings: SKU always required; Purchase Price required unless updating existing SKUs only
   const requiredFieldStatus = useMemo(() => {
-    const mappedValues = new Set(Object.values(columnMapping).filter(Boolean));
-    const requiredKeys = ["sku", "purchase_price"];
-    const missing = requiredKeys.filter((k) => !mappedValues.has(k));
+    const requiredKeys = importMode === "update_only" ? ["sku"] : ["sku", "purchase_price"];
+    const missing = requiredKeys.filter((k) => (fieldMapping[k] || []).length === 0);
     return {
       missing,
       isComplete: missing.length === 0,
     };
-  }, [columnMapping]);
+  }, [fieldMapping, importMode]);
 
-  async function handleRunValidation() {
-    if (!requiredFieldStatus.isComplete) {
+  async function handleRunValidation(overrideMode?: UnifiedImportMode) {
+    const effectiveMode = typeof overrideMode === "string" ? overrideMode : importMode;
+    if (typeof overrideMode !== "string" && !requiredFieldStatus.isComplete) {
       setError(`Map required fields before validating: ${requiredFieldStatus.missing.join(", ")} (all other fields are optional).`);
       return;
     }
@@ -170,10 +229,10 @@ export default function ProductImportWizardModal({ open, onClose, onSuccess, cat
       const res = await validateImportPreviewApi({
         file: file || undefined,
         csvText: !file ? csvText : undefined,
-        columnMapping,
+        columnMapping: compiledColumnMapping,
         targetCategoryId: targetCatObj ? targetCatObj.id : null,
         targetCategoryName: targetCatObj ? targetCatObj.name : null,
-        importMode,
+        importMode: effectiveMode,
         shopId,
       });
       if (res.data?.success && res.data.data) {
@@ -390,8 +449,8 @@ export default function ProductImportWizardModal({ open, onClose, onSuccess, cat
                     <option value="create_only">Create New Products Only (Flag Existing SKUs)</option>
                     {canEditProducts && (
                       <>
-                        <option value="create_and_update">Create New + Update Existing SKUs (Requires Confirmation)</option>
-                        <option value="update_only">Update Existing SKUs Only</option>
+                        <option value="create_and_update">Create New + Update Existing SKUs (Preserve Empty Fields)</option>
+                        <option value="update_only">Update Existing SKUs Only (Preserve Empty Fields)</option>
                       </>
                     )}
                   </select>
@@ -484,7 +543,7 @@ export default function ProductImportWizardModal({ open, onClose, onSuccess, cat
                   <div className="px-3 py-1.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold">
                     Missing required mappings:{" "}
                     {requiredFieldStatus.missing
-                      .map((k) => inspectResult.systemFields.find((f) => f.key === k)?.label || k)
+                      .map((k) => CORE_SYSTEM_IMPORT_FIELDS.find((f) => f.key === k)?.label || k)
                       .join(", ")}{" "}
                     (all other fields are optional)
                   </div>
@@ -495,39 +554,140 @@ export default function ProductImportWizardModal({ open, onClose, onSuccess, cat
                 <table className="w-full text-left text-xs">
                   <thead className="bg-slate-50 border-b border-slate-200 text-[11px] font-bold uppercase text-slate-600">
                     <tr>
-                      <th className="p-3">Uploaded File Column</th>
-                      <th className="p-3">Sample Value (Row 1)</th>
-                      <th className="p-3">System Field Mapping</th>
+                      <th className="p-3 w-[34%]">Database Field (Fixed)</th>
+                      <th className="p-3 w-[44%]">Uploaded File Column(s)</th>
+                      <th className="p-3 w-[22%]">Row 1 Preview</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {inspectResult.headers.map((hdr) => {
-                      const sampleVal = inspectResult.sampleRows[0]?.values?.[hdr] ?? "";
-                      const mappedKey = columnMapping[hdr] || "";
+                    {CORE_SYSTEM_IMPORT_FIELDS.map((f) => {
+                      const selectedHeaders = fieldMapping[f.key] || [];
+                      const primaryHeader = selectedHeaders[0] || "";
+                      const extraHeaders = selectedHeaders.slice(1);
+                      const remainingHeaders = inspectResult.headers.filter((h) => !selectedHeaders.includes(h));
+                      const isReq = f.key === "sku" || (f.key === "purchase_price" && importMode !== "update_only");
+
+                      const previewParts = selectedHeaders
+                        .map((hdr) => {
+                          const v = inspectResult.sampleRows[0]?.values?.[hdr];
+                          return v !== undefined && v !== null ? String(v).trim() : "";
+                        })
+                        .filter(Boolean);
+                      const samplePreview =
+                        previewParts.length === 0
+                          ? ""
+                          : previewParts.length === 1
+                          ? previewParts[0]
+                          : f.key === "name"
+                          ? previewParts.join(" ")
+                          : f.key === "brand" || f.key === "model" || f.key === "box_number" || f.key === "rack_number"
+                          ? previewParts.join(", ")
+                          : previewParts[0];
+
                       return (
-                        <tr key={hdr} className="hover:bg-slate-50/70">
-                          <td className="p-3 font-bold text-slate-800">{hdr}</td>
-                          <td className="p-3 font-mono text-slate-500 max-w-[240px] truncate">{sampleVal || "—"}</td>
+                        <tr key={f.key} className="hover:bg-slate-50/70 align-top">
                           <td className="p-3">
-                            <select
-                              value={mappedKey}
-                              onChange={(e) =>
-                                setColumnMapping((prev) => ({
-                                  ...prev,
-                                  [hdr]: e.target.value,
-                                }))
-                              }
-                              className={`w-full max-w-xs px-2.5 py-1.5 rounded-lg border text-xs font-semibold ${
-                                mappedKey ? "border-emerald-300 bg-emerald-50/40 text-emerald-900" : "border-slate-200 text-slate-500"
-                              }`}
-                            >
-                              <option value="">— Ignore / Do not import —</option>
-                              {inspectResult.systemFields.map((f) => (
-                                <option key={f.key} value={f.key}>
-                                  {f.label} {f.required ? "*" : ""} ({f.group})
-                                </option>
-                              ))}
-                            </select>
+                            <div className="font-bold text-slate-900 flex items-center gap-1.5 flex-wrap">
+                              <span>{f.label}</span>
+                              {isReq ? (
+                                <span className="px-1.5 py-0.5 rounded bg-rose-50 border border-rose-200 text-rose-700 text-[10px] font-black uppercase">
+                                  Required
+                                </span>
+                              ) : (
+                                <span className="text-[10px] text-slate-400 font-semibold">Optional</span>
+                              )}
+                            </div>
+                            <div className="text-[11px] text-slate-500 mt-0.5">{f.display}</div>
+                          </td>
+                          <td className="p-3 space-y-1.5">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <select
+                                value={primaryHeader}
+                                onChange={(e) => {
+                                  const nextHdr = e.target.value;
+                                  setFieldMapping((prev) => {
+                                    if (!nextHdr) {
+                                      return { ...prev, [f.key]: [] };
+                                    }
+                                    const keptExtras = (prev[f.key] || []).slice(1).filter((h) => h !== nextHdr);
+                                    return { ...prev, [f.key]: [nextHdr, ...keptExtras] };
+                                  });
+                                }}
+                                className={`flex-1 min-w-[200px] px-2.5 py-1.5 rounded-lg border text-xs font-semibold ${
+                                  primaryHeader
+                                    ? "border-emerald-300 bg-emerald-50/40 text-emerald-950"
+                                    : "border-slate-200 text-slate-500 bg-white"
+                                }`}
+                              >
+                                <option value="">— Do not import (Skip) —</option>
+                                {inspectResult.headers.map((hdr) => {
+                                  const val = inspectResult.sampleRows[0]?.values?.[hdr];
+                                  const shortVal =
+                                    val !== undefined && val !== null && String(val).trim() !== ""
+                                      ? ` (e.g. ${String(val).trim().slice(0, 24)})`
+                                      : "";
+                                  return (
+                                    <option key={hdr} value={hdr}>
+                                      {hdr}
+                                      {shortVal}
+                                    </option>
+                                  );
+                                })}
+                              </select>
+
+                              {primaryHeader && remainingHeaders.length > 0 && (
+                                <select
+                                  value=""
+                                  onChange={(e) => {
+                                    const addHdr = e.target.value;
+                                    if (!addHdr) return;
+                                    setFieldMapping((prev) => ({
+                                      ...prev,
+                                      [f.key]: [...(prev[f.key] || []), addHdr],
+                                    }));
+                                  }}
+                                  className="px-2 py-1.5 rounded-lg border border-dashed border-emerald-400 bg-white text-[11px] font-bold text-emerald-800 hover:bg-emerald-50 cursor-pointer"
+                                  title="Select an additional uploaded column to merge into this database field"
+                                >
+                                  <option value="">+ Add column</option>
+                                  {remainingHeaders.map((hdr) => (
+                                    <option key={hdr} value={hdr}>
+                                      + {hdr}
+                                    </option>
+                                  ))}
+                                </select>
+                              )}
+                            </div>
+
+                            {extraHeaders.length > 0 && (
+                              <div className="flex flex-wrap items-center gap-1">
+                                <span className="text-[10px] font-bold text-slate-400">Merged:</span>
+                                {extraHeaders.map((hdr) => (
+                                  <span
+                                    key={hdr}
+                                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-900 border border-emerald-200 text-[11px] font-semibold"
+                                  >
+                                    <span>{hdr}</span>
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setFieldMapping((prev) => ({
+                                          ...prev,
+                                          [f.key]: (prev[f.key] || []).filter((x) => x !== hdr),
+                                        }))
+                                      }
+                                      className="text-emerald-700 hover:text-rose-700 font-bold leading-none"
+                                      title={`Remove ${hdr}`}
+                                    >
+                                      ×
+                                    </button>
+                                  </span>
+                                ))}
+                              </div>
+                            )}
+                          </td>
+                          <td className="p-3 font-mono text-[11px] text-slate-600 break-words">
+                            {samplePreview || "—"}
                           </td>
                         </tr>
                       );
@@ -547,7 +707,7 @@ export default function ProductImportWizardModal({ open, onClose, onSuccess, cat
                 <button
                   type="button"
                   disabled={busy || !requiredFieldStatus.isComplete}
-                  onClick={handleRunValidation}
+                  onClick={() => handleRunValidation()}
                   className="px-5 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold disabled:opacity-50 cursor-pointer"
                 >
                   {busy ? "Validating Rows..." : "Validate & Preview Rows →"}
@@ -600,7 +760,20 @@ export default function ProductImportWizardModal({ open, onClose, onSuccess, cat
                 </div>
 
                 {(previewResult.summary.invalidRows > 0 || previewResult.summary.duplicateRows > 0) && (
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    {canEditProducts && importMode === "create_only" && previewResult.summary.duplicateRows > 0 && (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => {
+                          setImportMode("create_and_update");
+                          handleRunValidation("create_and_update");
+                        }}
+                        className="px-3 py-1.5 rounded-xl bg-amber-50 border border-amber-300 text-amber-900 hover:bg-amber-100 text-xs font-bold cursor-pointer"
+                      >
+                        ↻ Switch to Create + Update Existing
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => handleDownloadPreviewErrors("xlsx")}

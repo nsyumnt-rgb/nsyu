@@ -87,15 +87,97 @@ export const TONE: Record<Tone, { tile: string; text: string; bar: string; soft:
 
 export function PageHeader({ eyebrow, title, subtitle, actions }: { eyebrow?: ReactNode; title: ReactNode; subtitle?: ReactNode; actions?: ReactNode }) {
   return (
-    <div className="flex flex-col lg:flex-row lg:items-end lg:justify-between gap-4 animate-fade-up">
+    <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5 animate-fade-up">
       <div className="min-w-0">
-        {eyebrow && <div className="section-label mb-1.5 text-brand-700/80">{eyebrow}</div>}
-        <h1 className="text-[22px] sm:text-[28px] font-extrabold text-navy-900 tracking-tight leading-[1.15] break-words">{title}</h1>
-        {subtitle && <p className="text-[13.5px] text-slate-500 mt-1.5 max-w-2xl leading-relaxed">{subtitle}</p>}
+        {eyebrow && <div className="section-label mb-0.5 text-brand-700/80">{eyebrow}</div>}
+        <h1 className="text-[20px] sm:text-[23px] font-extrabold text-navy-900 tracking-tight leading-tight break-words">{title}</h1>
+        {subtitle && <p className="text-[12.5px] text-slate-500 mt-0.5 max-w-2xl leading-snug">{subtitle}</p>}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2 [&>*]:max-w-full">{actions}</div>}
     </div>
   );
+}
+
+/* ── Executive Pastel KPI Card (matches NSYU Suite design) ─── */
+
+const SUITE_KPI_TONES = {
+  blue: {
+    wrap: "bg-gradient-to-br from-[#ECF4FF] via-[#F5F9FF] to-white border-[#D6E6FF]",
+    iconBg: "bg-[#2F7CF6] text-white",
+    wave: "text-[#2F7CF6]/10",
+  },
+  emerald: {
+    wrap: "bg-gradient-to-br from-[#EAFAF2] via-[#F4FCF8] to-white border-[#C8EFD9]",
+    iconBg: "bg-[#129E5B] text-white",
+    wave: "text-[#129E5B]/10",
+  },
+  violet: {
+    wrap: "bg-gradient-to-br from-[#F2EEFF] via-[#F7F5FF] to-white border-[#DFD6FF]",
+    iconBg: "bg-[#6D4AFF] text-white",
+    wave: "text-[#6D4AFF]/10",
+  },
+  amber: {
+    wrap: "bg-gradient-to-br from-[#FFF5E8] via-[#FFF9F2] to-white border-[#FDE2BA]",
+    iconBg: "bg-[#F59E0B] text-white",
+    wave: "text-[#F59E0B]/10",
+  },
+} as const;
+
+export function SuiteKpiCard({
+  label,
+  value,
+  hint,
+  icon,
+  tone = "blue",
+  onClick,
+  active,
+  loading,
+}: {
+  label: string;
+  value: ReactNode;
+  hint?: ReactNode;
+  icon: IconName;
+  tone?: keyof typeof SUITE_KPI_TONES;
+  onClick?: () => void;
+  active?: boolean;
+  loading?: boolean;
+}) {
+  const t = SUITE_KPI_TONES[tone];
+  const cls = `relative overflow-hidden text-left w-full min-w-0 rounded-2xl border px-3.5 py-3 shadow-[0_2px_10px_-6px_rgba(15,23,42,0.12)] transition-all duration-200 ${t.wrap} ${
+    active ? "ring-2 ring-emerald-500/40" : ""
+  } ${onClick ? "cursor-pointer hover:-translate-y-0.5 hover:shadow-md" : ""}`;
+  const content = (
+    <>
+      <svg
+        className={`pointer-events-none absolute right-0 bottom-0 w-24 h-12 ${t.wave}`}
+        viewBox="0 0 120 56"
+        fill="currentColor"
+        aria-hidden
+      >
+        <path d="M0 56 C30 46, 55 18, 82 28 C100 34, 110 12, 120 4 L120 56 Z" />
+      </svg>
+      <div className="relative flex items-center gap-3">
+        <span className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 shadow-xs ${t.iconBg}`}>
+          <Icon name={icon} className="w-[18px] h-[18px]" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <div className="text-[11.5px] font-semibold text-slate-600 truncate">{label}</div>
+          <div className={`text-[20px] font-extrabold tracking-tight text-[#0B1E36] tabular leading-tight truncate ${loading ? "opacity-40 animate-pulse" : ""}`}>
+            {value}
+          </div>
+          {hint && <div className="text-[11px] font-semibold mt-0.5 truncate">{hint}</div>}
+        </div>
+      </div>
+    </>
+  );
+  if (onClick) {
+    return (
+      <button type="button" onClick={onClick} className={cls}>
+        {content}
+      </button>
+    );
+  }
+  return <div className={cls}>{content}</div>;
 }
 
 /* ── Stat card ─────────────────────────────────────────────── */
@@ -117,25 +199,25 @@ export function StatCard({
 }) {
   const t = TONE[tone];
   const interactive = Boolean(onClick || to);
-  const cls = `group relative overflow-hidden text-left w-full min-w-0 bg-white border rounded-card shadow-card p-4 sm:p-5 transition-all duration-300 ease-smooth ${
-    active ? "border-brand-400 ring-4 ring-brand-500/10" : "border-border/90"
+  const cls = `group relative overflow-hidden text-left w-full min-w-0 bg-white border rounded-card shadow-card p-3 sm:p-3.5 transition-all duration-300 ease-smooth ${
+    active ? "border-brand-400 ring-2 ring-brand-500/15" : "border-border/90"
   } ${interactive ? "hover:shadow-lift hover:-translate-y-0.5 hover:border-brand-200 cursor-pointer" : ""}`;
   const body = (
     <>
       <span className={`absolute inset-x-0 top-0 h-[3px] ${t.bar} opacity-80`} />
-      <span className={`pointer-events-none absolute -right-8 -top-8 h-24 w-24 rounded-full ${t.soft} opacity-0 blur-2xl transition-opacity duration-500 group-hover:opacity-100`} aria-hidden />
-      <div className="flex items-start justify-between gap-3">
+      <span className={`pointer-events-none absolute -right-8 -top-8 h-20 w-20 rounded-full ${t.soft} opacity-0 blur-2xl transition-opacity duration-500 group-hover:opacity-100`} aria-hidden />
+      <div className="flex items-start justify-between gap-2.5">
         <div className="min-w-0">
-          <div className="text-[11px] sm:text-[11.5px] font-bold uppercase tracking-[0.08em] text-slate-500 truncate">{label}</div>
-          <div className={`mt-2.5 text-[20px] sm:text-[26px] font-extrabold tracking-tight tabular leading-none truncate ${valueClass || "text-navy-900"} ${loading ? "opacity-40 animate-pulse" : ""}`}>
+          <div className="text-[10.5px] sm:text-[11px] font-bold uppercase tracking-[0.08em] text-slate-500 truncate">{label}</div>
+          <div className={`mt-1 text-[18px] sm:text-[22px] font-extrabold tracking-tight tabular leading-none truncate ${valueClass || "text-navy-900"} ${loading ? "opacity-40 animate-pulse" : ""}`}>
             {value}
           </div>
         </div>
-        <span className={`relative w-10 h-10 sm:w-11 sm:h-11 rounded-xl ring-1 ring-inset flex items-center justify-center shrink-0 transition-transform duration-300 group-hover:scale-105 ${t.tile}`}>
-          <Icon name={icon} className="w-[18px] h-[18px]" />
+        <span className={`relative w-8 h-8 sm:w-9 sm:h-9 rounded-xl ring-1 ring-inset flex items-center justify-center shrink-0 transition-transform duration-300 group-hover:scale-105 ${t.tile}`}>
+          <Icon name={icon} className="w-4 h-4" />
         </span>
       </div>
-      {(hint || footer) && <div className="mt-3 text-[12px] font-medium text-slate-500 truncate">{hint}{footer}</div>}
+      {(hint || footer) && <div className="mt-1.5 text-[11px] font-medium text-slate-500 truncate">{hint}{footer}</div>}
     </>
   );
   if (to) return <Link to={to} className={cls}>{body}</Link>;
@@ -265,7 +347,7 @@ export function Pagination({ page, pages, total, pageSize, onPage, noun = "items
                 key={p}
                 type="button"
                 onClick={() => onPage(p)}
-                className={`min-w-[32px] h-8 px-2 rounded-lg text-[12.5px] font-semibold tabular transition ${p === page ? "bg-brand-600 text-white shadow-brand" : "border border-border bg-white text-slate-600 hover:bg-slate-50"}`}
+                className={`min-w-[30px] h-7 px-2 rounded-lg text-[12px] font-bold tabular transition ${p === page ? "bg-[#0D8A58] text-white shadow-xs" : "border border-border bg-white text-slate-600 hover:bg-slate-50"}`}
               >
                 {p}
               </button>

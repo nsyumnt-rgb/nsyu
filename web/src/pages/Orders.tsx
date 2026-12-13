@@ -5,6 +5,8 @@ import {
   getOrderStats,
   createOrder,
   updateOrderStatus,
+  recordOrderPayment,
+  recordOrderRefund,
   convertOrderToBill,
   getOrderById,
   getOrderChannel,
@@ -12,15 +14,29 @@ import {
   type OrderRecord,
   type OrderStats,
 } from "../api/orders";
+import {
+  ORDER_STATUS_DEFINITIONS,
+  ORDER_WORKFLOW_TRANSITIONS,
+  PAYMENT_METHODS_MASTER,
+  PAYMENT_STATUS_DEFINITIONS,
+  formatOrderStatusLabel,
+  normalizePaymentMethodCode,
+  normalizePaymentStatusLabel,
+  paymentStatusToneClass,
+} from "../constants/orderPayment";
 import { listProducts } from "../api/products";
+import { updateSale } from "../api/sales";
 import { listCustomers } from "../api/customers";
 import { apiErrorMessage } from "../api/client";
 import { useAuthStore } from "../store/authStore";
 import RequireModule from "../components/RequireModule";
 import type { Customer, Product } from "../types";
-import { Avatar, ChoiceGroup, EmptyState, Icon, IconButton, Modal, PageHeader, Pagination, SearchInput, Segmented, StatCard } from "../components/ui";
+import { Avatar, ChoiceGroup, EmptyState, Icon, IconButton, Modal, PageHeader, Pagination, SearchInput, Segmented } from "../components/ui";
 import { listNotificationsApi, type AppNotification } from "../api/notifications";
 import ShippingLabelModal from "../components/ShippingLabelModal";
+import { CompactStatusSelect } from "../components/CompactStatusSelect";
+import ReferenceLink from "../components/ReferenceLink";
+import { orderStatusToneClass, formatPaymentMethodLabel } from "../constants/orderPayment";
 
 type WorkflowStep =
   | "list"
@@ -33,13 +49,49 @@ type WorkflowStep =
   | "history"
   | "notifications";
 
-export default function Orders() {
+export interface OrdersPageProps {
+  typeFilterSlot?: React.ReactNode;
+  initialStep?: WorkflowStep;
+  onConsumedInitialStep?: () => void;
+  initialOrderId?: number | null;
+  initialOrderStep?: WorkflowStep;
+  onConsumedInitialOrder?: () => void;
+  onBack?: () => void;
+}
+
+export default function Orders({
+  typeFilterSlot,
+  initialStep,
+  onConsumedInitialStep,
+  initialOrderId,
+  initialOrderStep,
+  onConsumedInitialOrder,
+  onBack,
+}: OrdersPageProps = {}) {
   const shopId = useAuthStore((s) => s.shopId);
   const activeShop = useAuthStore((s) => s.activeShop);
   const defaultGstRate = Number(activeShop?.settings?.defaultGstRate ?? 0);
-  const [step, setStep] = useState<WorkflowStep>("list");
+  const [step, setStep] = useState<WorkflowStep>(initialStep || "list");
   const [orders, setOrders] = useState<OrderRecord[]>([]);
   const [selectedOrder, setSelectedOrder] = useState<OrderRecord | null>(null);
+
+  useEffect(() => {
+    if (initialStep) {
+      setStep(initialStep);
+      onConsumedInitialStep?.();
+    }
+  }, [initialStep]);
+
+  useEffect(() => {
+    if (initialOrderId && orders.length > 0) {
+      const match = orders.find((o) => o.id === initialOrderId);
+      if (match) {
+        setSelectedOrder(match);
+        setStep(initialOrderStep || "view");
+        onConsumedInitialOrder?.();
+      }
+    }
+  }, [initialOrderId, initialOrderStep, orders]);
   const [stats, setStats] = useState<OrderStats>({
     totalOrders: 0,
     pendingOrders: 0,
@@ -73,7 +125,7 @@ export default function Orders() {
   const [orderDate, setOrderDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [orderType, setOrderType] = useState("Walk-in");
   const [paymentMethod, setPaymentMethod] = useState("Cash");
-  const [paymentStatus, setPaymentStatus] = useState("Paid");
+  const [paymentStatus, setPaymentStatus] = useState("Unpaid");
   const [expectedDeliveryDate, setExpectedDeliveryDate] = useState(() => {
     const d = new Date();
     d.setDate(d.getDate() + 2);
@@ -116,6 +168,45 @@ export default function Orders() {
   const [orderNotifs, setOrderNotifs] = useState<AppNotification[]>([]);
   const [notifLoading, setNotifLoading] = useState(false);
   const [shippingLabelOrderId, setShippingLabelOrderId] = useState<number | null>(null);
+  const [savingRowId, setSavingRowId] = useState<number | null>(null);
+
+  async function handleQuickRowUpdate(
+    ord: OrderRecord,
+    patch: { status?: string; payment_status?: string }
+  ) {
+    if (patch.payment_status) {
+      const targetPay = normalizePaymentStatusLabel(patch.payment_status);
+      if (
+        ["Paid", "Partially Paid", "Overpaid", "Refunded", "Partially Refunded", "Refund Pending", "Failed"].includes(targetPay)
+      ) {
+        setStatusModalOrder(ord);
+        return;
+      }
+    }
+    if (patch.status === "cancelled" && !window.confirm(`Cancel order ${ord.order_number}?\n\nNote: Cancelled orders do NOT automatically mark payments as refunded.`)) {
+      return;
+    }
+    setSavingRowId(ord.id);
+    setError(null);
+    try {
+      const res = await updateOrderStatus(ord.id, patch);
+      const updated = res?.data?.data;
+      if (updated) {
+        setOrders((list) => list.map((o) => (o.id === ord.id ? { ...o, ...updated } : o)));
+        if (selectedOrder?.id === ord.id) setSelectedOrder({ ...ord, ...updated });
+      }
+      loadOrdersData();
+    } catch (err) {
+      const msg = apiErrorMessage(err, "Could not update order");
+      if (patch.status === "delivered" && /otp/i.test(msg)) {
+        setStatusModalOrder(ord);
+      } else {
+        setError(msg);
+      }
+    } finally {
+      setSavingRowId(null);
+    }
+  }
 
   useEffect(() => {
     if ((step !== "tracking" && step !== "view") || !selectedOrder) return;
@@ -392,11 +483,11 @@ export default function Orders() {
   return (
     <RequireModule module="orders">
       <div className="space-y-6">
-        {/* Step bar (only while inside the order workflow) */}
-        {step !== "list" && (
+        {/* Step bar (shown only for multi-step creation/tracking, hidden in clean View Order page) */}
+        {step !== "list" && step !== "view" && (
           <div className="card px-3 py-2.5 flex items-center gap-3">
-            <button type="button" onClick={() => setStep("list")} className="btn-ghost btn-sm shrink-0">
-              <Icon name="left" className="w-3.5 h-3.5" /> All orders
+            <button type="button" onClick={() => (onBack ? onBack() : setStep("list"))} className="btn-ghost btn-sm shrink-0">
+              <Icon name="left" className="w-3.5 h-3.5" /> {onBack ? "Back to Bill / Order" : "All orders"}
             </button>
             <div className="h-5 w-px bg-slate-200 shrink-0" />
             <div className="min-w-0 overflow-x-auto">
@@ -448,32 +539,59 @@ export default function Orders() {
           };
           const payChip = (p?: string) =>
             p === "Paid" ? "badge-active" : p === "Pending" || !p ? "badge-warn" : "badge-danger";
+          const statusToneCls = (o: OrderRecord) => {
+            if (isBilledOrder(o)) return "bg-emerald-50 text-emerald-800 border-emerald-200";
+            const s = String(o.status || "").toLowerCase();
+            return (
+              {
+                pending: "bg-amber-50 text-amber-800 border-amber-300",
+                confirmed: "bg-emerald-50 text-emerald-800 border-emerald-300",
+                processing: "bg-sky-50 text-sky-800 border-sky-300",
+                shipped: "bg-indigo-50 text-indigo-800 border-indigo-300",
+                delivered: "bg-teal-50 text-teal-800 border-teal-300",
+                completed: "bg-teal-50 text-teal-800 border-teal-300",
+                cancelled: "bg-slate-100 text-slate-600 border-slate-300",
+              } as Record<string, string>
+            )[s] || "bg-slate-100 text-slate-700 border-slate-300";
+          };
 
           return (
-            <div className="space-y-6 pb-10">
-              <PageHeader
-                eyebrow="Selling"
-                title="Orders"
-                subtitle="Online and counter orders — move each one from new to delivered, then bill it."
-                actions={
-                  <button type="button" onClick={() => setStep("create")} className="btn-primary">
-                    <Icon name="plus" /> New order
-                  </button>
-                }
-              />
-
-              <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-5 gap-3 sm:gap-4">
-                <StatCard label="Total" icon="cart" tone="brand" value={stats.totalOrders.toLocaleString("en-IN")} loading={loading} active={statusFilter === "all"} onClick={() => setStatusFilter("all")} hint="All-time orders" />
-                <StatCard label="Pending" icon="clock" tone="amber" value={stats.pendingOrders.toLocaleString("en-IN")} valueClass={stats.pendingOrders ? "text-amber-600" : undefined} loading={loading} active={statusFilter === "pending"} onClick={() => setStatusFilter(statusFilter === "pending" ? "all" : "pending")} hint="Needs action" />
-                <StatCard label="Processing" icon="box" tone="sky" value={stats.processingOrders.toLocaleString("en-IN")} loading={loading} active={statusFilter === "processing"} onClick={() => setStatusFilter(statusFilter === "processing" ? "all" : "processing")} hint="Being packed" />
-                <StatCard label="Delivered" icon="truck" tone="emerald" value={stats.deliveredOrders.toLocaleString("en-IN")} loading={loading} active={statusFilter === "delivered"} onClick={() => setStatusFilter(statusFilter === "delivered" ? "all" : "delivered")} hint="Ready to bill" />
-                <StatCard label="Cancelled" icon="ban" tone="rose" value={stats.cancelledOrders.toLocaleString("en-IN")} loading={loading} active={statusFilter === "cancelled"} onClick={() => setStatusFilter(statusFilter === "cancelled" ? "all" : "cancelled")} hint="Voided" />
+            <div className="space-y-3 pb-8">
+              <div className="flex flex-wrap items-center justify-between gap-2.5">
+                <div className="flex flex-wrap items-center gap-2.5 min-w-0">
+                  <h1 className="text-[20px] sm:text-[22px] font-extrabold text-navy-900 tracking-tight">
+                    {typeFilterSlot ? "Bill / Order" : "Orders"}
+                  </h1>
+                  <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                    {[
+                      { k: "all", label: "Total", val: stats.totalOrders, cls: "bg-slate-100 text-slate-800 border-slate-200" },
+                      { k: "pending", label: "Pending", val: stats.pendingOrders, cls: "bg-amber-50 text-amber-800 border-amber-200" },
+                      { k: "processing", label: "Processing", val: stats.processingOrders, cls: "bg-sky-50 text-sky-800 border-sky-200" },
+                      { k: "delivered", label: "Delivered", val: stats.deliveredOrders, cls: "bg-emerald-50 text-emerald-800 border-emerald-200" },
+                      { k: "cancelled", label: "Cancelled", val: stats.cancelledOrders, cls: "bg-rose-50 text-rose-800 border-rose-200" },
+                    ].map((s) => (
+                      <button
+                        key={s.k}
+                        type="button"
+                        onClick={() => setStatusFilter(s.k === "all" || statusFilter === s.k ? "all" : s.k)}
+                        className={`px-2.5 py-1 rounded-lg border font-semibold tabular transition cursor-pointer ${s.cls} ${
+                          statusFilter === s.k ? "ring-2 ring-brand-500/30 font-bold" : "opacity-85 hover:opacity-100"
+                        }`}
+                      >
+                        {s.label} <span className="font-extrabold">{loading ? "—" : s.val.toLocaleString("en-IN")}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <button type="button" onClick={() => setStep("create")} className="btn-primary btn-sm shrink-0">
+                  <Icon name="plus" className="w-3.5 h-3.5" /> New order
+                </button>
               </div>
 
               {portalPending > 0 && (
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-[13px] text-emerald-800">
-                  <div className="flex items-center gap-2.5">
-                    <span className="w-2.5 h-2.5 rounded-full bg-emerald-600 animate-pulse" />
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-[12.5px] text-emerald-800">
+                  <div className="flex items-center gap-2">
+                    <span className="w-2 h-2 rounded-full bg-emerald-600 animate-pulse" />
                     <span className="font-semibold">
                       {portalPending} new online order{portalPending > 1 ? "s" : ""} waiting for review
                     </span>
@@ -484,7 +602,7 @@ export default function Orders() {
                       setStatusFilter("pending");
                       setSourceFilter("online");
                     }}
-                    className="btn-soft btn-sm self-start sm:self-auto"
+                    className="btn-soft btn-sm"
                   >
                     Review <Icon name="arrowRight" className="w-3.5 h-3.5" />
                   </button>
@@ -492,9 +610,9 @@ export default function Orders() {
               )}
 
               <section className="card overflow-hidden">
-                <div className="p-4 sm:px-5 border-b border-slate-100 space-y-3">
+                <div className="p-2.5 sm:px-3.5 border-b border-slate-100 space-y-2">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-400 mr-1">Order type</span>
+                    {typeFilterSlot}
                     <Segmented
                       size="sm"
                       value={sourceFilter}
@@ -505,25 +623,26 @@ export default function Orders() {
                         { key: "offline", label: "Offline", count: orders.length - onlineCount },
                       ]}
                     />
+                    <span className="hidden lg:block h-5 w-px bg-slate-200" />
+                    <Segmented
+                      size="sm"
+                      value={statusFilter}
+                      onChange={setStatusFilter}
+                      options={[
+                        { key: "all", label: "All Status" },
+                        { key: "pending", label: "Pending" },
+                        { key: "confirmed", label: "Confirmed" },
+                        { key: "processing", label: "Processing" },
+                        { key: "shipped", label: "Shipped" },
+                        { key: "delivered", label: "Delivered" },
+                        { key: "BILLED", label: "Billed" },
+                        { key: "cancelled", label: "Cancelled" },
+                      ]}
+                    />
                   </div>
-                  <Segmented
-                    size="sm"
-                    value={statusFilter}
-                    onChange={setStatusFilter}
-                    options={[
-                      { key: "all", label: "All" },
-                      { key: "pending", label: "Pending" },
-                      { key: "confirmed", label: "Confirmed" },
-                      { key: "processing", label: "Processing" },
-                      { key: "shipped", label: "Shipped" },
-                      { key: "delivered", label: "Delivered" },
-                      { key: "BILLED", label: "Billed" },
-                      { key: "cancelled", label: "Cancelled" },
-                    ]}
-                  />
                   <div className="flex flex-col md:flex-row md:items-center gap-2">
                     <form
-                      className="flex-1 flex gap-2"
+                      className="flex-1 flex gap-1.5"
                       onSubmit={(e) => {
                         e.preventDefault();
                         setListPage(1);
@@ -531,25 +650,20 @@ export default function Orders() {
                       }}
                     >
                       <SearchInput className="flex-1" value={search} onChange={setSearch} placeholder="Order no, customer, phone or email…" />
-                      <button type="submit" className="btn-secondary">Search</button>
+                      <button type="submit" className="btn-secondary btn-sm">Search</button>
                     </form>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <select value={paymentFilter} onChange={(e) => setPaymentFilter(e.target.value)} className={`input w-auto py-1.5 pr-8 text-[12.5px] ${paymentFilter !== "all" ? "border-brand-400 bg-brand-50/50 text-brand-800 font-semibold" : ""}`}>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <select value={paymentFilter} onChange={(e) => setPaymentFilter(e.target.value)} className={`input w-auto py-1 pr-7 text-xs ${paymentFilter !== "all" ? "border-brand-400 bg-brand-50/50 text-brand-800 font-semibold" : ""}`}>
                         <option value="all">Any payment</option>
                         <option value="Paid">Paid</option>
                         <option value="Pending">Payment pending</option>
                         <option value="Failed">Failed</option>
                       </select>
-                      <label className="flex items-center gap-1.5 text-[12px] text-slate-500">
-                        <span className="sr-only sm:not-sr-only">From</span>
-                        <input type="date" aria-label="Orders from date" value={dateFrom} max={dateTo || undefined} onChange={(e) => { setDateFrom(e.target.value); setListPage(1); }} className="input w-auto py-1.5 text-[12.5px]" />
-                      </label>
-                      <label className="flex items-center gap-1.5 text-[12px] text-slate-500">
-                        <span className="sr-only sm:not-sr-only">To</span>
-                        <input type="date" aria-label="Orders to date" value={dateTo} min={dateFrom || undefined} onChange={(e) => { setDateTo(e.target.value); setListPage(1); }} className="input w-auto py-1.5 text-[12.5px]" />
-                      </label>
+                      <input type="date" aria-label="Orders from date" value={dateFrom} max={dateTo || undefined} onChange={(e) => { setDateFrom(e.target.value); setListPage(1); }} className="input w-auto py-1 text-xs" />
+                      <span className="text-[11px] text-slate-400">to</span>
+                      <input type="date" aria-label="Orders to date" value={dateTo} min={dateFrom || undefined} onChange={(e) => { setDateTo(e.target.value); setListPage(1); }} className="input w-auto py-1 text-xs" />
                       {(dateFrom || dateTo) && (
-                        <button type="button" onClick={() => { setDateFrom(""); setDateTo(""); }} className="btn-ghost btn-sm">Clear dates</button>
+                        <button type="button" onClick={() => { setDateFrom(""); setDateTo(""); }} className="btn-ghost btn-sm">Clear</button>
                       )}
                     </div>
                   </div>
@@ -593,22 +707,30 @@ export default function Orders() {
                           <tr>
                             <th>Order</th>
                             <th>Customer</th>
+                            <th>Items</th>
                             <th className="!text-right">Amount</th>
-                            <th className="whitespace-nowrap">Order type</th>
                             <th>Payment</th>
-                            <th>Status</th>
+                            <th>Order Status</th>
                             <th className="!text-right">Actions</th>
                           </tr>
                         </thead>
                         <tbody>
                           {pageRows.map((ord) => {
                             const billed = isBilledOrder(ord);
-                            const st = statusChip(ord);
-                            const itemCount = ord.items?.length || 0;
-                            const delivered = String(ord.status).toLowerCase() === "delivered";
-                            const open = !billed && String(ord.status).toLowerCase() !== "cancelled";
+                            const items = ord.items || [];
+                            const totalQty = items.reduce((s, it) => s + Number(it.quantity || 0), 0);
+                            const curStatus = String(ord.status || "pending").toLowerCase();
+                            const curPay = ord.payment_status || "Pending";
+                            const delivered = curStatus === "delivered";
+                            const isCancelled = curStatus === "cancelled";
+                            const open = !billed && !isCancelled;
+                            const rowSaving = savingRowId === ord.id;
+                            const linkedBillNo = ord.convertedSale?.invoice_number;
+                            const dueOnBill = Number(ord.convertedSale?.due_amount || 0);
+                            const expDate = ord.expected_delivery_date || ord.preferred_delivery_date;
+
                             return (
-                              <tr key={ord.id} className={String(ord.status).toLowerCase() === "cancelled" ? "opacity-60" : ""}>
+                              <tr key={ord.id} className={isCancelled ? "opacity-60" : ""}>
                                 <td className="whitespace-nowrap">
                                   <div className="flex items-center gap-1.5">
                                     <button
@@ -617,43 +739,129 @@ export default function Orders() {
                                         setSelectedOrder(ord);
                                         setStep("view");
                                       }}
-                                      className="font-mono text-[12.5px] font-semibold text-brand-700 hover:underline"
+                                      className="font-mono text-[12.5px] font-bold text-brand-700 hover:underline cursor-pointer"
                                     >
                                       {ord.order_number}
                                     </button>
+                                    <OrderChannelBadge channel={getOrderChannel(ord)} />
                                   </div>
-                                  <div className="text-[11.5px] text-slate-400">
+                                  <div className="text-[11px] text-slate-400 mt-0.5 tabular">
                                     {new Date(ord.order_date).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })}
                                     {" · "}
                                     {new Date(ord.order_date).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })}
                                   </div>
+                                  {linkedBillNo ? (
+                                    <div className="mt-0.5 text-[10.5px] font-mono font-semibold text-emerald-700">
+                                      Bill #{linkedBillNo}
+                                    </div>
+                                  ) : expDate && open ? (
+                                    <div className="mt-0.5 text-[10.5px] text-slate-500">
+                                      Exp: {new Date(expDate).toLocaleDateString("en-IN", { day: "2-digit", month: "short" })}
+                                    </div>
+                                  ) : null}
                                 </td>
+
                                 <td>
-                                  <div className="flex items-center gap-2.5 min-w-[160px]">
+                                  <div className="flex items-center gap-2 min-w-[160px]">
                                     <Avatar name={ord.customer?.name || "Walk in"} size="sm" />
                                     <div className="min-w-0">
-                                      <div className="font-semibold text-navy-900 truncate max-w-[150px] 2xl:max-w-[220px]">{ord.customer?.name || "Walk-in customer"}</div>
-                                      {ord.customer?.phone && <div className="text-[11.5px] text-slate-400 tabular">{ord.customer.phone}</div>}
+                                      <div className="font-semibold text-navy-900 truncate max-w-[160px] 2xl:max-w-[220px]">{ord.customer?.name || "Walk-in customer"}</div>
+                                      <div className="text-[11px] text-slate-400 tabular truncate max-w-[180px]">
+                                        {ord.customer?.phone || "No phone"}
+                                        {ord.shipping_address ? ` · ${ord.shipping_address}` : ""}
+                                      </div>
                                     </div>
                                   </div>
                                 </td>
-                                <td className="text-right whitespace-nowrap">
-                                  <div className="font-bold text-navy-900 tabular">₹{Number(ord.total_amount).toLocaleString("en-IN")}</div>
-                                  {itemCount > 0 && <div className="text-[11px] text-slate-400">{itemCount} item{itemCount > 1 ? "s" : ""}</div>}
+
+                                <td className="whitespace-nowrap">
+                                  {totalQty > 0 ? (
+                                    <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 text-xs font-semibold tabular">
+                                      {totalQty} {totalQty === 1 ? "unit" : "units"}
+                                    </span>
+                                  ) : (
+                                    <span className="text-xs text-slate-400">—</span>
+                                  )}
                                 </td>
-                                <td><OrderChannelBadge channel={getOrderChannel(ord)} /></td>
-                                <td><span className={payChip(ord.payment_status)}>{ord.payment_status || "Pending"}</span></td>
-                                <td><span className={st.cls}>{st.label}</span></td>
+
+                                <td className="text-right whitespace-nowrap">
+                                  <div className="font-extrabold text-navy-900 tabular">₹{Number(ord.total_amount).toLocaleString("en-IN")}</div>
+                                  {dueOnBill > 0 ? (
+                                    <div className="text-[10.5px] font-bold text-rose-600 tabular">Due ₹{dueOnBill.toLocaleString("en-IN")}</div>
+                                  ) : Number(ord.discount_amount || 0) > 0 ? (
+                                    <div className="text-[10.5px] text-emerald-700 tabular">Disc -₹{Number(ord.discount_amount).toLocaleString("en-IN")}</div>
+                                  ) : Number(ord.tax_amount || 0) > 0 ? (
+                                    <div className="text-[10.5px] text-slate-400 tabular">Incl. tax ₹{Number(ord.tax_amount).toLocaleString("en-IN")}</div>
+                                  ) : null}
+                                </td>
+
+                                <td className="whitespace-nowrap">
+                                  <div className="flex flex-col items-start gap-1">
+                                    <CompactStatusSelect
+                                      value={curPay}
+                                      displayLabel={curPay}
+                                      toneClass={paymentStatusToneClass(curPay)}
+                                      disabled={rowSaving}
+                                      ariaLabel={`Payment status for ${ord.order_number}`}
+                                      onChange={(val) => handleQuickRowUpdate(ord, { payment_status: val })}
+                                      options={PAYMENT_OPTIONS.map((pOpt) => ({ value: pOpt, label: pOpt }))}
+                                    />
+                                    <span className="text-[10.5px] font-medium text-slate-500 capitalize">
+                                      {ord.payment_method ? ord.payment_method.replace(/_/g, " ") : "Counter"}
+                                    </span>
+                                  </div>
+                                </td>
+
+                                <td className="whitespace-nowrap">
+                                  {!billed ? (
+                                    <CompactStatusSelect
+                                      value={curStatus}
+                                      displayLabel={formatOrderStatusLabel(curStatus)}
+                                      toneClass={statusToneCls(ord)}
+                                      disabled={rowSaving}
+                                      ariaLabel={`Order status for ${ord.order_number}`}
+                                      onChange={(val) => handleQuickRowUpdate(ord, { status: val })}
+                                      options={STATUS_OPTIONS.map(([val, lbl]) => ({ value: val, label: lbl }))}
+                                    />
+                                  ) : (
+                                    <CompactStatusSelect
+                                      value={ord.convertedSale?.status === "cancelled" ? "cancelled" : ord.convertedSale?.status === "unpaid" ? "unpaid" : "billed"}
+                                      displayLabel={ord.convertedSale?.status === "cancelled" ? "Cancelled" : ord.convertedSale?.status === "unpaid" ? "Pending" : "Billed"}
+                                      toneClass={statusToneCls(ord)}
+                                      disabled={rowSaving}
+                                      ariaLabel={`Order status for ${ord.order_number}`}
+                                      onChange={async (val) => {
+                                        if (val === "billed") return;
+                                        const saleId = ord.converted_sale_id || ord.convertedSale?.id;
+                                        if (!saleId) return;
+                                        setSavingRowId(ord.id);
+                                        try {
+                                          await updateSale(saleId, { status: val });
+                                          if (val === "paid" || val === "unpaid") {
+                                            await updateOrderStatus(ord.id, { payment_status: val === "paid" ? "Paid" : "Unpaid" }).catch(() => {});
+                                          }
+                                          loadOrdersData();
+                                        } catch (err) {
+                                          setError(apiErrorMessage(err, "Failed to update order status"));
+                                        } finally {
+                                          setSavingRowId(null);
+                                        }
+                                      }}
+                                      options={[
+                                        { value: "billed", label: "Billed" },
+                                        { value: "paid", label: "Completed (Paid)" },
+                                        { value: "unpaid", label: "Pending (Unpaid)" },
+                                        { value: "cancelled", label: "Cancelled" },
+                                      ]}
+                                    />
+                                  )}
+                                </td>
+
                                 <td className="text-right whitespace-nowrap">
                                   <div className="inline-flex items-center gap-1">
                                     {open && delivered && (
-                                      <button type="button" disabled={convertingToBill} onClick={() => openConvertModal(ord)} className="btn-soft btn-sm">
-                                        <Icon name="receipt" className="w-3.5 h-3.5" /> Bill it
-                                      </button>
-                                    )}
-                                    {!billed && (
-                                      <button type="button" onClick={() => setStatusModalOrder(ord)} className="btn-soft btn-sm">
-                                        <Icon name="refresh" className="w-3.5 h-3.5" /> Update status
+                                      <button type="button" disabled={convertingToBill} onClick={() => openConvertModal(ord)} className="px-2.5 py-1 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-[11px] font-bold transition flex items-center gap-1 cursor-pointer">
+                                        <Icon name="receipt" className="w-3 h-3" /> Bill it
                                       </button>
                                     )}
                                     <button
@@ -664,6 +872,9 @@ export default function Orders() {
                                     >
                                       🏷️ Label
                                     </button>
+                                    {!billed && (
+                                      <IconButton title="Edit status / remarks / timeline" icon="edit" onClick={() => setStatusModalOrder(ord)} />
+                                    )}
                                     <IconButton title="View order" icon="eye" onClick={() => { setSelectedOrder(ord); setStep("view"); }} />
                                     <IconButton title="Invoice / print" icon="file" onClick={() => { setSelectedOrder(ord); setStep("invoice"); }} />
                                   </div>
@@ -680,18 +891,21 @@ export default function Orders() {
                       {pageRows.map((ord) => {
                         const billed = isBilledOrder(ord);
                         const st = statusChip(ord);
-                        const itemCount = ord.items?.length || 0;
-                        const delivered = String(ord.status).toLowerCase() === "delivered";
-                        const open = !billed && String(ord.status).toLowerCase() !== "cancelled";
+                        const items = ord.items || [];
+                        const totalQty = items.reduce((s, it) => s + Number(it.quantity || 0), 0);
+                        const curStatus = String(ord.status || "pending").toLowerCase();
+                        const curPay = ord.payment_status || "Pending";
+                        const delivered = curStatus === "delivered";
+                        const isCancelled = curStatus === "cancelled";
+                        const open = !billed && !isCancelled;
+                        const rowSaving = savingRowId === ord.id;
                         return (
                           <div
                             key={ord.id}
-                            className={`mobile-card p-3.5 space-y-3 ${
-                              String(ord.status).toLowerCase() === "cancelled" ? "opacity-60" : ""
-                            }`}
+                            className={`mobile-card p-3.5 space-y-2.5 ${isCancelled ? "opacity-60" : ""}`}
                           >
                             {/* Card Top: Order Number & Date & Amount */}
-                            <div className="flex items-start justify-between gap-2 border-b border-slate-100 pb-2.5">
+                            <div className="flex items-start justify-between gap-2 border-b border-slate-100 pb-2">
                               <div>
                                 <div className="flex items-center gap-1.5 flex-wrap">
                                   <button
@@ -716,15 +930,14 @@ export default function Orders() {
                                 <div className="font-black text-navy-900 text-[15px] tabular">
                                   ₹{Number(ord.total_amount).toLocaleString("en-IN")}
                                 </div>
-                                {itemCount > 0 && (
-                                  <div className="text-[11px] text-slate-400">
-                                    {itemCount} item{itemCount > 1 ? "s" : ""}
-                                  </div>
-                                )}
+                                <div className="text-[10.5px] text-slate-400 capitalize">
+                                  {ord.payment_method ? ord.payment_method.replace(/_/g, " ") : "Counter"}
+                                  {totalQty > 0 ? ` · ${totalQty} ${totalQty === 1 ? "unit" : "units"}` : ""}
+                                </div>
                               </div>
                             </div>
 
-                            {/* Card Middle: Customer & Badges */}
+                            {/* Card Middle: Customer & Inline Status/Payment Selects */}
                             <div className="flex items-center justify-between gap-2">
                               <div className="flex items-center gap-2 min-w-0">
                                 <Avatar name={ord.customer?.name || "Walk in"} size="sm" />
@@ -740,8 +953,34 @@ export default function Orders() {
                                 </div>
                               </div>
                               <div className="flex items-center gap-1.5 shrink-0 flex-wrap justify-end">
-                                <span className={payChip(ord.payment_status)}>{ord.payment_status || "Pending"}</span>
-                                <span className={st.cls}>{st.label}</span>
+                                {!billed && !isCancelled ? (
+                                  <select
+                                    value={curPay}
+                                    disabled={rowSaving}
+                                    onChange={(e) => handleQuickRowUpdate(ord, { payment_status: e.target.value })}
+                                    className={`px-2 py-0.5 rounded-lg border text-[11px] font-bold outline-none ${paymentStatusToneClass(curPay)}`}
+                                  >
+                                    {PAYMENT_OPTIONS.map((pOpt) => (
+                                      <option key={pOpt} value={pOpt}>{pOpt}</option>
+                                    ))}
+                                  </select>
+                                ) : (
+                                  <span className={payChip(curPay)}>{curPay}</span>
+                                )}
+                                {!billed ? (
+                                  <select
+                                    value={curStatus}
+                                    disabled={rowSaving}
+                                    onChange={(e) => handleQuickRowUpdate(ord, { status: e.target.value })}
+                                    className={`px-2 py-0.5 rounded-lg border text-[11px] font-bold outline-none ${statusToneCls(ord)}`}
+                                  >
+                                    {STATUS_OPTIONS.map(([val, lbl]) => (
+                                      <option key={val} value={val}>{lbl}</option>
+                                    ))}
+                                  </select>
+                                ) : (
+                                  <span className={st.cls}>{st.label}</span>
+                                )}
                               </div>
                             </div>
 
@@ -751,21 +990,21 @@ export default function Orders() {
                                 <button
                                   type="button"
                                   onClick={() => { setSelectedOrder(ord); setStep("view"); }}
-                                  className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold transition flex items-center gap-1"
+                                  className="px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold transition flex items-center gap-1"
                                 >
                                   <Icon name="eye" className="w-3.5 h-3.5" /> View
                                 </button>
                                 <button
                                   type="button"
                                   onClick={() => { setSelectedOrder(ord); setStep("invoice"); }}
-                                  className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold transition flex items-center gap-1"
+                                  className="px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold transition flex items-center gap-1"
                                 >
                                   <Icon name="file" className="w-3.5 h-3.5" /> Print
                                 </button>
                                 <button
                                   type="button"
                                   onClick={() => setShippingLabelOrderId(ord.id)}
-                                  className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold transition flex items-center gap-1"
+                                  className="px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold transition flex items-center gap-1"
                                 >
                                   🏷️ Label
                                 </button>
@@ -777,14 +1016,14 @@ export default function Orders() {
                                     type="button"
                                     disabled={convertingToBill}
                                     onClick={() => openConvertModal(ord)}
-                                    className="btn-soft btn-sm text-xs font-bold"
+                                    className="px-2.5 py-1 rounded-lg bg-emerald-700 text-white text-xs font-bold flex items-center gap-1"
                                   >
                                     <Icon name="receipt" className="w-3.5 h-3.5" /> Bill it
                                   </button>
                                 )}
                                 {!billed && (
                                   <button type="button" onClick={() => setStatusModalOrder(ord)} className="btn-soft btn-sm text-xs font-bold">
-                                    <Icon name="refresh" className="w-3.5 h-3.5" /> Update status
+                                    Details
                                   </button>
                                 )}
                               </div>
@@ -913,18 +1152,17 @@ export default function Orders() {
                       <div>
                         <label className="label">Payment method</label>
                         <select value={paymentMethod} onChange={(e) => setPaymentMethod(e.target.value)} className="input">
-                          <option>Cash</option>
-                          <option>Online / UPI</option>
-                          <option>Card</option>
-                          <option>Credit</option>
+                          {PAYMENT_METHODS_MASTER.map((m) => (
+                            <option key={m.code} value={m.label}>{m.label}</option>
+                          ))}
                         </select>
                       </div>
                       <div>
                         <label className="label">Payment status</label>
                         <select value={paymentStatus} onChange={(e) => setPaymentStatus(e.target.value)} className="input">
-                          <option>Paid</option>
-                          <option>Pending</option>
-                          <option>Failed</option>
+                          <option value="Unpaid">Unpaid</option>
+                          <option value="Paid">Paid</option>
+                          <option value="Failed">Failed</option>
                         </select>
                       </div>
                     </div>
@@ -1089,167 +1327,380 @@ export default function Orders() {
 
 
         {/* ------------------------------------------------------------------ */}
-        {/* STEP 4: ORDER VIEW / DETAILS                                       */}
+        {/* STEP 4: ORDER VIEW / DETAILS (Clean professional invoice-like UI)  */}
         {/* ------------------------------------------------------------------ */}
         {step === "view" && selectedOrder && (() => {
-          const o = selectedOrder;
-          const s = String(o.status || "").toLowerCase();
+          const o = orderDetail?.id === selectedOrder.id ? { ...selectedOrder, ...orderDetail } : selectedOrder;
+          const s = String(o.status || "pending").toLowerCase();
           const billed = s === "billed" || s === "converted_to_bill" || Boolean(o.converted_sale_id || o.billed_bill_id);
           const linkedSaleId = o.billed_bill_id || o.converted_sale_id;
+          const paidAmt = Number(o.convertedSale?.paid_amount ?? o.paid_amount ?? o.advance_amount ?? 0);
+          const dueAmt = Number(o.convertedSale?.due_amount ?? o.due_amount ?? Math.max(0, Number(o.total_amount || 0) - paidAmt));
+          const refundedAmt = Number(o.convertedSale?.refunded_amount ?? o.refunded_amount ?? 0);
+          const payStatusLabel = normalizePaymentStatusLabel(o.payment_status);
+          const ordStatusKey = billed ? "billed" : s;
           const money = (n: unknown) => "₹" + (Number(n) || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-          const openUpdate = (status?: string, remarks?: string) => {
-            setStatusUpdateForm({
-              status: status || o.status.charAt(0).toUpperCase() + o.status.slice(1),
-              payment_status: o.payment_status || "Pending",
-              remarks: remarks || o.remarks || "Status updated.",
-            });
-            setStep("update_status");
-          };
+          const txList = (o as any).paymentTransactions || [];
+          const historyList = (orderDetail?.id === o.id ? orderDetail.statusHistory : undefined) || [];
+
           return (
-            <div className="space-y-5 pb-10">
-              <PageHeader
-                eyebrow="Order"
-                title={`${o.order_number}`}
-                subtitle={`${o.customer?.name || "Walk-in customer"} · placed ${fmtDateTime(o.order_date)}`}
-                actions={
-                  <>
-                    <button type="button" onClick={() => setStep("invoice")} className="btn-secondary">
-                      <Icon name="file" className="w-4 h-4 text-slate-500" /> Invoice
-                    </button>
-                    <button type="button" onClick={() => setStep("tracking")} className="btn-secondary">
-                      <Icon name="truck" className="w-4 h-4 text-slate-500" /> Tracking
-                    </button>
-                  </>
-                }
-              />
-
-              {!billed && s !== "cancelled" && (
-                <OrderStatusEditor
-                  key={`${o.id}-${o.status}-${o.payment_status}`}
-                  order={o}
-                  onSaved={(updated) => {
-                    setSelectedOrder(updated);
-                    getOrderById(updated.id)
-                      .then((r) => setOrderDetail((r.data.data as any) ?? null))
-                      .catch(() => {});
-                    loadOrdersData();
-                  }}
-                />
-              )}
-
-              {/* Next step */}
-              {billed ? (
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-brand-200 bg-brand-50 px-4 py-3">
-                  <span className="flex items-center gap-2 text-[13px] font-medium text-brand-800">
-                    <Icon name="checkCircle" className="w-4 h-4" /> Billed{o.billed_at ? ` on ${fmtDateTime(o.billed_at, false)}` : ""}{o.convertedSale?.invoice_number ? ` as ${o.convertedSale.invoice_number}` : ""}.
-                  </span>
-                  {linkedSaleId && (
-                    <Link to={`/app/sales/${linkedSaleId}`} className="btn-primary btn-sm self-start sm:self-auto">
-                      View bill <Icon name="arrowRight" className="w-3.5 h-3.5" />
-                    </Link>
-                  )}
-                </div>
-              ) : s === "delivered" ? (
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3">
-                  <span className="flex items-center gap-2 text-[13px] font-medium text-emerald-800">
-                    <Icon name="truck" className="w-4 h-4" /> Delivered — ready to bill.
-                  </span>
-                  <button type="button" onClick={() => openConvertModal(o)} disabled={convertingToBill} className="btn-primary btn-sm self-start sm:self-auto">
-                    <Icon name="receipt" className="w-3.5 h-3.5" /> {convertingToBill ? "Converting…" : "Convert to bill"}
+            <div className="space-y-5 max-w-5xl mx-auto pb-12">
+              {/* Top Header Bar (matches View Bill) */}
+              <div className="flex flex-wrap items-center justify-between gap-4 bg-white p-5 rounded-xl border border-slate-200/90 shadow-2xs">
+                <div className="flex items-center gap-3 min-w-0 max-w-full">
+                  <button
+                    type="button"
+                    onClick={() => (onBack ? onBack() : setStep("list"))}
+                    className="shrink-0 p-2 text-slate-500 hover:text-slate-800 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
+                    title="Back"
+                  >
+                    <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                      <polyline points="15 18 9 12 15 6" />
+                    </svg>
                   </button>
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h1 className="text-xl font-bold font-mono text-slate-900">{o.order_number}</h1>
+                      <CompactStatusSelect
+                        value={ordStatusKey}
+                        displayLabel={formatOrderStatusLabel(ordStatusKey)}
+                        toneClass={orderStatusToneClass(ordStatusKey)}
+                        ariaLabel={`Order status for ${o.order_number}`}
+                        onChange={(val) => {
+                          if (val === "delivered") {
+                            setStatusModalOrder(o);
+                          } else {
+                            handleQuickRowUpdate(o, { status: val });
+                          }
+                        }}
+                        options={[
+                          ...(billed ? [{ value: "billed", label: "Billed" }] : []),
+                          ...STATUS_OPTIONS.map(([val, lbl]) => ({ value: val, label: lbl })),
+                        ]}
+                      />
+                      <CompactStatusSelect
+                        value={payStatusLabel}
+                        displayLabel={payStatusLabel}
+                        toneClass={paymentStatusToneClass(payStatusLabel)}
+                        ariaLabel={`Payment status for ${o.order_number}`}
+                        onChange={(val) => {
+                          if (val !== payStatusLabel) setStatusModalOrder(o);
+                        }}
+                        options={PAYMENT_OPTIONS.map((p) => ({ value: p, label: p }))}
+                      />
+                      <OrderChannelBadge channel={getOrderChannel(o)} />
+                    </div>
+                    <p className="text-xs text-slate-500 mt-1">
+                      Placed on {fmtDateTime(o.order_date)}
+                      {linkedSaleId && o.convertedSale?.invoice_number ? (
+                        <>
+                          {" · Bill "}
+                          <Link to={`/app/sales/${linkedSaleId}`} className="font-mono font-semibold text-emerald-700 hover:underline">
+                            #{o.convertedSale.invoice_number}
+                          </Link>
+                        </>
+                      ) : null}
+                    </p>
+                  </div>
                 </div>
-              ) : s !== "cancelled" ? (
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3">
-                  <span className="flex items-center gap-2 text-[13px] font-medium text-amber-800">
-                    <Icon name="clock" className="w-4 h-4" /> Currently <b className="capitalize">{s}</b>. Mark it delivered to bill it.
-                  </span>
-                  <div className="flex items-center gap-2 flex-wrap">
+
+                <div className="flex flex-wrap items-center gap-2">
+                  {dueAmt > 0 && s !== "cancelled" && (
                     <button
                       type="button"
-                      onClick={() => setShippingLabelOrderId(o.id)}
-                      className="btn-secondary btn-sm self-start sm:self-auto"
+                      onClick={() => setStatusModalOrder(o)}
+                      className="px-3.5 py-2 text-xs font-semibold text-white bg-emerald-600 rounded-lg hover:bg-emerald-700 shadow-2xs transition-colors flex items-center gap-1.5 cursor-pointer"
                     >
-                      🏷️ Shipping Label
+                      <span>₹</span>
+                      <span>Receive Payment</span>
                     </button>
-                    <button type="button" onClick={() => openUpdate("Delivered", "Order marked Delivered.")} className="btn-secondary btn-sm self-start sm:self-auto">
-                      <Icon name="truck" className="w-3.5 h-3.5" /> Mark delivered
+                  )}
+                  {billed && linkedSaleId ? (
+                    <Link
+                      to={`/app/sales/${linkedSaleId}`}
+                      className="px-3.5 py-2 text-xs font-semibold text-white bg-[#16314F] rounded-lg hover:bg-[#0D2138] shadow-2xs transition-colors flex items-center gap-1.5"
+                    >
+                      <Icon name="receipt" className="w-3.5 h-3.5" />
+                      <span>View Linked Bill</span>
+                    </Link>
+                  ) : s !== "cancelled" ? (
+                    <button
+                      type="button"
+                      onClick={() => openConvertModal(o)}
+                      disabled={convertingToBill}
+                      className="px-3.5 py-2 text-xs font-semibold text-white bg-[#16314F] rounded-lg hover:bg-[#0D2138] shadow-2xs transition-colors flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                    >
+                      <Icon name="receipt" className="w-3.5 h-3.5" />
+                      <span>{convertingToBill ? "Converting…" : "Convert to Bill"}</span>
                     </button>
-                  </div>
+                  ) : null}
+                  <button
+                    type="button"
+                    onClick={() => setShippingLabelOrderId(o.id)}
+                    className="px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 shadow-2xs transition-colors flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Icon name="truck" className="w-3.5 h-3.5 text-slate-500" />
+                    <span>Shipping Label</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setStep("invoice")}
+                    className="px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 shadow-2xs transition-colors flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Icon name="printer" className="w-3.5 h-3.5 text-slate-500" />
+                    <span>Invoice / Print</span>
+                  </button>
                 </div>
-              ) : null}
-
-              <section className="card p-5 sm:p-6">
-                <OrderTimeline order={o} history={orderDetail?.id === o.id ? orderDetail.statusHistory : undefined} loading={detailLoading} />
-              </section>
-
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                <InfoCard title="Order">
-                  <InfoRow k="Order type" v={<OrderChannelBadge channel={getOrderChannel(o)} />} />
-                  <InfoRow k="Fulfilment" v={o.order_type || "—"} />
-                  <InfoRow k="Payment method" v={o.payment_method || "—"} />
-                  <InfoRow k="Payment" v={<span className={o.payment_status === "Paid" ? "badge-active" : "badge-warn"}>{o.payment_status || "Pending"}</span>} />
-                  {o.expected_delivery_date && <InfoRow k="Expected" v={fmtDateTime(o.expected_delivery_date, false)} />}
-                  {o.remarks && <div className="pt-2 border-t border-slate-100 text-slate-500">{o.remarks}</div>}
-                </InfoCard>
-                <InfoCard title="Customer">
-                  <div className="flex items-center gap-2.5">
-                    <Avatar name={o.customer?.name || "Walk in"} size="sm" />
-                    <div className="font-semibold text-navy-900">{o.customer?.name || "Walk-in customer"}</div>
-                  </div>
-                  {o.customer?.phone && <div className="text-slate-600 tabular">{o.customer.phone}</div>}
-                  {o.customer?.email && <div className="text-slate-600 truncate">{o.customer.email}</div>}
-                  <div className="text-slate-600">{o.shipping_address || o.customer?.address || "Store pickup"}</div>
-                </InfoCard>
-                <InfoCard title="Amount">
-                  <InfoRow k="Subtotal" v={<span className="tabular">{money(o.subtotal)}</span>} />
-                  {Number(o.discount_amount) > 0 && <InfoRow k="Discount" v={<span className="tabular text-rose-600">− {money(o.discount_amount)}</span>} />}
-                  <InfoRow k="GST" v={<span className="tabular">{money(o.tax_amount)}</span>} />
-                  <div className="flex items-center justify-between pt-2 border-t border-slate-100">
-                    <span className="font-semibold text-navy-900">Total</span>
-                    <span className="text-[16px] font-bold text-navy-900 tabular">{money(o.total_amount)}</span>
-                  </div>
-                </InfoCard>
               </div>
 
-              <section className="card overflow-hidden">
-                <div className="card-header">
-                  <h2 className="card-title text-[14px]">Items</h2>
-                  <span className="text-[12px] text-slate-400">{o.items?.length || 0}</span>
+              {/* Customer & Order/Shop Details Cards (matches View Bill 2-col layout) */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                <div className="bg-white p-5 rounded-xl border border-slate-200/90 shadow-2xs space-y-3">
+                  <div className="flex items-center justify-between border-b border-slate-100 pb-2">
+                    <span className="text-xs font-bold uppercase tracking-wider text-slate-400">Customer Details</span>
+                    {o.customer?.id && (
+                      <ReferenceLink type="customer" id={o.customer.id} className="text-xs font-medium">
+                        View Profile →
+                      </ReferenceLink>
+                    )}
+                  </div>
+                  <div className="space-y-1">
+                    <p className="font-semibold text-slate-800 text-sm">
+                      {o.customer?.id ? (
+                        <ReferenceLink type="customer" id={o.customer.id}>
+                          {o.customer.name}
+                        </ReferenceLink>
+                      ) : (
+                        o.customer?.name || "Walk-in Customer"
+                      )}
+                    </p>
+                    {o.customer?.phone && (
+                      <p className="text-xs text-slate-600">
+                        <span className="text-slate-400">Phone:</span> {o.customer.phone}
+                      </p>
+                    )}
+                    {o.customer?.email && (
+                      <p className="text-xs text-slate-600">
+                        <span className="text-slate-400">Email:</span> {o.customer.email}
+                      </p>
+                    )}
+                    <p className="text-xs text-slate-600">
+                      <span className="text-slate-400">Address:</span> {o.shipping_address || o.customer?.address || "Store Pickup"}
+                    </p>
+                  </div>
                 </div>
-                {!o.items?.length ? (
-                  <EmptyState compact icon="box" title="No items on this order" />
-                ) : (
-                  <div className="overflow-x-auto">
-                    <table>
-                      <thead>
+
+                <div className="bg-white p-5 rounded-xl border border-slate-200/90 shadow-2xs space-y-3">
+                  <div className="flex items-center justify-between border-b border-slate-100 pb-2">
+                    <span className="text-xs font-bold uppercase tracking-wider text-slate-400">Shop &amp; Order Info</span>
+                    <span className="text-xs font-medium text-slate-500">{o.order_type || "Walk-in"}</span>
+                  </div>
+                  <div className="space-y-1">
+                    <p className="font-semibold text-slate-800 text-sm">{o.shop?.name || "Main Shop"}</p>
+                    <p className="text-xs text-slate-600">
+                      <span className="text-slate-400">Payment Method:</span> {formatPaymentMethodLabel(o.convertedSale?.payment_method || o.payment_method)}
+                    </p>
+                    {o.expected_delivery_date && (
+                      <p className="text-xs text-slate-600">
+                        <span className="text-slate-400">Expected Delivery:</span> {fmtDateTime(o.expected_delivery_date, false)}
+                      </p>
+                    )}
+                    {o.remarks && (
+                      <p className="text-xs text-slate-600">
+                        <span className="text-slate-400">Remarks:</span> {o.remarks}
+                      </p>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              {/* Order Line Items & Summary Box (matches View Bill) */}
+              <div className="bg-white rounded-xl border border-slate-200/90 shadow-2xs overflow-hidden">
+                <div className="px-5 py-3 border-b border-slate-100 bg-slate-50/50 flex items-center justify-between">
+                  <span className="text-xs font-bold uppercase tracking-wider text-slate-500">Order Items</span>
+                  <span className="text-xs text-slate-500">{o.items?.length || 0} product(s)</span>
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left border-collapse">
+                    <thead>
+                      <tr className="border-b border-slate-200/80 bg-slate-50/70 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+                        <th className="py-2.5 px-4">#</th>
+                        <th className="py-2.5 px-4">Product Name</th>
+                        <th className="py-2.5 px-4">SKU</th>
+                        <th className="py-2.5 px-4 text-right">Qty</th>
+                        <th className="py-2.5 px-4 text-right">Rate</th>
+                        <th className="py-2.5 px-4 text-right">Discount</th>
+                        <th className="py-2.5 px-4 text-right">GST</th>
+                        <th className="py-2.5 px-4 text-right">Line Total</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 text-xs text-slate-700">
+                      {o.items && o.items.length > 0 ? (
+                        o.items.map((it, idx) => (
+                          <tr key={it.id || idx} className="hover:bg-slate-50/60 transition-colors">
+                            <td className="py-3 px-4 text-slate-400 font-mono">{idx + 1}</td>
+                            <td className="py-3 px-4 font-medium text-slate-900">
+                              {it.product_id ? (
+                                <ReferenceLink type="product" id={it.product_id} className="text-slate-900 hover:text-emerald-700 font-normal">
+                                  {it.product_name}
+                                </ReferenceLink>
+                              ) : (
+                                it.product_name
+                              )}
+                            </td>
+                            <td className="py-3 px-4 font-mono text-slate-500">{it.sku || "—"}</td>
+                            <td className="py-3 px-4 text-right font-medium tabular">{it.quantity}</td>
+                            <td className="py-3 px-4 text-right tabular">{money(it.rate)}</td>
+                            <td className="py-3 px-4 text-right text-slate-500 tabular">
+                              {Number(it.discount_percent) ? `${Number(it.discount_percent)}%` : "—"}
+                            </td>
+                            <td className="py-3 px-4 text-right text-slate-500 tabular">
+                              {Number(it.gst_percent) ? `${Number(it.gst_percent)}%` : "—"}
+                            </td>
+                            <td className="py-3 px-4 text-right font-semibold text-slate-900 tabular">{money(it.amount)}</td>
+                          </tr>
+                        ))
+                      ) : (
                         <tr>
-                          <th>Item</th>
-                          <th className="!text-right">Qty</th>
-                          <th className="!text-right">Rate</th>
-                          <th className="!text-right">Disc.</th>
-                          <th className="!text-right">GST</th>
-                          <th className="!text-right">Amount</th>
+                          <td colSpan={8} className="py-6 text-center text-slate-400 italic">No line items in this order</td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+
+                {/* Summary Footer (matches View Bill) */}
+                <div className="p-5 bg-slate-50/40 border-t border-slate-100 flex flex-col md:flex-row justify-between items-start md:items-end gap-6">
+                  <div className="text-xs text-slate-500 space-y-1">
+                    <p>
+                      <span className="font-semibold text-slate-600">Payment Method:</span>{" "}
+                      <span>{formatPaymentMethodLabel(o.convertedSale?.payment_method || o.payment_method)}</span>
+                    </p>
+                    {o.remarks && (
+                      <p>
+                        <span className="font-semibold text-slate-600">Notes:</span> {o.remarks}
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="w-full md:w-80 space-y-2 text-xs">
+                    <div className="flex justify-between text-slate-600 tabular">
+                      <span>Subtotal</span>
+                      <span>{money(o.subtotal)}</span>
+                    </div>
+                    {Number(o.discount_amount) > 0 && (
+                      <div className="flex justify-between text-emerald-600 tabular">
+                        <span>Discount</span>
+                        <span>-{money(o.discount_amount)}</span>
+                      </div>
+                    )}
+                    {Number(o.tax_amount) > 0 && (
+                      <div className="flex justify-between text-slate-600 tabular">
+                        <span>GST</span>
+                        <span>+{money(o.tax_amount)}</span>
+                      </div>
+                    )}
+                    <div className="flex justify-between text-sm font-bold text-slate-900 border-t border-slate-200 pt-2 tabular">
+                      <span>Grand Total</span>
+                      <span>{money(o.total_amount)}</span>
+                    </div>
+                    <div className="flex justify-between text-emerald-700 font-semibold pt-1 tabular">
+                      <span>Paid Amount</span>
+                      <span>{money(paidAmt)}</span>
+                    </div>
+                    {refundedAmt > 0 && (
+                      <div className="flex justify-between text-purple-700 font-semibold tabular">
+                        <span>Refunded Amount</span>
+                        <span>{money(refundedAmt)}</span>
+                      </div>
+                    )}
+                    {dueAmt > 0 && (
+                      <div className="flex justify-between text-rose-700 font-bold border-t border-rose-100 pt-1 tabular">
+                        <span>Balance Due</span>
+                        <span>{money(dueAmt)}</span>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              {/* Payment & Refund Transactions (matches Linked Payment Receipts in View Bill) */}
+              {txList.length > 0 && (
+                <div className="bg-white rounded-xl border border-slate-200/90 shadow-2xs overflow-hidden">
+                  <div className="px-5 py-3 border-b border-slate-100 bg-slate-50/50 flex items-center justify-between">
+                    <span className="text-xs font-bold uppercase tracking-wider text-slate-500">Payment &amp; Refund Transactions</span>
+                    <span className="text-xs text-slate-500">{txList.length} transaction(s)</span>
+                  </div>
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left border-collapse text-xs">
+                      <thead>
+                        <tr className="border-b border-slate-200/80 bg-slate-50/70 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+                          <th className="py-2.5 px-4">Type</th>
+                          <th className="py-2.5 px-4">Date &amp; Time</th>
+                          <th className="py-2.5 px-4">Method</th>
+                          <th className="py-2.5 px-4">Reference #</th>
+                          <th className="py-2.5 px-4">Updated By</th>
+                          <th className="py-2.5 px-4 text-right">Amount</th>
                         </tr>
                       </thead>
-                      <tbody>
-                        {o.items.map((it, idx) => (
-                          <tr key={it.id || idx}>
-                            <td>
-                              <div className="font-semibold text-navy-900">{it.product_name}</div>
-                              {it.sku && <div className="font-mono text-[11px] text-slate-400">{it.sku}</div>}
+                      <tbody className="divide-y divide-slate-100">
+                        {txList.map((tx: any) => (
+                          <tr key={tx.id} className="hover:bg-slate-50/60 transition-colors">
+                            <td className="py-2.5 px-4 font-semibold capitalize">
+                              <span
+                                className={`px-2 py-0.5 rounded-full text-[11px] font-bold border ${
+                                  tx.transaction_type === "refund"
+                                    ? "bg-purple-50 text-purple-700 border-purple-200"
+                                    : tx.status === "failed"
+                                    ? "bg-rose-50 text-rose-700 border-rose-200"
+                                    : "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                }`}
+                              >
+                                {tx.status === "failed" ? "Failed" : tx.transaction_type === "refund" ? "Refund" : "Payment"}
+                              </span>
                             </td>
-                            <td className="text-right font-semibold tabular">{it.quantity}</td>
-                            <td className="text-right tabular">{money(it.rate)}</td>
-                            <td className="text-right tabular text-slate-500">{Number(it.discount_percent) ? `${Number(it.discount_percent)}%` : "—"}</td>
-                            <td className="text-right tabular text-slate-500">{Number(it.gst_percent) ? `${Number(it.gst_percent)}%` : "—"}</td>
-                            <td className="text-right font-bold tabular">{money(it.amount)}</td>
+                            <td className="py-2.5 px-4 text-slate-600 tabular">{fmtDateTime(tx.transaction_date || tx.created_at)}</td>
+                            <td className="py-2.5 px-4 text-slate-700 font-medium">{formatPaymentMethodLabel(tx.payment_method)}</td>
+                            <td className="py-2.5 px-4 font-mono text-slate-500">{tx.reference_number || "—"}</td>
+                            <td className="py-2.5 px-4 text-slate-600">{tx.actor_name || tx.actor_type || "Staff"}</td>
+                            <td
+                              className={`py-2.5 px-4 text-right font-semibold tabular ${
+                                tx.transaction_type === "refund" ? "text-purple-700" : "text-emerald-700"
+                              }`}
+                            >
+                              {tx.transaction_type === "refund" ? `-${money(tx.amount)}` : money(tx.amount)}
+                            </td>
                           </tr>
                         ))}
                       </tbody>
                     </table>
                   </div>
-                )}
-              </section>
+                </div>
+              )}
+
+              {/* Compact Status Audit Log (only if status history exists) */}
+              {historyList.length > 0 && (
+                <div className="bg-white rounded-xl border border-slate-200/90 shadow-2xs overflow-hidden">
+                  <div className="px-5 py-3 border-b border-slate-100 bg-slate-50/50 flex items-center justify-between">
+                    <span className="text-xs font-bold uppercase tracking-wider text-slate-500">Status &amp; Audit Log</span>
+                    <span className="text-xs text-slate-500">{historyList.length} update(s)</span>
+                  </div>
+                  <div className="divide-y divide-slate-100 text-xs">
+                    {[...historyList].reverse().map((h: any, idx: number) => (
+                      <div key={h.id ?? idx} className="px-5 py-2.5 flex flex-wrap items-center justify-between gap-2">
+                        <div className="min-w-0">
+                          <span className="font-semibold text-slate-800 capitalize">
+                            {String(h.from_status || "").replace(/_/g, " ")} → {String(h.to_status || "").replace(/_/g, " ")}
+                          </span>
+                          {h.changed_by_name && <span className="text-slate-400"> · by {h.changed_by_name}</span>}
+                          {h.note && <span className="text-slate-500"> · {h.note}</span>}
+                        </div>
+                        <span className="text-slate-400 tabular shrink-0">{fmtDateTime(h.created_at || h.createdAt)}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
           );
         })()}
@@ -1778,6 +2229,7 @@ function OrderTimeline({ order, history, loading }: { order: OrderRecord; histor
                 <span className="w-2 h-2 rounded-full bg-brand-500 mt-1.5 shrink-0" />
                 <span className="flex-1 text-slate-700">
                   <span className="capitalize">{String(h.from_status).replace(/_/g, " ")}</span> → <b className="capitalize text-navy-900">{String(h.to_status).replace(/_/g, " ")}</b>
+                  {(h as any).changed_by_name ? <span className="text-slate-400"> by {(h as any).changed_by_name}</span> : null}
                   {h.note ? <span className="text-slate-500"> · {h.note}</span> : null}
                 </span>
                 <span className="text-slate-400 whitespace-nowrap">{fmtDateTime(h.created_at ?? (h as any).createdAt)}</span>
@@ -1821,28 +2273,25 @@ function OrderChannelBadge({ channel }: { channel: OrderChannel }) {
   );
 }
 
-const STATUS_OPTIONS: [string, string][] = [
-  ["pending", "Pending"],
-  ["confirmed", "Confirmed"],
-  ["processing", "Processing"],
-  ["shipped", "Shipped"],
-  ["delivered", "Delivered"],
-  ["cancelled", "Cancelled"],
-];
-const PAYMENT_OPTIONS = ["Pending", "Paid", "Failed"];
-/** Mirrors the server's allowed transitions so the dropdown only offers valid moves. */
-const NEXT_STATUSES: Record<string, string[]> = {
-  cancelled: ["pending", "confirmed"],
-};
-const FLOW = ["pending", "confirmed", "processing", "shipped", "delivered"];
-const statusLabel = (k: string) => STATUS_OPTIONS.find(([v]) => v === k)?.[1] ?? k.replace(/_/g, " ");
+const STATUS_OPTIONS: [string, string][] = ORDER_STATUS_DEFINITIONS.map((d) => [d.key, d.label]);
+const PAYMENT_OPTIONS: string[] = PAYMENT_STATUS_DEFINITIONS.map((p) => p.label);
+const NEXT_STATUSES = ORDER_WORKFLOW_TRANSITIONS;
+const FLOW = ["pending", "confirmed", "processing", "ready_for_pickup", "dispatched", "shipped", "delivered"];
+const statusLabel = (k: string) => formatOrderStatusLabel(k);
 
 /** Shared state + save for the inline editor and the row modal. */
 function useOrderStatusForm(order: OrderRecord, onSaved: (o: OrderRecord) => void) {
-  const current = String(order.status || "").toLowerCase();
-  const currentPay = order.payment_status || "Pending";
+  const current = String(order.status || "pending").toLowerCase();
+  const currentPay = normalizePaymentStatusLabel(order.payment_status);
+  const currentPaid = Number(order.convertedSale?.paid_amount ?? order.paid_amount ?? order.advance_amount ?? 0);
+  const currentRefunded = Number(order.convertedSale?.refunded_amount ?? order.refunded_amount ?? 0);
+  const totalAmt = Number(order.total_amount || 0);
+  const dueAmt = Math.max(0, totalAmt - currentPaid);
+
   const [status, setStatus] = useState(current);
-  const [payment, setPayment] = useState(currentPay);
+  const [payment, setPayment] = useState<string>(currentPay);
+  const [txAmount, setTxAmount] = useState<string>(dueAmt > 0 ? String(dueAmt) : "");
+  const [txMethod, setTxMethod] = useState<string>(normalizePaymentMethodCode(order.payment_method));
   const [note, setNote] = useState("");
   const [deliveryOtp, setDeliveryOtp] = useState("");
   const [overrideDeliveryOtp, setOverrideDeliveryOtp] = useState(false);
@@ -1858,30 +2307,84 @@ function useOrderStatusForm(order: OrderRecord, onSaved: (o: OrderRecord) => voi
     [current, statusLabel(current)] as [string, string],
     ...STATUS_OPTIONS.filter(([k]) => k !== current && (!allowed || allowed.includes(k))),
   ].sort((a, b) => rank(a[0]) - rank(b[0]));
-  const paymentOptions = PAYMENT_OPTIONS.includes(currentPay) ? PAYMENT_OPTIONS : [currentPay, ...PAYMENT_OPTIONS];
+  const paymentOptions: string[] = Array.from(new Set([currentPay, ...PAYMENT_OPTIONS]));
+
+  const needsPaymentTx =
+    payment !== currentPay && ["Paid", "Partially Paid", "Overpaid"].includes(payment);
+  const needsRefundTx =
+    payment !== currentPay && ["Refunded", "Partially Refunded"].includes(payment);
+
+  const onPaymentChange = (nextPay: string) => {
+    setPayment(nextPay);
+    if (nextPay === "Paid") setTxAmount(String(dueAmt > 0 ? dueAmt : totalAmt));
+    else if (nextPay === "Partially Paid") setTxAmount(String(Math.max(1, Math.round((dueAmt > 0 ? dueAmt : totalAmt) / 2))));
+    else if (nextPay === "Overpaid") setTxAmount(String((dueAmt > 0 ? dueAmt : 0) + 100));
+    else if (nextPay === "Refunded") setTxAmount(String(Math.max(0, currentPaid - currentRefunded)));
+    else if (nextPay === "Partially Refunded") setTxAmount(String(Math.max(1, Math.round((currentPaid - currentRefunded) / 2))));
+  };
+
   const dirty = status !== current || payment !== currentPay || note.trim() !== "" || deliveryOtp.trim() !== "";
   const cancelling = status === "cancelled" && current !== "cancelled";
 
   async function save(): Promise<boolean> {
-    if (cancelling && !window.confirm(`Cancel order ${order.order_number}? The customer will see it as cancelled.`)) return false;
+    if (cancelling && !window.confirm(`Cancel order ${order.order_number}?\n\nNote: Cancelled orders do NOT automatically mark payments as refunded.`)) return false;
     setSaving(true);
     setErr(null);
     try {
-      const res = await updateOrderStatus(order.id, {
-        status: status !== current ? status : undefined,
-        payment_status: payment !== currentPay ? payment : undefined,
-        remarks: note.trim() || undefined,
-        ...(status === "delivered"
-          ? {
-              otp: deliveryOtp.trim() || undefined,
-              overrideReason: overrideDeliveryOtp ? "Counter Verification" : undefined,
-            }
-          : {}),
-      });
-      if (res.data.data) onSaved(res.data.data);
+      let latestOrder: OrderRecord | undefined;
+
+      if (status !== current || (payment !== currentPay && payment === "Unpaid") || (note.trim() && payment === currentPay)) {
+        const res = await updateOrderStatus(order.id, {
+          status: status !== current ? status : undefined,
+          payment_status: payment !== currentPay && payment === "Unpaid" ? "Unpaid" : undefined,
+          remarks: note.trim() || undefined,
+          ...(status === "delivered"
+            ? {
+                otp: deliveryOtp.trim() || undefined,
+                overrideReason: overrideDeliveryOtp ? "Counter Verification" : undefined,
+              }
+            : {}),
+        });
+        latestOrder = res.data.data;
+      }
+
+      if (payment !== currentPay) {
+        if (needsPaymentTx) {
+          const amt = Number(txAmount);
+          if (!amt || amt <= 0) throw new Error("Enter a positive payment amount.");
+          const res = await recordOrderPayment(order.id, {
+            amount: amt,
+            paymentMethod: txMethod,
+            notes: note.trim() || undefined,
+          });
+          latestOrder = res.data.data;
+        } else if (needsRefundTx) {
+          const amt = Number(txAmount);
+          if (!amt || amt <= 0) throw new Error("Enter a positive refund amount.");
+          const res = await recordOrderRefund(order.id, {
+            amount: amt,
+            paymentMethod: txMethod,
+            notes: note.trim() || undefined,
+          });
+          latestOrder = res.data.data;
+        } else if (payment === "Refund Pending") {
+          const res = await recordOrderRefund(order.id, { markPending: true, notes: note.trim() || undefined });
+          latestOrder = res.data.data;
+        } else if (payment === "Failed") {
+          const res = await recordOrderPayment(order.id, {
+            amount: 0,
+            paymentMethod: txMethod,
+            status: "failed",
+            notes: note.trim() || "Payment marked Failed",
+          });
+          latestOrder = res.data.data;
+        }
+      }
+
+      if (latestOrder) onSaved(latestOrder);
       return true;
-    } catch (e) {
-      setErr(apiErrorMessage(e, "Failed to update order status"));
+    } catch (e: any) {
+      setErr(apiErrorMessage(e, e?.message || "Failed to update order"));
       return false;
     } finally {
       setSaving(false);
@@ -1893,7 +2396,13 @@ function useOrderStatusForm(order: OrderRecord, onSaved: (o: OrderRecord) => voi
     status,
     setStatus,
     payment,
-    setPayment,
+    setPayment: onPaymentChange,
+    txAmount,
+    setTxAmount,
+    txMethod,
+    setTxMethod,
+    needsPaymentTx,
+    needsRefundTx,
     note,
     setNote,
     deliveryOtp,
@@ -1915,85 +2424,6 @@ function CancelWarning() {
     <p className="flex items-center gap-2 rounded-lg bg-rose-50 border border-rose-200 px-3 py-2 text-[12.5px] text-rose-700">
       <Icon name="alert" className="w-4 h-4 shrink-0" /> Cancelling stops this order. The customer sees it as cancelled in their portal.
     </p>
-  );
-}
-
-/** Inline status + payment dropdowns with Save, shown on the order details page. */
-function OrderStatusEditor({ order, onSaved }: { order: OrderRecord; onSaved: (o: OrderRecord) => void }) {
-  const f = useOrderStatusForm(order, onSaved);
-  const [done, setDone] = useState(false);
-  return (
-    <section className="card p-4 sm:p-5">
-      <div className="grid grid-cols-1 sm:grid-cols-[1fr_1fr_2fr_auto] gap-3 items-end">
-        <div>
-          <label className="label" htmlFor="order-status">Order status</label>
-          <select id="order-status" value={f.status} onChange={(e) => f.setStatus(e.target.value)} className="input capitalize">
-            {f.statusOptions.map(([k, label]) => <option key={k} value={k}>{label}</option>)}
-          </select>
-        </div>
-        <div>
-          <label className="label" htmlFor="order-payment">Payment status</label>
-          <select id="order-payment" value={f.payment} onChange={(e) => f.setPayment(e.target.value)} className="input">
-            {f.paymentOptions.map((p) => <option key={p} value={p}>{p}</option>)}
-          </select>
-        </div>
-        <div>
-          <label className="label" htmlFor="order-note">Note (optional)</label>
-          <input id="order-note" value={f.note} onChange={(e) => f.setNote(e.target.value)} placeholder="e.g. courier tracking ID" className="input" />
-        </div>
-        <button
-          type="button"
-          onClick={async () => {
-            if (await f.save()) {
-              setDone(true);
-              setTimeout(() => setDone(false), 2500);
-            }
-          }}
-          disabled={!f.dirty || f.saving}
-          className="btn-primary"
-        >
-          <Icon name={done ? "check" : "edit"} className="w-4 h-4" /> {f.saving ? "Saving…" : done ? "Saved" : "Save"}
-        </button>
-      </div>
-      {f.status === "delivered" && (
-        <div className="mt-3 p-3 bg-amber-50 border border-amber-200 rounded-xl space-y-2">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-amber-950 flex items-center gap-1.5">
-              <span>🔒</span>
-              <span>Delivery Handover OTP Verification (Feature 266)</span>
-            </span>
-            <button
-              type="button"
-              onClick={() => f.setOverrideDeliveryOtp(!f.overrideDeliveryOtp)}
-              className="text-[11px] text-amber-800 hover:underline font-semibold"
-            >
-              {f.overrideDeliveryOtp ? "Use OTP instead" : "Bypass with Counter Override"}
-            </button>
-          </div>
-          {!f.overrideDeliveryOtp ? (
-            <div>
-              <label className="text-[11px] text-slate-600 block mb-1">
-                Enter 4-digit OTP provided by customer:
-              </label>
-              <input
-                type="text"
-                maxLength={6}
-                value={f.deliveryOtp}
-                onChange={(e) => f.setDeliveryOtp(e.target.value.trim())}
-                placeholder="e.g. 4829"
-                className="px-3 py-1.5 text-xs font-mono font-bold tracking-widest bg-white border border-amber-300 rounded-lg w-36 outline-none focus:ring-2 focus:ring-amber-500"
-              />
-            </div>
-          ) : (
-            <p className="text-[11.5px] text-amber-800 italic">
-              Overriding OTP: Delivery will be logged as Counter Verified Handover.
-            </p>
-          )}
-        </div>
-      )}
-      {f.cancelling && <div className="mt-3"><CancelWarning /></div>}
-      {f.err && <p className="mt-3 flex items-center gap-1.5 text-[12.5px] text-rose-600"><Icon name="alert" className="w-3.5 h-3.5" /> {f.err}</p>}
-    </section>
   );
 }
 
@@ -2065,6 +2495,30 @@ function UpdateStatusModal({ order, onClose, onSaved }: { order: OrderRecord; on
             </select>
           </div>
         </div>
+        {(f.needsPaymentTx || f.needsRefundTx) && (
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-xl bg-slate-50 border border-slate-200 p-3">
+            <div>
+              <label className="label">{f.needsRefundTx ? "Refund Amount (₹)" : "Transaction Amount (₹)"}</label>
+              <input
+                type="number"
+                step="any"
+                min="0.01"
+                value={f.txAmount}
+                onChange={(e) => f.setTxAmount(e.target.value)}
+                className="input font-bold tabular"
+                required
+              />
+            </div>
+            <div>
+              <label className="label">Payment Method (Master)</label>
+              <select value={f.txMethod} onChange={(e) => f.setTxMethod(e.target.value)} className="input">
+                {PAYMENT_METHODS_MASTER.map((m) => (
+                  <option key={m.code} value={m.code}>{m.label}</option>
+                ))}
+              </select>
+            </div>
+          </div>
+        )}
         <div>
           <label className="label" htmlFor="modal-order-note">Note (optional)</label>
           <input id="modal-order-note" value={f.note} onChange={(e) => f.setNote(e.target.value)} placeholder="e.g. courier tracking ID" className="input" />

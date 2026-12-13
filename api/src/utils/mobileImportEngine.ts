@@ -25,50 +25,18 @@ export interface SystemImportField {
 
 export const SYSTEM_IMPORT_FIELDS: SystemImportField[] = [
   { key: "name", label: "Product Name", required: false, group: "core", aliases: ["product name", "product_name", "name", "item name", "item_name", "title", "product"] },
-  { key: "sku", label: "SKU", required: true, group: "core", aliases: ["sku", "sku code", "sku_code", "item code", "item_code", "code no", "code no."] },
-  { key: "product_code", label: "Product Code", required: false, group: "core", aliases: ["product code", "product_code", "prod code"] },
   { key: "category", label: "Category", required: false, group: "core", aliases: ["category", "category name", "category_name", "cat", "group"] },
   { key: "subcategory", label: "Subcategory", required: false, group: "core", aliases: ["subcategory", "sub category", "sub_category"] },
-  { key: "brand", label: "Brand / Product Group (Company)", required: false, group: "core", aliases: ["brand", "make", "manufacturer", "company", "product group", "product_group", "company name"] },
-  { key: "barcode", label: "Barcode", required: false, group: "core", aliases: ["barcode", "upc", "ean", "gtin"] },
-  { key: "unit", label: "Unit of Measurement", required: false, group: "core", aliases: ["unit", "uom", "unit of measurement"] },
+  { key: "sku", label: "SKU", required: true, group: "core", aliases: ["sku", "sku code", "sku_code", "item code", "item_code", "code no", "code no."] },
+  { key: "box_number", label: "Box", required: false, group: "location", aliases: ["box", "box number", "box_number", "box no"] },
+  { key: "rack_number", label: "Rack", required: false, group: "location", aliases: ["rack", "rack number", "rack_number", "rack no", "shelf"] },
+  { key: "brand", label: "Company", required: false, group: "core", aliases: ["company", "company name", "brand", "make", "manufacturer", "product group", "product_group"] },
+  { key: "model", label: "Model", required: false, group: "attribute", aliases: ["model", "model name", "device model", "models"] },
+  { key: "status", label: "Show", required: false, group: "core", aliases: ["show", "show status", "status", "active", "state"] },
+  { key: "opening_stock", label: "Stock", required: false, group: "stock", aliases: ["stock", "current stock", "current_stock", "opening stock", "opening_stock", "qty", "quantity", "initial stock", "on hand", "available stock"] },
   { key: "purchase_price", label: "Purchase Price", required: true, group: "pricing", aliases: ["purchase price", "purchase_price", "purchase rate", "purchase_rate", "cost price", "cost", "buy price", "rate"] },
   { key: "selling_price", label: "Selling Price", required: false, group: "pricing", aliases: ["selling price", "selling_price", "selling rate", "selling_rate", "sale price", "retail price", "price"] },
   { key: "live_price", label: "Live Price", required: false, group: "pricing", aliases: ["live price", "live_price", "online price", "online rate"] },
-  { key: "mrp", label: "MRP", required: false, group: "pricing", aliases: ["mrp", "list price", "max retail price"] },
-  { key: "tax_percent", label: "Tax (%)", required: false, group: "pricing", aliases: ["tax", "tax %", "tax_percent", "gst", "gst %"] },
-  { key: "opening_stock", label: "Opening Stock", required: false, group: "stock", aliases: ["opening stock", "opening_stock", "qty", "quantity", "initial stock"] },
-  { key: "current_stock", label: "Current Stock", required: false, group: "stock", aliases: ["current stock", "current_stock", "stock", "on hand", "available stock"] },
-  { key: "min_stock", label: "Minimum Stock", required: false, group: "stock", aliases: ["minimum stock", "min stock", "min_stock", "reorder level", "reorder"] },
-  { key: "max_stock", label: "Maximum Stock", required: false, group: "stock", aliases: ["maximum stock", "max stock", "max_stock"] },
-  { key: "supplier", label: "Supplier", required: false, group: "location", aliases: ["supplier", "supplier name", "vendor"] },
-  { key: "box_number", label: "Box Number", required: false, group: "location", aliases: ["box number", "box_number", "box", "box no"] },
-  { key: "rack_number", label: "Rack Number", required: false, group: "location", aliases: ["rack number", "rack_number", "rack", "rack no", "shelf"] },
-  { key: "status", label: "Show / Status", required: false, group: "core", aliases: ["status", "show", "show status", "active", "state"] },
-  { key: "description", label: "Description", required: false, group: "core", aliases: ["description", "desc", "notes", "details"] },
-  { key: "created_date", label: "Created Date", required: false, group: "core", aliases: ["created date", "created_date", "date"] },
-  // Category-specific & compatibility columns
-  { key: "compatible_models", label: "Compatible Models", required: false, group: "attribute", aliases: ["compatible models", "compatible_models", "compatible mobile models", "models"] },
-  { key: "model", label: "Model", required: false, group: "attribute", aliases: ["model", "model name", "device model"] },
-  { key: "color", label: "Color", required: false, group: "attribute", aliases: ["color", "colour"] },
-  { key: "ram", label: "RAM", required: false, group: "attribute", aliases: ["ram", "memory"] },
-  { key: "storage", label: "Storage", required: false, group: "attribute", aliases: ["storage", "rom", "internal storage"] },
-  { key: "imei", label: "IMEI / Serial Number", required: false, group: "attribute", aliases: ["imei", "imei / serial number", "serial", "serial number"] },
-  { key: "warranty", label: "Warranty", required: false, group: "attribute", aliases: ["warranty", "warranty period"] },
-  { key: "glass_type", label: "Glass Type", required: false, group: "attribute", aliases: ["glass type", "glass_type"] },
-  { key: "finish", label: "Finish", required: false, group: "attribute", aliases: ["finish", "surface"] },
-  { key: "thickness", label: "Thickness", required: false, group: "attribute", aliases: ["thickness"] },
-  { key: "folder_type", label: "Folder Type", required: false, group: "attribute", aliases: ["folder type", "folder_type", "cover type"] },
-  { key: "material", label: "Material", required: false, group: "attribute", aliases: ["material"] },
-  { key: "wattage", label: "Wattage", required: false, group: "attribute", aliases: ["wattage", "watts", "power"] },
-  { key: "connector_type", label: "Connector Type", required: false, group: "attribute", aliases: ["connector type", "connector_type", "connector"] },
-  { key: "output", label: "Output", required: false, group: "attribute", aliases: ["output", "output spec"] },
-  { key: "fast_charging", label: "Fast Charging Support", required: false, group: "attribute", aliases: ["fast charging", "fast charging support", "fast_charging"] },
-  { key: "cable_type", label: "Cable Type", required: false, group: "attribute", aliases: ["cable type", "cable_type"] },
-  { key: "length", label: "Length", required: false, group: "attribute", aliases: ["length", "cable length"] },
-  { key: "capacity", label: "Capacity", required: false, group: "attribute", aliases: ["capacity", "mah"] },
-  { key: "output_wattage", label: "Output Wattage", required: false, group: "attribute", aliases: ["output wattage", "output_wattage"] },
-  { key: "ports", label: "Number of Ports", required: false, group: "attribute", aliases: ["number of ports", "ports", "port count"] },
 ];
 
 /** Neutralizes spreadsheet formula injection (=, +, -, @, tab, cr) in text fields and exports. */
@@ -307,7 +275,7 @@ export async function validateAndPreviewImport(params: {
   ownerId: number;
   shopId: number;
   buffer: Buffer;
-  columnMapping?: Record<string, string>; // excelHeader -> systemFieldKey
+  columnMapping?: Record<string, string | string[]>; // excelHeader -> systemFieldKey(s)
   targetCategoryId?: number | null;
   targetCategoryName?: string | null;
   importMode?: ImportMode;
@@ -326,11 +294,16 @@ export async function validateAndPreviewImport(params: {
     ? params.columnMapping
     : autoDetectColumnMapping(headers);
 
-  // Invert mapping: systemFieldKey -> excelHeader
-  const fieldToHeader: Record<string, string> = {};
-  for (const [excelHeader, sysField] of Object.entries(mapping)) {
-    if (sysField && !fieldToHeader[sysField]) {
-      fieldToHeader[sysField] = excelHeader;
+  // Invert mapping: systemFieldKey -> ordered excelHeaders[]
+  const fieldToHeaders: Record<string, string[]> = {};
+  for (const [excelHeader, rawTarget] of Object.entries(mapping)) {
+    const targets = Array.isArray(rawTarget) ? rawTarget : rawTarget ? [rawTarget] : [];
+    for (const sysField of targets) {
+      if (!sysField) continue;
+      if (!fieldToHeaders[sysField]) fieldToHeaders[sysField] = [];
+      if (!fieldToHeaders[sysField].includes(excelHeader)) {
+        fieldToHeaders[sysField].push(excelHeader);
+      }
     }
   }
 
@@ -360,9 +333,18 @@ export async function validateAndPreviewImport(params: {
   const validatedRows: ValidatedImportRow[] = [];
 
   const getRaw = (rowValues: Record<string, any>, sysKey: string): string => {
-    const hdr = fieldToHeader[sysKey];
-    if (!hdr) return "";
-    return rowValues[hdr] !== undefined && rowValues[hdr] !== null ? String(rowValues[hdr]).trim() : "";
+    const hdrs = fieldToHeaders[sysKey];
+    if (!hdrs || hdrs.length === 0) return "";
+    const vals = hdrs
+      .map((hdr) => (rowValues[hdr] !== undefined && rowValues[hdr] !== null ? String(rowValues[hdr]).trim() : ""))
+      .filter(Boolean);
+    if (vals.length === 0) return "";
+    if (vals.length === 1) return vals[0];
+    if (sysKey === "name" || sysKey === "description") return vals.join(" ");
+    if (sysKey === "brand" || sysKey === "model" || sysKey === "box_number" || sysKey === "rack_number") {
+      return vals.join(", ");
+    }
+    return vals[0];
   };
 
   for (const row of rows) {
@@ -385,10 +367,12 @@ export async function validateAndPreviewImport(params: {
     const rawRack = normalizeCommaList(sanitizeSpreadsheetText(getRaw(row.values, "rack_number")), true);
     const rawCreatedDate = getRaw(row.values, "created_date");
 
-    // 1. Required fields: SKU and Purchase Price (Product Name & all other fields are optional)
+    // 1. Required SKU & DB lookup (for existing SKUs in update mode, empty fields preserve DB values)
     if (!rawSku) {
       errors.push("SKU is required");
     }
+    const normSkuUpper = rawSku.toUpperCase();
+    const dbMatch = normSkuUpper ? productBySkuUpper.get(normSkuUpper) : undefined;
     let rawName = rawNameInput;
 
     // 2. Category validation (optional if blank; auto-created on commit if new)
@@ -427,7 +411,8 @@ export async function validateAndPreviewImport(params: {
     const minParse = parseStrictNumber(getRaw(row.values, "min_stock"));
     const maxParse = parseStrictNumber(getRaw(row.values, "max_stock"));
 
-    if (!ppParse.valid || ppParse.empty || Number(ppParse.value) < 0) {
+    const allowEmptyPurchasePrice = Boolean(dbMatch && importMode !== "create_only");
+    if (!ppParse.valid || (ppParse.empty && !allowEmptyPurchasePrice) || (!ppParse.empty && Number(ppParse.value) < 0)) {
       errors.push(
         ppParse.empty
           ? "Purchase Price is required"
@@ -563,8 +548,7 @@ export async function validateAndPreviewImport(params: {
     // Category-specific attributes are optional during spreadsheet import (no blocking errors on empty fields)
     void catSpec;
 
-    // 11. Duplicate SKU in-file & DB existing SKU check
-    const normSkuUpper = rawSku.toUpperCase();
+    // 11. Duplicate SKU in-file check
     let isDuplicateInFile = false;
     if (normSkuUpper) {
       if (seenSkusInFile.has(normSkuUpper)) {
@@ -575,7 +559,6 @@ export async function validateAndPreviewImport(params: {
       }
     }
 
-    const dbMatch = normSkuUpper ? productBySkuUpper.get(normSkuUpper) : undefined;
     let resolvedSubcatId: number | null = null;
     let resolvedSubcatName = "";
     if (rawSubcat && rawSubcat !== "—") {
@@ -643,7 +626,11 @@ export async function validateAndPreviewImport(params: {
     if (rawDesc) providedFields.push("description");
 
     // Calculate margin & stock value strictly on backend (preserve existing values in preview if omitted)
-    const pp = ppParse.value !== null && ppParse.valid ? Math.max(0, ppParse.value) : 0;
+    const pp = !ppParse.empty && ppParse.value !== null && ppParse.valid
+      ? Math.max(0, ppParse.value)
+      : dbMatch
+      ? Number(dbMatch.purchase_price || 0)
+      : 0;
     const sp = !spParse.empty && spParse.value !== null && spParse.valid
       ? Math.max(0, spParse.value)
       : dbMatch
@@ -916,6 +903,30 @@ export async function executeValidatedImport(params: {
           }
           await product.save({ transaction: t });
 
+          if (provided.has("opening_stock")) {
+            const existingStockRow = await ProductStock.findOne({
+              where: { owner_id: ownerId, shop_id: shopId, product_id: product.id },
+              transaction: t,
+            });
+            const oldStock = existingStockRow ? Number(existingStockRow.current_stock || 0) : 0;
+            const targetStock = Math.max(0, Math.trunc(n.opening_stock));
+            const delta = targetStock - oldStock;
+            if (delta !== 0) {
+              await recordStockMovement({
+                ownerId,
+                shopId,
+                productId: product.id,
+                type: "adjustment",
+                quantity: delta,
+                actorType,
+                actorId,
+                referenceType: "ProductImport",
+                notes: `Stock updated via import ${filename} (${oldStock} -> ${targetStock})`,
+                externalTransaction: t,
+              });
+            }
+          }
+
           updated++;
         } else if (row.status === "valid" && importMode !== "update_only") {
           product = await Product.create(
@@ -1068,190 +1079,86 @@ export async function executeValidatedImport(params: {
 export function buildImportTemplateBuffer(format: "xlsx" | "csv" = "xlsx"): Buffer {
   const headers = [
     "Product Name",
-    "SKU",
-    "Product Code",
     "Category",
     "Subcategory",
-    "Brand",
+    "SKU",
+    "Box",
+    "Rack",
+    "Company",
     "Model",
-    "Color",
-    "Compatible Models",
-    "Unit",
+    "Show",
+    "Stock",
     "Purchase Price",
     "Selling Price",
     "Live Price",
-    "Opening Stock",
-    "Minimum Stock",
-    "Maximum Stock",
-    "Supplier",
-    "Box Number",
-    "Rack Number",
-    "Status",
-    "Description",
-    "RAM",
-    "Storage",
-    "IMEI / Serial Number",
-    "Warranty",
-    "Glass Type",
-    "Finish",
-    "Thickness",
-    "Folder Type",
-    "Material",
-    "Wattage",
-    "Connector Type",
-    "Output",
-    "Fast Charging Support",
   ];
 
   const sampleRows = [
     [
       "iPhone 15 128GB Black",
-      "MOB-IP15-128",
-      "PRD-MOB-001",
       "Mobile Phones",
-      "",
+      "5G Smartphones",
+      "MOB-IP15-128",
+      "B-MOB-1",
+      "R1",
       "Apple",
       "iPhone 15",
-      "Black",
-      "",
-      "PCS",
+      "BOTH",
+      5,
       62000,
       72999,
       71999,
-      5,
-      2,
-      20,
-      "",
-      "B-MOB-1",
-      "R1",
-      "Active",
-      "Brand new sealed iPhone 15 128GB",
-      "6GB",
-      "128GB",
-      "356789012345678",
-      "1 Year Apple Warranty",
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
     ],
     [
       "iPhone 15 Tempered Glass",
-      "TG-001",
-      "PRD-TG-001",
       "Tempered Glass",
-      "",
-      "Spigen",
-      "",
-      "",
-      "iPhone 15, iPhone 15 Plus, iPhone 16",
-      "PCS",
+      "9H Clear",
+      "TG-001",
+      "B-TG-1",
+      "R2",
+      "Apple, Vivo",
+      "iPhone 15, Y21",
+      "BOTH",
+      50,
       35,
       149,
       129,
-      50,
-      10,
-      200,
-      "",
-      "B-TG-1",
-      "R2",
-      "Active",
-      "9D Edge-to-Edge Clear Tempered Glass",
-      "",
-      "",
-      "",
-      "",
-      "9D",
-      "Clear",
-      "0.33mm",
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
     ],
     [
-      "Galaxy S24 Armor Back Cover",
-      "FL-001",
-      "PRD-FL-001",
+      "Armor Back Cover",
       "Folder / Back Cover",
-      "",
-      "Ringke",
-      "",
-      "Matte Black",
-      "Samsung Galaxy S24",
-      "PCS",
+      "Shockproof Cover",
+      "FL-001",
+      "B-FL-1",
+      "R2",
+      "Oppo, Vivo, Realme",
+      "OPP11, Vivo11, RE112",
+      "BOTH",
+      25,
       110,
       399,
       349,
-      25,
-      5,
-      100,
-      "",
-      "B-FL-1",
-      "R2",
-      "Active",
-      "Shockproof TPU Armor Back Cover",
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
-      "Armor Case",
-      "TPU",
-      "",
-      "",
-      "",
-      "",
     ],
     [
       "20W USB-C PD Fast Charger",
-      "CH-001",
-      "PRD-CH-001",
       "Charger",
-      "",
+      "Fast Adapters",
+      "CH-001",
+      "B-CH-1",
+      "R3",
       "Anker",
       "PowerPort III 20W",
-      "White",
-      "",
-      "PCS",
+      "POS",
+      30,
       320,
       699,
       649,
-      30,
-      8,
-      150,
-      "",
-      "B-CH-1",
-      "R3",
-      "Active",
-      "20W Power Delivery Wall Adapter",
-      "",
-      "",
-      "",
-      "1 Year",
-      "",
-      "",
-      "",
-      "",
-      "",
-      "20",
-      "USB-C",
-      "5V/3A, 9V/2.22A",
-      "PD 3.0",
     ],
   ];
 
   const wb = xlsx.utils.book_new();
   const wsProducts = xlsx.utils.aoa_to_sheet([headers, ...sampleRows]);
+  wsProducts["!autofilter"] = { ref: `A1:M${sampleRows.length + 1}` };
   xlsx.utils.book_append_sheet(wb, wsProducts, "Products");
 
   if (format === "csv") {
@@ -1260,20 +1167,19 @@ export function buildImportTemplateBuffer(format: "xlsx" | "csv" = "xlsx"): Buff
   }
 
   const instructionsRows = [
-    ["NSYU Mobile Shop Inventory Import Template — Instructions"],
+    ["NSYU Inventory Import Template — 13 Core Fields"],
     [""],
     ["Field", "Mandatory?", "Accepted Values / Format", "Notes"],
-    ["Product Name", "Yes", "Text (max 150 chars)", "Required on every row"],
-    ["SKU", "Yes", "Unique text code (e.g. TG-001)", "Must be unique per shop owner. Duplicate SKUs in file are flagged."],
-    ["Category", "Yes (or select target category)", "Active category name (Mobile Phones, Tempered Glass, Privacy Glass, Camera Glass, Folder / Back Cover, Charger, Data Cable, Earphones, Power Bank, Mobile Accessories, Other Products)", "Must match an active category in your shop."],
-    ["Purchase Price", "Yes", "Non-negative number (e.g. 120 or 120.50)", "Text or negative numbers are rejected."],
-    ["Selling Price", "Yes", "Non-negative number (e.g. 299)", "Margin % and Stock Value are calculated automatically on backend."],
-    ["Opening Stock", "No (defaults to 0)", "Non-negative integer for PCS/BOX/SET", "Generates an auditable Opening Stock ledger entry."],
-    ["Unit", "No (defaults to PCS)", "PCS, BOX, SET, PAIR, KG, MTR, LTR", "PCS/BOX/SET/PAIR require whole numbers."],
-    ["Compatible Models", "Optional (for Glass / Folder)", "Comma-separated Mobile Model names (e.g. iPhone 15, iPhone 15 Plus, iPhone 16)", "Models must exist in your Mobile Model Master."],
-    ["Box Number & Rack Number", "Optional", "e.g. B-TG-1 and R2", "Allocates opening stock directly into physical box & rack."],
-    ["Status", "No (defaults to Active)", "Active or Inactive", "Controls Show/Hide status."],
-    ["Category-Specific Columns", "Optional (Model required for Mobile Phones)", "Fill only columns relevant to that row's category.", "Leave irrelevant columns blank."],
+    ["SKU", "Yes", "Unique SKU code (e.g. TG-001)", "Matches existing products in database by SKU."],
+    ["Purchase Price", "Yes (for new items)", "Non-negative number (e.g. 120 or 120.50)", "Optional when updating an existing SKU (empty preserves DB value)."],
+    ["Product Name", "Optional", "Text (defaults to SKU for new items)", "Empty keeps existing DB name on update."],
+    ["Category", "Optional", "Category name (e.g. Charger, Tempered Glass)", "New categories are auto-created on import."],
+    ["Subcategory", "Optional", "Subcategory name (e.g. Fast Adapters)", "New subcategories are auto-created under the row's Category."],
+    ["Box & Rack", "Optional", "e.g. B-TG-1 and R2 (comma-separated supported)", "Empty preserves existing DB Box/Rack."],
+    ["Company & Model", "Optional", "Single or comma-separated (e.g. Oppo, Vivo, Realme)", "Supports multiple compatible companies/models per box item."],
+    ["Show", "Optional", "BOTH, MKT, POS, or HIDE (Active/Inactive)", "Controls Marketplace and POS visibility."],
+    ["Stock", "Optional", "Non-negative whole number", "Creates opening stock on new items or adjusts stock on existing SKUs."],
+    ["Selling Price & Live Price", "Optional", "Non-negative number", "Empty keeps existing DB prices unchanged."],
   ];
   const wsInstructions = xlsx.utils.aoa_to_sheet(instructionsRows);
   xlsx.utils.book_append_sheet(wb, wsInstructions, "Instructions");

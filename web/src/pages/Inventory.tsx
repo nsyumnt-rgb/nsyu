@@ -73,6 +73,75 @@ function getProductModel(p: Product): string {
   return String(p.category_attributes?.model || "").trim();
 }
 
+type ExportColumnKey =
+  | "name"
+  | "category"
+  | "subcategory"
+  | "sku"
+  | "box"
+  | "rack"
+  | "company"
+  | "model"
+  | "show"
+  | "stock"
+  | "purchase_price"
+  | "selling_price"
+  | "live_price"
+  | "margin_percent"
+  | "stock_value"
+  | "barcode";
+
+const EXPORT_COLUMNS: Array<{
+  key: ExportColumnKey;
+  label: string;
+  wch: number;
+  group: "Core" | "Pricing & Stock" | "Calculated";
+}> = [
+  { key: "name", label: "Product Name", wch: 28, group: "Core" },
+  { key: "category", label: "Category", wch: 18, group: "Core" },
+  { key: "subcategory", label: "Subcategory", wch: 18, group: "Core" },
+  { key: "sku", label: "SKU", wch: 16, group: "Core" },
+  { key: "box", label: "Box", wch: 12, group: "Core" },
+  { key: "rack", label: "Rack", wch: 12, group: "Core" },
+  { key: "company", label: "Company", wch: 18, group: "Core" },
+  { key: "model", label: "Model", wch: 20, group: "Core" },
+  { key: "show", label: "Show", wch: 10, group: "Core" },
+  { key: "stock", label: "Stock", wch: 10, group: "Pricing & Stock" },
+  { key: "purchase_price", label: "Purchase Price", wch: 14, group: "Pricing & Stock" },
+  { key: "selling_price", label: "Selling Price", wch: 14, group: "Pricing & Stock" },
+  { key: "live_price", label: "Live Price", wch: 12, group: "Pricing & Stock" },
+  { key: "margin_percent", label: "Margin (%)", wch: 12, group: "Calculated" },
+  { key: "stock_value", label: "Stock Value", wch: 14, group: "Calculated" },
+  { key: "barcode", label: "Barcode", wch: 16, group: "Core" },
+];
+
+const CORE_13_EXPORT_KEYS: ExportColumnKey[] = [
+  "name",
+  "category",
+  "subcategory",
+  "sku",
+  "box",
+  "rack",
+  "company",
+  "model",
+  "show",
+  "stock",
+  "purchase_price",
+  "selling_price",
+  "live_price",
+];
+
+function colIndexToExcelLetter(idxZeroBased: number): string {
+  let n = idxZeroBased + 1;
+  let out = "";
+  while (n > 0) {
+    const rem = (n - 1) % 26;
+    out = String.fromCharCode(65 + rem) + out;
+    n = Math.floor((n - 1) / 26);
+  }
+  return out;
+}
+
 interface InlineEditDraft {
   id: number;
   categoryId: number | null;
@@ -164,7 +233,7 @@ const DirectStockInput = memo(function DirectStockInput({
           setIsFocused(false);
           handleCommit();
         }}
-        className={`w-20 px-2 py-1 text-center font-black text-xs rounded-xl border transition outline-none shadow-2xs ${
+        className={`w-12 px-1 py-0.5 text-center font-black text-[11px] rounded-lg border transition outline-none shadow-2xs ${
           isOut
             ? "bg-rose-50/70 border-rose-300 text-rose-800 focus:bg-white focus:border-rose-500 focus:ring-2 focus:ring-rose-200"
             : isLow
@@ -226,6 +295,11 @@ export default function Inventory({
   const [searchQuery, setSearchQuery] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("All");
   const [subcategoryFilter, setSubcategoryFilter] = useState("All");
+  const [companyFilter, setCompanyFilter] = useState("All");
+  const [showFilter, setShowFilter] = useState<"All" | ProductVisibility>("All");
+  const [boxFilter, setBoxFilter] = useState("All");
+  const [rackFilter, setRackFilter] = useState("All");
+  const [modelFilter, setModelFilter] = useState("All");
   const [sortBy, setSortBy] = useState<"recent" | "name_asc" | "stock_asc" | "stock_desc" | "price_desc" | "value_desc">("recent");
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
@@ -235,6 +309,12 @@ export default function Inventory({
   const [showAdjustModal, setShowAdjustModal] = useState(false);
   const [showAddModal, setShowAddModal] = useState(false);
   const [showImportModal, setShowImportModal] = useState(false);
+  const [showExportModal, setShowExportModal] = useState(false);
+  const [selectedRowIds, setSelectedRowIds] = useState<number[]>([]);
+  const [exportScope, setExportScope] = useState<"filtered" | "all" | "selected">("filtered");
+  const [exportColumns, setExportColumns] = useState<ExportColumnKey[]>(CORE_13_EXPORT_KEYS);
+  const [exportFormat, setExportFormat] = useState<"xlsx" | "csv">("xlsx");
+  const [exportAutoFilter, setExportAutoFilter] = useState(true);
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const [productToDelete, setProductToDelete] = useState<Product | null>(null);
   const [deletingProduct, setDeletingProduct] = useState(false);
@@ -398,27 +478,119 @@ export default function Inventory({
 
   // Subcategory options available for the currently chosen category filter
   const availableSubcategoryOptions = useMemo(() => {
+    if (categoryFilter === "Uncategorized") return [];
     const selectedCat =
       categoryFilter !== "All" ? categories.find((c) => c.name === categoryFilter) : null;
+    const map = new Map<string, { id: number; name: string; count: number }>();
     if (selectedCat) {
-      return selectedCat.subcategories || [];
-    }
-    const map = new Map<string, { id: number; name: string }>();
-    for (const c of categories) {
-      for (const s of c.subcategories || []) {
-        if (!map.has(s.name)) map.set(s.name, { id: s.id, name: s.name });
+      for (const s of selectedCat.subcategories || []) {
+        map.set(s.name, { id: s.id, name: s.name, count: 0 });
+      }
+    } else {
+      for (const c of categories) {
+        for (const s of c.subcategories || []) {
+          if (!map.has(s.name)) map.set(s.name, { id: s.id, name: s.name, count: 0 });
+        }
       }
     }
-    return Array.from(map.values());
-  }, [categories, categoryFilter]);
+    for (const p of products) {
+      if (categoryFilter !== "All" && p.category?.name !== categoryFilter) continue;
+      const scName = p.subcategory?.name;
+      if (!scName) continue;
+      const existing = map.get(scName);
+      if (existing) existing.count += 1;
+      else map.set(scName, { id: p.subcategory?.id || map.size + 1, name: scName, count: 1 });
+    }
+    return Array.from(map.values()).sort((a, b) => a.name.localeCompare(b.name));
+  }, [categories, categoryFilter, products]);
+
+  // Company, Box, Rack, Model & Show filter options (handles comma-separated multi-tags)
+  const {
+    availableCompanyOptions,
+    availableBoxOptions,
+    availableRackOptions,
+    availableModelOptions,
+    showCounts,
+  } = useMemo(() => {
+    const addCounts = (map: Map<string, { label: string; count: number }>, raw: string) => {
+      const seenInProduct = new Set<string>();
+      for (const tag of splitCommaTags(raw)) {
+        const key = tag.toLowerCase();
+        if (seenInProduct.has(key)) continue;
+        seenInProduct.add(key);
+        const cur = map.get(key);
+        if (cur) cur.count += 1;
+        else map.set(key, { label: tag, count: 1 });
+      }
+    };
+    const companies = new Map<string, { label: string; count: number }>();
+    const boxes = new Map<string, { label: string; count: number }>();
+    const racks = new Map<string, { label: string; count: number }>();
+    const models = new Map<string, { label: string; count: number }>();
+    const visCounts: Record<ProductVisibility, number> = {
+      both: 0,
+      marketplace: 0,
+      pos: 0,
+      hidden: 0,
+    };
+
+    for (const p of products) {
+      const catMatches =
+        categoryFilter === "All" ||
+        (categoryFilter === "Uncategorized" ? !p.category?.name : p.category?.name === categoryFilter);
+      const subMatches = subcategoryFilter === "All" || p.subcategory?.name === subcategoryFilter;
+      if (catMatches && subMatches) {
+        addCounts(companies, getProductCompany(p));
+        addCounts(boxes, getProductBox(p));
+        addCounts(racks, getProductRack(p));
+        addCounts(models, getProductModel(p));
+      }
+      visCounts[effectiveVisibility(p)] += 1;
+    }
+
+    const sortOpts = (m: Map<string, { label: string; count: number }>) =>
+      Array.from(m.values()).sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true }));
+
+    return {
+      availableCompanyOptions: sortOpts(companies),
+      availableBoxOptions: sortOpts(boxes),
+      availableRackOptions: sortOpts(racks),
+      availableModelOptions: sortOpts(models),
+      showCounts: visCounts,
+    };
+  }, [products, categoryFilter, subcategoryFilter]);
 
   useEffect(() => {
     setSubcategoryFilter("All");
   }, [categoryFilter]);
 
+  useEffect(() => {
+    if (companyFilter !== "All" && !availableCompanyOptions.some((o) => o.label.toLowerCase() === companyFilter.toLowerCase())) {
+      setCompanyFilter("All");
+    }
+    if (boxFilter !== "All" && !availableBoxOptions.some((o) => o.label.toLowerCase() === boxFilter.toLowerCase())) {
+      setBoxFilter("All");
+    }
+    if (rackFilter !== "All" && !availableRackOptions.some((o) => o.label.toLowerCase() === rackFilter.toLowerCase())) {
+      setRackFilter("All");
+    }
+    if (modelFilter !== "All" && !availableModelOptions.some((o) => o.label.toLowerCase() === modelFilter.toLowerCase())) {
+      setModelFilter("All");
+    }
+  }, [availableCompanyOptions, availableBoxOptions, availableRackOptions, availableModelOptions, companyFilter, boxFilter, rackFilter, modelFilter]);
+
+  useEffect(() => {
+    if (activeFilter === "Offline" && showFilter !== "All" && showFilter !== "hidden") {
+      setShowFilter("All");
+    }
+  }, [activeFilter, showFilter]);
+
   // Filtered Products for Table
   // Most recently added / edited / restocked products first.
   const filteredProducts = useMemo(() => {
+    const matchesTag = (raw: string, target: string) =>
+      splitCommaTags(raw).some((t) => t.toLowerCase() === target.toLowerCase());
+
     const list = products.filter((p) => {
       const stock = getProductStock(p);
       const min = Number(p.min_stock ?? 5) || 5;
@@ -428,8 +600,17 @@ export default function Inventory({
       if (activeFilter === "Low Stock" && (stock <= 0 || stock > min)) return false;
       if (activeFilter === "Out of Stock" && stock > 0) return false;
 
-      if (categoryFilter !== "All" && p.category?.name !== categoryFilter) return false;
+      if (categoryFilter === "Uncategorized") {
+        if (p.category?.name) return false;
+      } else if (categoryFilter !== "All" && p.category?.name !== categoryFilter) {
+        return false;
+      }
       if (subcategoryFilter !== "All" && p.subcategory?.name !== subcategoryFilter) return false;
+      if (companyFilter !== "All" && !matchesTag(getProductCompany(p), companyFilter)) return false;
+      if (showFilter !== "All" && effectiveVisibility(p) !== showFilter) return false;
+      if (boxFilter !== "All" && !matchesTag(getProductBox(p), boxFilter)) return false;
+      if (rackFilter !== "All" && !matchesTag(getProductRack(p), rackFilter)) return false;
+      if (modelFilter !== "All" && !matchesTag(getProductModel(p), modelFilter)) return false;
 
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase();
@@ -460,11 +641,36 @@ export default function Inventory({
       );
     }
     return list.sort(byRecentChange);
-  }, [products, activeFilter, categoryFilter, subcategoryFilter, searchQuery, sortBy, getProductStock]);
+  }, [
+    products,
+    activeFilter,
+    categoryFilter,
+    subcategoryFilter,
+    companyFilter,
+    showFilter,
+    boxFilter,
+    rackFilter,
+    modelFilter,
+    searchQuery,
+    sortBy,
+    getProductStock,
+  ]);
 
   useEffect(() => {
     setPage(1);
-  }, [activeFilter, categoryFilter, subcategoryFilter, searchQuery, sortBy, pageSize]);
+  }, [
+    activeFilter,
+    categoryFilter,
+    subcategoryFilter,
+    companyFilter,
+    showFilter,
+    boxFilter,
+    rackFilter,
+    modelFilter,
+    searchQuery,
+    sortBy,
+    pageSize,
+  ]);
 
   const totalPages = Math.max(1, Math.ceil(filteredProducts.length / pageSize));
   const paginatedProducts = useMemo(
@@ -1088,6 +1294,10 @@ export default function Inventory({
       const action = res.data?.data?.action || (permanent ? "deleted" : "deactivated");
       // Immediately remove from inventory table view
       setProducts((prev) => prev.filter((p) => p.id !== target.id));
+      setSelectedRowIds((prev) => prev.filter((id) => id !== target.id));
+      if (viewProduct?.id === target.id) {
+        setViewProduct(null);
+      }
       if (action === "deleted") {
         setToastMsg(`✓ Product "${target.name}" permanently deleted`);
       } else {
@@ -1101,27 +1311,59 @@ export default function Inventory({
     }
   }
 
-  // Export Excel (.xlsx) matching table headers, blank ("") for empty fields, with header AutoFilter
-  function handleExportCSV() {
-    const headers = [
-      "Product",
-      "Category",
-      "Subcategory",
-      "SKU",
-      "Box",
-      "Rack",
-      "Company",
-      "Model",
-      "Show",
-      "Stock",
-      "Purchase Price",
-      "Selling Price",
-      "SVG",
-      "Live Price",
-      "Margin (%)",
-      "Stock Value",
-    ];
-    const rows = filteredProducts.map((p) => {
+  const selectedIdSet = useMemo(() => new Set(selectedRowIds), [selectedRowIds]);
+
+  const allVisibleSelected =
+    paginatedProducts.length > 0 && paginatedProducts.every((p) => selectedIdSet.has(p.id));
+
+  function toggleSelectRow(productId: number) {
+    setSelectedRowIds((prev) =>
+      prev.includes(productId) ? prev.filter((id) => id !== productId) : [...prev, productId]
+    );
+  }
+
+  function toggleSelectVisiblePage() {
+    if (allVisibleSelected) {
+      const visibleSet = new Set(paginatedProducts.map((p) => p.id));
+      setSelectedRowIds((prev) => prev.filter((id) => !visibleSet.has(id)));
+    } else {
+      setSelectedRowIds((prev) => {
+        const next = new Set(prev);
+        for (const p of paginatedProducts) next.add(p.id);
+        return Array.from(next);
+      });
+    }
+  }
+
+  function openExportDialog(preferredScope?: "filtered" | "all" | "selected") {
+    if (preferredScope) {
+      setExportScope(preferredScope);
+    } else if (selectedRowIds.length > 0) {
+      setExportScope("selected");
+    } else if (filteredProducts.length < products.length) {
+      setExportScope("filtered");
+    } else {
+      setExportScope("all");
+    }
+    setShowExportModal(true);
+  }
+
+  const exportTargetProducts = useMemo(() => {
+    if (exportScope === "selected") {
+      return products.filter((p) => selectedIdSet.has(p.id));
+    }
+    if (exportScope === "filtered") {
+      return filteredProducts;
+    }
+    return products;
+  }, [exportScope, products, filteredProducts, selectedIdSet]);
+
+  function handleRunCustomExport() {
+    const chosenCols = EXPORT_COLUMNS.filter((c) => exportColumns.includes(c.key));
+    if (chosenCols.length === 0 || exportTargetProducts.length === 0) return;
+
+    const headers = chosenCols.map((c) => c.label);
+    const rows = exportTargetProducts.map((p) => {
       const s = getProductStock(p);
       const pp = Number(p.purchase_price || 0);
       const sp = Number(p.selling_price || 0);
@@ -1142,39 +1384,74 @@ export default function Inventory({
           ? Number(p.live_price)
           : "";
       const stockVal = Number((Math.max(0, s) * pp).toFixed(2));
-      return [
-        p.name || "",
-        p.category?.name || "",
-        p.subcategory?.name || "",
-        p.sku || "",
-        getProductBox(p) || "",
-        getProductRack(p) || "",
-        getProductCompany(p) || "",
-        getProductModel(p) || "",
-        showLabel,
-        s,
-        pp,
-        sp,
-        "",
-        lp,
-        margin,
-        stockVal,
-      ];
+
+      return chosenCols.map((col) => {
+        switch (col.key) {
+          case "name":
+            return p.name || "";
+          case "category":
+            return p.category?.name || "";
+          case "subcategory":
+            return p.subcategory?.name || "";
+          case "sku":
+            return p.sku || "";
+          case "box":
+            return getProductBox(p) || "";
+          case "rack":
+            return getProductRack(p) || "";
+          case "company":
+            return getProductCompany(p) || "";
+          case "model":
+            return getProductModel(p) || "";
+          case "show":
+            return showLabel;
+          case "stock":
+            return s;
+          case "purchase_price":
+            return pp;
+          case "selling_price":
+            return sp;
+          case "live_price":
+            return lp;
+          case "margin_percent":
+            return margin;
+          case "stock_value":
+            return stockVal;
+          case "barcode":
+            return p.barcode || "";
+        }
+      });
     });
+
     const wb = XLSX.utils.book_new();
     const ws = XLSX.utils.aoa_to_sheet([headers, ...rows]);
-    ws["!autofilter"] = { ref: `A1:P${Math.max(1, rows.length + 1)}` };
-    ws["!cols"] = [
-      { wch: 28 }, { wch: 18 }, { wch: 18 }, { wch: 15 }, { wch: 10 }, { wch: 10 },
-      { wch: 15 }, { wch: 18 }, { wch: 10 }, { wch: 10 }, { wch: 14 },
-      { wch: 14 }, { wch: 8 }, { wch: 12 }, { wch: 12 }, { wch: 14 },
-    ];
-    XLSX.utils.book_append_sheet(wb, ws, "Inventory");
-    XLSX.writeFile(wb, `NSYU_Inventory_${new Date().toISOString().slice(0, 10)}.xlsx`);
+    if (exportFormat === "xlsx") {
+      if (exportAutoFilter) {
+        const lastCol = colIndexToExcelLetter(chosenCols.length - 1);
+        ws["!autofilter"] = { ref: `A1:${lastCol}${Math.max(1, rows.length + 1)}` };
+      }
+      ws["!cols"] = chosenCols.map((c) => ({ wch: c.wch }));
+      XLSX.utils.book_append_sheet(wb, ws, "Inventory");
+      XLSX.writeFile(wb, `NSYU_Inventory_${exportScope}_${new Date().toISOString().slice(0, 10)}.xlsx`);
+    } else {
+      const csvStr = XLSX.utils.sheet_to_csv(ws);
+      const blob = new Blob([csvStr], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `NSYU_Inventory_${exportScope}_${new Date().toISOString().slice(0, 10)}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }
+
+    setShowExportModal(false);
+    setToastMsg(`✓ Exported ${exportTargetProducts.length} product(s) with ${chosenCols.length} columns`);
   }
 
   return (
-    <div className={embedded ? "space-y-6" : "space-y-6 pb-12"}>
+    <div className={embedded ? "space-y-3" : "space-y-3.5 pb-10"}>
       {/* Toast Notification */}
       {toastMsg && (
         <div className="fixed bottom-6 right-6 z-50 bg-navy-900 text-white px-4 py-2.5 rounded-xl shadow-pop ring-1 ring-white/10 text-xs font-bold flex items-center gap-2 animate-fade-in">
@@ -1190,49 +1467,53 @@ export default function Inventory({
       )}
 
       {/* ============================================================== */}
-      {/* 1. HEADER TITLE & TOP ACTIONS                                   */}
+      {/* 1. COMPACT HEADER, SECTION SWITCHER & PRIMARY ACTIONS           */}
       {/* ============================================================== */}
       {!embedded ? (
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             <div className="flex items-center gap-2.5">
-              <div className="w-9 h-9 rounded-xl bg-emerald-100/80 border border-emerald-300 flex items-center justify-center text-emerald-800">
-                <svg
-                  className="w-5 h-5"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2.2"
-                >
+              <div className="w-8 h-8 rounded-xl bg-emerald-100/80 border border-emerald-300 flex items-center justify-center text-emerald-800 shrink-0">
+                <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
                   <path d="M12 2L2 7l10 5 10-5-10-5z" />
                   <path d="M2 17l10 5 10-5" />
                   <path d="M2 12l10 5 10-5" />
                 </svg>
               </div>
-              <h1 className="page-title">
-                Inventory
-              </h1>
+              <div>
+                <h1 className="page-title leading-tight">Inventory</h1>
+                <LastRefreshed at={productRefresh.lastRefreshed} minutes={productRefresh.minutes} className="mt-0.5" />
+              </div>
             </div>
-            <p className="text-xs text-slate-500 mt-1 font-medium">
-              Track stock levels, monitor low stock items, and audit inventory movements.
-            </p>
-            <LastRefreshed at={productRefresh.lastRefreshed} minutes={productRefresh.minutes} className="mt-1" />
+
+            <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-xl border border-slate-200/70">
+              {[
+                { id: "catalog", label: "Catalog & Stock" },
+                { id: "purchases", label: "Purchases & Stock-In" },
+              ].map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => setInventorySection(t.id as any)}
+                  className={`px-3 py-1 rounded-lg text-xs font-bold whitespace-nowrap transition cursor-pointer ${
+                    inventorySection === t.id
+                      ? "bg-white text-emerald-900 shadow-xs"
+                      : "text-slate-600 hover:text-slate-900"
+                  }`}
+                >
+                  {t.label}
+                </button>
+              ))}
+            </div>
           </div>
 
-          {/* Action Buttons: Import Products, Export, Add Product */}
           <div className="flex items-center gap-2 flex-wrap">
             <button
               type="button"
               onClick={() => setShowImportModal(true)}
-              className="px-3.5 py-2 bg-emerald-50 border border-emerald-300 text-emerald-900 font-bold rounded-xl text-xs hover:bg-emerald-100 transition shadow-xs flex items-center gap-1.5 cursor-pointer"
+              className="px-3 py-1.5 bg-emerald-50 border border-emerald-300 text-emerald-900 font-bold rounded-xl text-xs hover:bg-emerald-100 transition shadow-2xs flex items-center gap-1.5 cursor-pointer"
             >
-              <svg
-                className="w-4 h-4 text-emerald-700"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-              >
+              <svg className="w-3.5 h-3.5 text-emerald-700" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                 <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
                 <polyline points="17 8 12 3 7 8" />
                 <line x1="12" y1="3" x2="12" y2="15" />
@@ -1242,21 +1523,15 @@ export default function Inventory({
 
             <button
               type="button"
-              onClick={handleExportCSV}
-              className="px-3.5 py-2 bg-white border border-slate-200 text-slate-700 font-bold rounded-xl text-xs hover:bg-slate-50 transition shadow-xs flex items-center gap-1.5 cursor-pointer"
+              onClick={() => openExportDialog()}
+              className="px-3 py-1.5 bg-white border border-slate-200 text-slate-700 font-bold rounded-xl text-xs hover:bg-slate-50 transition shadow-2xs flex items-center gap-1.5 cursor-pointer"
             >
-              <svg
-                className="w-4 h-4 text-slate-600"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-              >
+              <svg className="w-3.5 h-3.5 text-slate-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                 <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
                 <polyline points="7 10 12 15 17 10" />
                 <line x1="12" y1="15" x2="12" y2="3" />
               </svg>
-              <span>Export</span>
+              <span>{selectedRowIds.length > 0 ? `Export (${selectedRowIds.length})` : "Export"}</span>
             </button>
 
             <button
@@ -1265,23 +1540,39 @@ export default function Inventory({
                 setFormEditProduct(null);
                 setShowAddModal(true);
               }}
-              className="px-4 py-2 bg-[#047857] hover:bg-emerald-700 text-white font-bold rounded-xl text-xs transition shadow-sm flex items-center gap-1.5 cursor-pointer"
+              className="px-3.5 py-1.5 bg-[#047857] hover:bg-emerald-700 text-white font-bold rounded-xl text-xs transition shadow-xs flex items-center gap-1.5 cursor-pointer"
             >
-              <span className="text-sm font-black">+</span>
+              <span className="text-sm font-black leading-none">+</span>
               <span>Add Product</span>
             </button>
           </div>
         </div>
       ) : (
-        <div className="flex items-center justify-between gap-3 flex-wrap bg-white p-4 rounded-2xl border border-slate-200 shadow-xs">
-          <div>
-            <span className="text-xs font-bold text-slate-700 uppercase tracking-wider block">
-              Live Product Catalog & Stock List
-            </span>
-            <span className="text-[11px] text-slate-500 font-medium">
-              {totalProducts} products listed • Click Eye icon to view details & upload photo
-            </span>
-            <LastRefreshed at={productRefresh.lastRefreshed} minutes={productRefresh.minutes} className="mt-0.5" />
+        <div className="flex items-center justify-between gap-3 flex-wrap bg-white px-4 py-3 rounded-2xl border border-slate-200 shadow-xs">
+          <div className="flex flex-wrap items-center gap-3">
+            <div>
+              <span className="text-xs font-bold text-slate-800 uppercase tracking-wider block">
+                Product Catalog & Stock ({totalProducts})
+              </span>
+              <LastRefreshed at={productRefresh.lastRefreshed} minutes={productRefresh.minutes} className="mt-0.5" />
+            </div>
+            <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-xl">
+              {[
+                { id: "catalog", label: "Catalog & Stock" },
+                { id: "purchases", label: "Purchases & Stock-In" },
+              ].map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => setInventorySection(t.id as any)}
+                  className={`px-3 py-1 rounded-lg text-xs font-bold whitespace-nowrap transition cursor-pointer ${
+                    inventorySection === t.id ? "bg-white text-emerald-900 shadow-xs" : "text-slate-600 hover:text-slate-900"
+                  }`}
+                >
+                  {t.label}
+                </button>
+              ))}
+            </div>
           </div>
           <div className="flex items-center gap-2 flex-wrap">
             <button
@@ -1289,39 +1580,15 @@ export default function Inventory({
               onClick={() => setShowImportModal(true)}
               className="px-3 py-1.5 bg-emerald-50 border border-emerald-300 text-emerald-900 font-bold rounded-xl text-xs hover:bg-emerald-100 transition shadow-xs flex items-center gap-1.5 cursor-pointer"
             >
-              <svg
-                className="w-3.5 h-3.5 text-emerald-700"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-              >
-                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                <polyline points="17 8 12 3 7 8" />
-                <line x1="12" y1="3" x2="12" y2="15" />
-              </svg>
-              <span>Import Products</span>
+              <span>Import</span>
             </button>
-
             <button
               type="button"
-              onClick={handleExportCSV}
+              onClick={() => openExportDialog()}
               className="px-3 py-1.5 bg-white border border-slate-200 text-slate-700 font-bold rounded-xl text-xs hover:bg-slate-50 transition shadow-xs flex items-center gap-1.5 cursor-pointer"
             >
-              <svg
-                className="w-3.5 h-3.5 text-slate-600"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-              >
-                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                <polyline points="7 10 12 15 17 10" />
-                <line x1="12" y1="15" x2="12" y2="3" />
-              </svg>
-              <span>Export</span>
+              <span>{selectedRowIds.length > 0 ? `Export (${selectedRowIds.length})` : "Export"}</span>
             </button>
-
             <button
               type="button"
               onClick={() => {
@@ -1330,33 +1597,11 @@ export default function Inventory({
               }}
               className="px-3.5 py-1.5 bg-[#047857] hover:bg-emerald-700 text-white font-bold rounded-xl text-xs transition shadow-sm flex items-center gap-1.5 cursor-pointer"
             >
-              <span className="text-xs font-black">+</span>
-              <span>Add Product</span>
+              <span>+ Add Product</span>
             </button>
           </div>
         </div>
       )}
-
-      {/* UNIFIED INVENTORY MODULE SUB-TABS */}
-      <div className="flex items-center gap-1.5 p-1 bg-slate-100 rounded-2xl w-full sm:w-fit overflow-x-auto">
-        {[
-          { id: "catalog", label: "📦 Unified Stock & Catalog" },
-          { id: "purchases", label: "🧾 Purchases & Stock-In" },
-        ].map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            onClick={() => setInventorySection(t.id as any)}
-            className={`px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition cursor-pointer ${
-              inventorySection === t.id
-                ? "bg-white text-emerald-900 shadow-xs"
-                : "text-slate-600 hover:text-slate-900"
-            }`}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
 
       {inventorySection === "purchases" && <PurchasesPanel products={products} shopId={effectiveShopId} onStockChanged={loadData} />}
 
@@ -1364,377 +1609,233 @@ export default function Inventory({
       <>
 
       {/* ============================================================== */}
-      {/* 2. SUMMARY METRIC CARDS                                         */}
+      {/* 2. UNIFIED KPI STATUS STRIP + FILTER & SEARCH BAR              */}
       {/* ============================================================== */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-        {/* Total Products */}
-        <div
-          onClick={() => setActiveFilter("All")}
-          className={`bg-white rounded-2xl border p-4 sm:p-5 flex items-center justify-between cursor-pointer transition shadow-xs hover:shadow-sm ${
-            activeFilter === "All"
-              ? "border-emerald-500 bg-emerald-50/20 ring-1 ring-emerald-500"
-              : "border-slate-200"
-          }`}
-        >
-          <div className="flex items-center gap-3.5">
-            <div className="w-11 h-11 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-700 flex items-center justify-center">
-              <svg
-                className="w-5 h-5"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2.2"
-              >
-                <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z" />
-              </svg>
-            </div>
-            <div>
-              <div className="text-xs text-slate-500 font-bold">Total Products</div>
-              <div className="text-xl sm:text-2xl font-extrabold text-navy-900 tracking-tight tabular">
-                {totalProducts}
-              </div>
-              <div className="flex items-center gap-1.5 mt-1">
-                <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded-md border border-emerald-200">
-                  {liveCount} Live
-                </span>
-                <span className="text-[10px] font-bold text-slate-600 bg-slate-100 px-1.5 py-0.5 rounded-md border border-slate-200">
-                  {offlineCount} Offline
-                </span>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Total Stock */}
-        <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 flex items-center justify-between shadow-xs">
-          <div className="flex items-center gap-3.5">
-            <div className="w-11 h-11 rounded-2xl bg-blue-50 border border-blue-200 text-blue-600 flex items-center justify-center">
-              <svg
-                className="w-5 h-5"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2.2"
-              >
-                <polyline points="21 8 21 21 3 21 3 8" />
-                <rect x="1" y="3" width="22" height="5" />
-                <line x1="10" y1="12" x2="14" y2="12" />
-              </svg>
-            </div>
-            <div>
-              <div className="text-xs text-slate-500 font-bold">Total Stock</div>
-              <div className="text-xl sm:text-2xl font-extrabold text-navy-900 tracking-tight tabular">
-                {totalStock.toLocaleString("en-IN")}{" "}
-                <span className="text-xs font-normal text-slate-500">units</span>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Low Stock */}
-        <div
-          onClick={() => setActiveFilter("Low Stock")}
-          className={`bg-white rounded-2xl border p-4 sm:p-5 flex items-center justify-between cursor-pointer transition shadow-xs hover:shadow-sm ${
-            activeFilter === "Low Stock"
-              ? "border-amber-500 bg-amber-50/20 ring-1 ring-amber-500"
-              : "border-slate-200"
-          }`}
-        >
-          <div className="flex items-center gap-3.5">
-            <div className="w-11 h-11 rounded-2xl bg-amber-50 border border-amber-200 text-amber-600 flex items-center justify-center">
-              <svg
-                className="w-5 h-5"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2.2"
-              >
-                <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
-                <line x1="12" y1="9" x2="12" y2="13" />
-                <line x1="12" y1="17" x2="12.01" y2="17" />
-              </svg>
-            </div>
-            <div>
-              <div className="text-xs text-slate-500 font-bold">Low Stock</div>
-              <div className="text-xl sm:text-2xl font-extrabold text-navy-900 tracking-tight tabular">
-                {lowStockCount}
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Out of Stock */}
-        <div
-          onClick={() => setActiveFilter("Out of Stock")}
-          className={`bg-white rounded-2xl border p-4 sm:p-5 flex items-center justify-between cursor-pointer transition shadow-xs hover:shadow-sm ${
-            activeFilter === "Out of Stock"
-              ? "border-rose-500 bg-rose-50/20 ring-1 ring-rose-500"
-              : "border-slate-200"
-          }`}
-        >
-          <div className="flex items-center gap-3.5">
-            <div className="w-11 h-11 rounded-2xl bg-rose-50 border border-rose-200 text-rose-600 flex items-center justify-center">
-              <svg
-                className="w-5 h-5"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2.2"
-              >
-                <circle cx="12" cy="12" r="10" />
-                <line x1="15" y1="9" x2="9" y2="15" />
-                <line x1="9" y1="9" x2="15" y2="15" />
-              </svg>
-            </div>
-            <div>
-              <div className="text-xs text-slate-500 font-bold">Out of Stock</div>
-              <div className="text-xl sm:text-2xl font-extrabold text-navy-900 tracking-tight tabular">
-                {outOfStockCount}
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* ============================================================== */}
-      {/* CATEGORY QUICK FILTER CHIPS (Moved to Top/Left per reference)   */}
-      {/* ============================================================== */}
-      {activeFilter !== "Stock Movement" && (
-        <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none">
-          <button
-            type="button"
-            onClick={() => setCategoryFilter("All")}
-            className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition shrink-0 flex items-center gap-1.5 ${
-              categoryFilter === "All"
-                ? "bg-[#064E3B] text-white shadow-xs"
-                : "bg-white border border-slate-200 text-slate-700 hover:bg-slate-50"
-            }`}
-          >
-            <span>All Categories</span>
-            <span
-              className={`text-[10px] px-1.5 py-0.2 rounded-full ${
-                categoryFilter === "All"
-                  ? "bg-white/20 text-white"
-                  : "bg-slate-100 text-slate-600"
-              }`}
-            >
-              {totalProducts}
-            </span>
-          </button>
-          {categories.map((c) => {
-            const count = categoryCounts[c.name] || 0;
-            const isSelected = categoryFilter === c.name;
-            return (
-              <button
-                key={c.id}
-                type="button"
-                onClick={() => setCategoryFilter(c.name)}
-                className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition shrink-0 flex items-center gap-1.5 ${
-                  isSelected
-                    ? "bg-[#064E3B] text-white shadow-xs"
-                    : "bg-white border border-slate-200 text-slate-700 hover:bg-slate-50"
-                }`}
-              >
-                <span
-                  className={`px-1.5 py-0.2 rounded text-[10px] font-black font-mono border ${
-                    isSelected
-                      ? "bg-white/20 text-white border-white/30"
-                      : "bg-emerald-100 text-emerald-900 border-emerald-300"
-                  }`}
-                >
-                  {getCategoryAlias(c.name, c.alias)}
-                </span>
-                <span>{c.name}</span>
-                <span
-                  className={`text-[10px] px-1.5 py-0.2 rounded-full ${
-                    isSelected
-                      ? "bg-white/20 text-white"
-                      : "bg-slate-100 text-slate-600"
-                  }`}
-                >
-                  {count}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-      )}
-
-      {/* Subcategory Quick Filter Chips when a Category with Subcategories is selected */}
-      {activeFilter !== "Stock Movement" && categoryFilter !== "All" && availableSubcategoryOptions.length > 0 && (
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none">
-          <span className="text-[11px] font-bold text-slate-400 shrink-0 mr-1">Subcategories:</span>
-          <button
-            type="button"
-            onClick={() => setSubcategoryFilter("All")}
-            className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition shrink-0 ${
-              subcategoryFilter === "All"
-                ? "bg-indigo-700 text-white shadow-xs"
-                : "bg-white border border-slate-200 text-slate-600 hover:bg-slate-50"
-            }`}
-          >
-            All
-          </button>
-          {availableSubcategoryOptions.map((s) => (
+      <div className="bg-white rounded-2xl border border-slate-200/90 shadow-xs divide-y divide-slate-100">
+        {/* Top Strip: Status Tabs + Inline Stock Summary */}
+        <div className="px-3 py-2 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-1 overflow-x-auto scrollbar-none">
             <button
-              key={s.id}
               type="button"
-              onClick={() => setSubcategoryFilter(s.name)}
-              className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition shrink-0 ${
-                subcategoryFilter === s.name
-                  ? "bg-indigo-700 text-white shadow-xs"
-                  : "bg-white border border-slate-200 text-slate-600 hover:bg-slate-50"
+              onClick={() => setActiveFilter("All")}
+              className={`px-3 py-1 rounded-lg text-xs font-bold transition whitespace-nowrap cursor-pointer ${
+                activeFilter === "All"
+                  ? "bg-[#064E3B] text-white shadow-2xs"
+                  : "text-slate-600 hover:bg-slate-100"
               }`}
             >
-              {s.name}
+              All <span className="opacity-80 tabular-nums">({totalProducts})</span>
             </button>
-          ))}
-        </div>
-      )}
 
-      {/* ============================================================== */}
-      {/* 3. FILTERS BAR (Category Moved Right-to-Left, before Search)   */}
-      {/* ============================================================== */}
-      <div className="flex flex-col md:flex-row items-center justify-between gap-3 bg-white p-3 rounded-2xl border border-slate-200 shadow-xs">
-        {/* Segmented Filter Pills */}
-        <div className="flex items-center gap-1.5 p-1 bg-slate-100 rounded-xl w-full md:w-auto overflow-x-auto scrollbar-none">
-          <button
-            type="button"
-            onClick={() => setActiveFilter("All")}
-            className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition whitespace-nowrap ${
-              activeFilter === "All"
-                ? "bg-white text-emerald-900 shadow-xs"
-                : "text-slate-600 hover:text-slate-900"
-            }`}
-          >
-            All Products ({totalProducts})
-          </button>
+            <button
+              type="button"
+              onClick={() => setActiveFilter("Live")}
+              className={`px-2.5 py-1 rounded-lg text-xs font-bold transition whitespace-nowrap flex items-center gap-1.5 cursor-pointer ${
+                activeFilter === "Live"
+                  ? "bg-emerald-50 text-emerald-900 ring-1 ring-emerald-500/40"
+                  : "text-slate-600 hover:bg-slate-100"
+              }`}
+            >
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+              <span>Live ({liveCount})</span>
+            </button>
 
-          <button
-            type="button"
-            onClick={() => setActiveFilter("Live")}
-            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition whitespace-nowrap flex items-center gap-1.5 ${
-              activeFilter === "Live"
-                ? "bg-white text-emerald-800 shadow-xs ring-1 ring-emerald-500/30"
-                : "text-slate-600 hover:text-slate-900"
-            }`}
-          >
-            <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
-            <span>Live ({liveCount})</span>
-          </button>
+            <button
+              type="button"
+              onClick={() => setActiveFilter("Offline")}
+              className={`px-2.5 py-1 rounded-lg text-xs font-bold transition whitespace-nowrap flex items-center gap-1.5 cursor-pointer ${
+                activeFilter === "Offline"
+                  ? "bg-slate-100 text-slate-900 ring-1 ring-slate-400/40"
+                  : "text-slate-600 hover:bg-slate-100"
+              }`}
+            >
+              <span className="w-1.5 h-1.5 rounded-full bg-slate-400" />
+              <span>Offline ({offlineCount})</span>
+            </button>
 
-          <button
-            type="button"
-            onClick={() => setActiveFilter("Offline")}
-            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition whitespace-nowrap flex items-center gap-1.5 ${
-              activeFilter === "Offline"
-                ? "bg-white text-slate-800 shadow-xs ring-1 ring-slate-400/30"
-                : "text-slate-600 hover:text-slate-900"
-            }`}
-          >
-            <span className="w-2 h-2 rounded-full bg-slate-400"></span>
-            <span>Offline ({offlineCount})</span>
-          </button>
+            <button
+              type="button"
+              onClick={() => setActiveFilter("Low Stock")}
+              className={`px-2.5 py-1 rounded-lg text-xs font-bold transition whitespace-nowrap cursor-pointer ${
+                activeFilter === "Low Stock"
+                  ? "bg-amber-50 text-amber-900 ring-1 ring-amber-400/50"
+                  : "text-amber-700 hover:bg-amber-50/70"
+              }`}
+            >
+              Low Stock ({lowStockCount})
+            </button>
 
-          <button
-            type="button"
-            onClick={() => setActiveFilter("Low Stock")}
-            className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition whitespace-nowrap ${
-              activeFilter === "Low Stock"
-                ? "bg-white text-amber-800 shadow-xs"
-                : "text-slate-600 hover:text-slate-900"
-            }`}
-          >
-            Low Stock ({lowStockCount})
-          </button>
+            <button
+              type="button"
+              onClick={() => setActiveFilter("Out of Stock")}
+              className={`px-2.5 py-1 rounded-lg text-xs font-bold transition whitespace-nowrap cursor-pointer ${
+                activeFilter === "Out of Stock"
+                  ? "bg-rose-50 text-rose-800 ring-1 ring-rose-400/50"
+                  : "text-rose-700 hover:bg-rose-50/70"
+              }`}
+            >
+              Out of Stock ({outOfStockCount})
+            </button>
 
-          <button
-            type="button"
-            onClick={() => setActiveFilter("Out of Stock")}
-            className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition whitespace-nowrap ${
-              activeFilter === "Out of Stock"
-                ? "bg-white text-rose-700 shadow-xs"
-                : "text-slate-600 hover:text-slate-900"
-            }`}
-          >
-            Out of Stock ({outOfStockCount})
-          </button>
+            <button
+              type="button"
+              onClick={() => setActiveFilter("Stock Movement")}
+              className={`px-2.5 py-1 rounded-lg text-xs font-bold transition whitespace-nowrap cursor-pointer ${
+                activeFilter === "Stock Movement"
+                  ? "bg-slate-800 text-white"
+                  : "text-slate-600 hover:bg-slate-100"
+              }`}
+            >
+              Stock Movement
+            </button>
+          </div>
 
-          <button
-            type="button"
-            onClick={() => setActiveFilter("Stock Movement")}
-            className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition whitespace-nowrap ${
-              activeFilter === "Stock Movement"
-                ? "bg-white text-emerald-900 shadow-xs"
-                : "text-slate-600 hover:text-slate-900"
-            }`}
-          >
-            Stock Movement
-          </button>
+          <div className="flex items-center gap-2 text-xs text-slate-500 font-semibold px-1">
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-50 border border-slate-200/80 text-slate-700">
+              <span className="text-[11px] text-slate-400 font-bold uppercase">Total Stock</span>
+              <span className="font-extrabold text-navy-900 tabular-nums">{totalStock.toLocaleString("en-IN")}</span>
+              <span className="text-[11px] text-slate-400">units</span>
+            </span>
+          </div>
         </div>
 
-        {/* Requirement 4: Category Dropdown MOVED RIGHT TO LEFT (placed BEFORE search bar) */}
-        <div className="flex items-center gap-2.5 w-full md:w-auto flex-1 max-w-2xl flex-wrap">
-          {activeFilter !== "Stock Movement" && (
-            <div className="relative shrink-0">
-              <select
-                value={categoryFilter}
-                onChange={(e) => setCategoryFilter(e.target.value)}
-                className="pl-8 pr-7 py-1.5 bg-emerald-50/70 border border-emerald-300 rounded-xl text-xs font-bold text-emerald-900 outline-none hover:bg-emerald-100/60 transition cursor-pointer appearance-none shadow-xs"
-              >
-                <option value="All">All Categories</option>
-                {categories.map((c) => (
-                  <option key={c.id} value={c.name}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
+        {/* Bottom Strip: Search + Category + Subcategory + Company + Show + Box/Rack/Model + Sort */}
+        {activeFilter !== "Stock Movement" && (
+          <div className="px-3 py-2 flex flex-wrap items-center gap-1.5">
+            <div className="relative flex-1 min-w-[200px]">
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search product, SKU, category, company, model, box, rack…"
+                className="w-full pl-8 pr-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 outline-none"
+              />
               <svg
-                className="w-3.5 h-3.5 text-emerald-700 absolute left-2.5 top-2.5 pointer-events-none"
+                className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2"
                 viewBox="0 0 24 24"
                 fill="none"
                 stroke="currentColor"
                 strokeWidth="2"
               >
-                <rect x="3" y="3" width="7" height="7" />
-                <rect x="14" y="3" width="7" height="7" />
-                <rect x="14" y="14" width="7" height="7" />
-                <rect x="3" y="14" width="7" height="7" />
-              </svg>
-              <svg
-                className="w-3 h-3 text-emerald-700 absolute right-2.5 top-2.5 pointer-events-none"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2.5"
-              >
-                <polyline points="6 9 12 15 18 9" />
+                <circle cx="11" cy="11" r="8" />
+                <line x1="21" y1="21" x2="16.65" y2="16.65" />
               </svg>
             </div>
-          )}
 
-          {activeFilter !== "Stock Movement" && availableSubcategoryOptions.length > 0 && (
             <select
-              value={subcategoryFilter}
-              onChange={(e) => setSubcategoryFilter(e.target.value)}
-              className="px-2.5 py-1.5 bg-indigo-50/70 border border-indigo-200 rounded-xl text-xs font-bold text-indigo-900 outline-none hover:bg-indigo-100/60 transition cursor-pointer shrink-0 shadow-xs"
-              title="Filter by subcategory"
+              value={categoryFilter}
+              onChange={(e) => setCategoryFilter(e.target.value)}
+              className="px-2.5 py-1.5 bg-emerald-50/70 border border-emerald-300 rounded-xl text-xs font-bold text-emerald-950 outline-none hover:bg-emerald-100/60 transition cursor-pointer shrink-0"
+              aria-label="Filter by category"
             >
-              <option value="All">All Subcategories</option>
-              {availableSubcategoryOptions.map((s) => (
-                <option key={s.id} value={s.name}>
-                  {s.name}
+              <option value="All">All Categories ({totalProducts})</option>
+              {categories.map((c) => (
+                <option key={c.id} value={c.name}>
+                  {c.name} ({categoryCounts[c.name] || 0})
                 </option>
               ))}
+              {(categoryCounts["Uncategorized"] || 0) > 0 && (
+                <option value="Uncategorized">Uncategorized ({categoryCounts["Uncategorized"]})</option>
+              )}
             </select>
-          )}
 
-          {/* Search Input + Sort */}
-          {activeFilter !== "Stock Movement" && (
+            {availableSubcategoryOptions.length > 0 && (
+              <select
+                value={subcategoryFilter}
+                onChange={(e) => setSubcategoryFilter(e.target.value)}
+                className="px-2.5 py-1.5 bg-indigo-50/70 border border-indigo-200 rounded-xl text-xs font-bold text-indigo-950 outline-none hover:bg-indigo-100/60 transition cursor-pointer shrink-0"
+                aria-label="Filter by subcategory"
+              >
+                <option value="All">All Subcategories</option>
+                {availableSubcategoryOptions.map((s) => (
+                  <option key={s.id} value={s.name}>
+                    {s.name} ({s.count})
+                  </option>
+                ))}
+              </select>
+            )}
+
+            {availableCompanyOptions.length > 0 && (
+              <select
+                value={companyFilter}
+                onChange={(e) => setCompanyFilter(e.target.value)}
+                className="px-2.5 py-1.5 bg-sky-50/70 border border-sky-200 rounded-xl text-xs font-bold text-sky-950 outline-none hover:bg-sky-100/60 transition cursor-pointer shrink-0"
+                aria-label="Filter by company"
+              >
+                <option value="All">All Companies ({availableCompanyOptions.length})</option>
+                {availableCompanyOptions.map((opt) => (
+                  <option key={opt.label} value={opt.label}>
+                    {opt.label} ({opt.count})
+                  </option>
+                ))}
+              </select>
+            )}
+
+            <select
+              value={showFilter}
+              onChange={(e) => setShowFilter(e.target.value as "All" | ProductVisibility)}
+              className="px-2.5 py-1.5 bg-violet-50/70 border border-violet-200 rounded-xl text-xs font-bold text-violet-950 outline-none hover:bg-violet-100/60 transition cursor-pointer shrink-0"
+              aria-label="Filter by show status"
+            >
+              <option value="All">Show: All</option>
+              <option value="both">BOTH · Market + POS ({showCounts.both})</option>
+              <option value="marketplace">MKT · Market Only ({showCounts.marketplace})</option>
+              <option value="pos">POS · Counter Only ({showCounts.pos})</option>
+              <option value="hidden">HIDE · Hidden ({showCounts.hidden})</option>
+            </select>
+
+            {availableBoxOptions.length > 0 && (
+              <select
+                value={boxFilter}
+                onChange={(e) => setBoxFilter(e.target.value)}
+                className="px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 outline-none cursor-pointer shrink-0"
+                aria-label="Filter by box"
+              >
+                <option value="All">All Boxes</option>
+                {availableBoxOptions.map((opt) => (
+                  <option key={opt.label} value={opt.label}>
+                    Box {opt.label} ({opt.count})
+                  </option>
+                ))}
+              </select>
+            )}
+
+            {availableRackOptions.length > 0 && (
+              <select
+                value={rackFilter}
+                onChange={(e) => setRackFilter(e.target.value)}
+                className="px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 outline-none cursor-pointer shrink-0"
+                aria-label="Filter by rack"
+              >
+                <option value="All">All Racks</option>
+                {availableRackOptions.map((opt) => (
+                  <option key={opt.label} value={opt.label}>
+                    Rack {opt.label} ({opt.count})
+                  </option>
+                ))}
+              </select>
+            )}
+
+            {availableModelOptions.length > 0 && (
+              <select
+                value={modelFilter}
+                onChange={(e) => setModelFilter(e.target.value)}
+                className="px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 outline-none cursor-pointer shrink-0 max-w-[160px]"
+                aria-label="Filter by model"
+              >
+                <option value="All">All Models ({availableModelOptions.length})</option>
+                {availableModelOptions.map((opt) => (
+                  <option key={opt.label} value={opt.label}>
+                    {opt.label} ({opt.count})
+                  </option>
+                ))}
+              </select>
+            )}
+
             <select
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value as any)}
-              className="px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 outline-none shrink-0"
+              className="px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 outline-none shrink-0 cursor-pointer"
               title="Sort products"
             >
               <option value="recent">Recent First</option>
@@ -1744,28 +1845,36 @@ export default function Inventory({
               <option value="price_desc">Price (High→Low)</option>
               <option value="value_desc">Stock Value (High→Low)</option>
             </select>
-          )}
 
-          <div className="relative flex-1 min-w-0">
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search product by name, SKU, brand or barcode..."
-              className="w-full pl-9 pr-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 outline-none"
-            />
-            <svg
-              className="w-4 h-4 text-slate-400 absolute left-3 top-2"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-            >
-              <circle cx="11" cy="11" r="8" />
-              <line x1="21" y1="21" x2="16.65" y2="16.65" />
-            </svg>
+            {(categoryFilter !== "All" ||
+              subcategoryFilter !== "All" ||
+              companyFilter !== "All" ||
+              showFilter !== "All" ||
+              boxFilter !== "All" ||
+              rackFilter !== "All" ||
+              modelFilter !== "All" ||
+              searchQuery.trim() !== "" ||
+              activeFilter !== "All") && (
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveFilter("All");
+                  setCategoryFilter("All");
+                  setSubcategoryFilter("All");
+                  setCompanyFilter("All");
+                  setShowFilter("All");
+                  setBoxFilter("All");
+                  setRackFilter("All");
+                  setModelFilter("All");
+                  setSearchQuery("");
+                }}
+                className="px-2.5 py-1.5 text-xs font-bold text-rose-700 bg-rose-50 border border-rose-200 hover:bg-rose-100 rounded-xl transition cursor-pointer shrink-0"
+              >
+                Reset
+              </button>
+            )}
           </div>
-        </div>
+        )}
       </div>
 
       {/* ============================================================== */}
@@ -1853,41 +1962,80 @@ export default function Inventory({
         </div>
       ) : (
         <>
-        {/* Main Inventory Table with All 5 Requested Features (Desktop) */}
+        {/* Selection Action Bar (shown when rows are checked) */}
+        {selectedRowIds.length > 0 && (
+          <div className="px-3.5 py-2 rounded-xl bg-emerald-50 border border-emerald-300 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="flex items-center gap-2 font-bold text-emerald-950">
+              <span className="px-2 py-0.5 rounded-md bg-emerald-700 text-white tabular">{selectedRowIds.length} selected</span>
+              {selectedRowIds.length < filteredProducts.length && (
+                <button
+                  type="button"
+                  onClick={() => setSelectedRowIds(filteredProducts.map((p) => p.id))}
+                  className="text-emerald-800 underline hover:text-emerald-950 cursor-pointer"
+                >
+                  Select all {filteredProducts.length} filtered items
+                </button>
+              )}
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => openExportDialog("selected")}
+                className="px-3 py-1 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs cursor-pointer shadow-2xs"
+              >
+                Export Selected ({selectedRowIds.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setSelectedRowIds([])}
+                className="px-2.5 py-1 rounded-lg bg-white border border-emerald-300 text-emerald-900 font-semibold text-xs hover:bg-emerald-100 cursor-pointer"
+              >
+                Clear
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Main Inventory Table (Compact High-Density Desktop Fit) */}
         <div className="hidden md:block bg-white rounded-2xl border border-slate-200 overflow-x-auto shadow-xs">
-          <table className="w-full text-left text-xs min-w-[1000px]">
-            <thead className="bg-[#064E3B] text-white font-bold uppercase text-[10px] tracking-wider">
+          <table className="w-full text-left text-[11px]">
+            <thead className="bg-[#064E3B] text-white font-bold uppercase text-[9.5px] tracking-wide whitespace-nowrap">
               <tr>
-                <th className="p-3 w-52 max-w-[210px]">Product</th>
-                {/* Requirement 4: Category column moved left immediately next to product */}
-                <th className="p-3 text-center w-16">Category</th>
-                <th className="p-3 w-24">Subcategory</th>
-                <th className="p-3 w-20">SKU</th>
-                <th className="p-3 text-center w-16">Box</th>
-                <th className="p-3 text-center w-16">Rack</th>
-                <th className="p-3 w-24">Company</th>
-                <th className="p-3 w-28">Model</th>
-                {/* SHOW: Marketplace / POS visibility badge (click to change) */}
-                <th className="p-3 text-center w-16" title="BOTH = Marketplace + POS · MKT = Marketplace only · POS = POS billing only · HIDE = hidden">Show</th>
-                {/* Requirement 3: Editable fields: Quantity, Purchase, Selling, Margin */}
-                <th className="p-3 text-center w-20">Stock</th>
-                <th className="p-3 text-right w-24">Purchase Price</th>
-                <th className="p-3 text-right w-24">Selling Price</th>
+                <th className="pl-2 pr-1 py-2 w-6 text-center">
+                  <input
+                    type="checkbox"
+                    checked={allVisibleSelected}
+                    onChange={toggleSelectVisiblePage}
+                    className="rounded border-emerald-400 text-emerald-600 focus:ring-emerald-400 cursor-pointer"
+                    title="Select / deselect all visible rows"
+                    aria-label="Select all visible rows"
+                  />
+                </th>
+                <th className="px-1.5 py-2 text-center w-14">Actions</th>
+                <th className="px-1 py-2 text-center w-12" title="BOTH = Marketplace + POS · MKT = Marketplace only · POS = POS billing only · HIDE = hidden">Show</th>
+                <th className="px-1.5 py-2 w-16 max-w-[78px]">SKU</th>
+                <th className="px-1 py-2 text-center w-14">Stock</th>
+                <th className="px-1 py-2 text-center w-11">Box</th>
+                <th className="px-1 py-2 text-center w-11">Rack</th>
+                <th className="px-1.5 py-2 w-20 max-w-[90px]">Company</th>
+                <th className="px-1.5 py-2 w-20 max-w-[92px]">Model</th>
+                <th className="px-1.5 py-2 text-right w-16">Purchase</th>
+                <th className="px-1.5 py-2 text-right w-16">Selling</th>
                 {/* Arrow Header: Copy Selling Price to Live Price */}
-                <th className="p-2 text-center w-9">
+                <th className="px-0.5 py-1.5 text-center w-7">
                   <button
                     type="button"
                     disabled={bulkSyncing}
                     onClick={handleSyncAllLivePrices}
-                    className="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-emerald-800/80 hover:bg-emerald-600 border border-emerald-500/50 text-white transition cursor-pointer shadow-xs active:scale-95 disabled:opacity-50"
+                    className="inline-flex items-center justify-center w-6 h-6 rounded-md bg-emerald-800/80 hover:bg-emerald-600 border border-emerald-500/50 text-white transition cursor-pointer shadow-xs active:scale-95 disabled:opacity-50"
                     title="Bulk Sync: Click to copy Selling Price → Live Price for all filtered products"
                     aria-label="Bulk sync Selling Price to Live Price"
                   >
                     {bulkSyncing ? (
-                      <div className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                      <div className="w-3 h-3 border-2 border-white border-t-transparent rounded-full animate-spin" />
                     ) : (
                       <svg
-                        className="w-4 h-4"
+                        className="w-3.5 h-3.5"
                         viewBox="0 0 24 24"
                         fill="none"
                         stroke="currentColor"
@@ -1901,17 +2049,18 @@ export default function Inventory({
                     )}
                   </button>
                 </th>
-                <th className="p-3 text-right w-24">Live Price</th>
-                <th className="p-3 text-right w-20">Margin (%)</th>
-                <th className="p-3 text-right w-24">Stock Value</th>
-                {/* Requirement 1 & 5: Action Icons with View Details (Eye) */}
-                <th className="p-3 text-center w-16">Actions</th>
+                <th className="px-1.5 py-2 text-right w-16">Live</th>
+                <th className="px-1.5 py-2 text-right w-14">Margin</th>
+                <th className="px-1.5 py-2 text-right w-16">Value</th>
+                <th className="px-1.5 py-2 w-36 max-w-[150px]">Product</th>
+                <th className="px-1 py-2 text-center w-11">Cat</th>
+                <th className="px-1.5 py-2 w-20 max-w-[84px]">Subcat</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {paginatedProducts.length === 0 ? (
                 <tr>
-                  <td colSpan={17} className="p-12 text-center text-slate-400">
+                  <td colSpan={18} className="p-12 text-center text-slate-400">
                     No products match the selected inventory filter.
                   </td>
                 </tr>
@@ -1933,220 +2082,97 @@ export default function Inventory({
                       className={`transition ${
                         isEditing
                           ? "bg-emerald-50/40 ring-1 ring-emerald-500/50"
+                          : selectedIdSet.has(p.id)
+                          ? "bg-emerald-50/30"
                           : "hover:bg-slate-50/80"
                       }`}
                     >
-                      {/* Product Image & Name */}
-                      <td className="p-2.5 w-52 max-w-[210px]">
-                        <div className="flex items-center gap-2.5 min-w-0">
-                          <div
-                            onClick={() => {
-                              setViewProduct(p);
-                              setActiveDetailImage(coverImg || null);
-                            }}
-                            className="w-8 h-8 rounded-lg bg-slate-50 border border-slate-200 flex items-center justify-center overflow-hidden shrink-0 cursor-pointer hover:border-emerald-500 transition"
-                            title="Click to view full details"
-                          >
-                            {imgSrc ? (
-                              <img loading="lazy" decoding="async"
-                                src={imgSrc || undefined}
-                                alt=""
-                                className="w-full h-full object-contain p-0.5 hover:scale-110 transition-transform duration-200"
-                              />
-                            ) : (
-                              <span className="text-slate-400 font-bold text-xs">
-                                {p.name.charAt(0)}
-                              </span>
-                            )}
-                          </div>
-                          <div className="min-w-0 flex-1">
+                      <td className="pl-2 pr-1 py-2 text-center">
+                        <input
+                          type="checkbox"
+                          checked={selectedIdSet.has(p.id)}
+                          onChange={() => toggleSelectRow(p.id)}
+                          className="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500 cursor-pointer"
+                          aria-label={`Select ${p.name}`}
+                        />
+                      </td>
+
+                      {/* Actions */}
+                      <td className="px-1.5 py-2 text-center">
+                        {isEditing ? (
+                          <div className="flex items-center justify-center gap-1">
                             <button
                               type="button"
-                              onClick={() => {
-                                setViewProduct(p);
-                                setActiveDetailImage(coverImg || null);
-                              }}
-                              className="font-bold text-slate-900 truncate block w-full hover:text-emerald-700 transition text-left text-xs leading-snug"
-                              title={p.name}
+                              disabled={inlineSaving}
+                              onClick={() => handleSaveInlineEdit(p)}
+                              className="w-6 h-6 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white flex items-center justify-center transition shadow-xs disabled:opacity-50"
+                              title="Save Changes"
+                              aria-label="Save Changes"
                             >
-                              {p.name}
+                              {inlineSaving ? (
+                                <div className="w-3 h-3 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                              ) : (
+                                <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+                                  <polyline points="20 6 9 17 4 12" />
+                                </svg>
+                              )}
                             </button>
-                            <div
-                              className="text-[10px] text-slate-400 font-medium truncate block w-full"
-                              title={p.brand || undefined}
+                            <button
+                              type="button"
+                              disabled={inlineSaving}
+                              onClick={handleCancelInlineEdit}
+                              className="w-6 h-6 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-700 flex items-center justify-center transition shadow-xs"
+                              title="Cancel"
+                              aria-label="Cancel"
                             >
-                              {p.brand || "—"}
-                            </div>
-                            {qtyInPos(p.id) > 0 && (
-                              <span className="mt-0.5 inline-flex items-center rounded-md bg-emerald-100 text-emerald-800 px-1.5 py-px text-[10px] font-bold" title="Quantity in the POS cart">
-                                🛒 {qtyInPos(p.id)} in cart
-                              </span>
+                              <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+                                <line x1="18" y1="6" x2="6" y2="18" />
+                                <line x1="6" y1="6" x2="18" y2="18" />
+                              </svg>
+                            </button>
+                          </div>
+                        ) : (
+                          <div className="flex items-center justify-center gap-1 whitespace-nowrap">
+                            {showViewOption && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setViewProduct(p);
+                                  setIsEditingView(false);
+                                  const primary =
+                                    p.images?.find((i) => i.is_primary)?.url ||
+                                    p.images?.[0]?.url;
+                                  setActiveDetailImage(primary || null);
+                                }}
+                                className="w-6 h-6 rounded-md bg-emerald-50 hover:bg-emerald-100 text-emerald-800 flex items-center justify-center transition cursor-pointer"
+                                title="View Full Product Details & Photo"
+                                aria-label="View Full Product Details"
+                              >
+                                <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                                  <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                                  <circle cx="12" cy="12" r="3" />
+                                </svg>
+                              </button>
                             )}
+
+                            <button
+                              type="button"
+                              onClick={() => handleStartInlineEdit(p)}
+                              className="w-6 h-6 rounded-md bg-blue-50 hover:bg-blue-100 text-blue-700 flex items-center justify-center transition cursor-pointer"
+                              title="Quick Inline Edit (Margin, Stock, Category, Prices)"
+                              aria-label="Quick Inline Edit"
+                            >
+                              <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                                <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
+                                <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
+                              </svg>
+                            </button>
                           </div>
-                        </div>
-                      </td>
-
-                      {/* Requirement 4: Category column on the LEFT */}
-                      <td className="p-2.5 text-center">
-                        {isEditing ? (
-                          <select
-                            value={inlineDraft.categoryId || ""}
-                            onChange={(e) =>
-                              handleDraftChange(
-                                "categoryId",
-                                e.target.value ? Number(e.target.value) : null
-                              )
-                            }
-                            className="px-2 py-1 bg-white border border-emerald-400 rounded-lg text-xs font-semibold focus:ring-2 focus:ring-emerald-500 outline-none w-full max-w-[130px]"
-                          >
-                            <option value="">No Category</option>
-                            {categories.map((c) => (
-                              <option key={c.id} value={c.id}>
-                                {getCategoryAlias(c.name, c.alias)} - {c.name}
-                              </option>
-                            ))}
-                          </select>
-                        ) : (
-                          <span
-                            title={p.category?.name ? `Category: ${p.category.name}` : "General"}
-                            className="inline-flex items-center justify-center px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-950 font-black text-xs font-mono tracking-wider border border-emerald-300 whitespace-nowrap shadow-2xs"
-                          >
-                            {getCategoryAlias(p.category?.name, (p.category as any)?.alias)}
-                          </span>
                         )}
                       </td>
 
-                      {/* Subcategory */}
-                      <td className="p-2.5">
-                        {isEditing ? (
-                          (() => {
-                            const draftCat = categories.find((c) => c.id === inlineDraft.categoryId);
-                            const draftSubs = draftCat?.subcategories || [];
-                            return (
-                              <select
-                                value={inlineDraft.subcategoryId || ""}
-                                onChange={(e) =>
-                                  handleDraftChange(
-                                    "subcategoryId",
-                                    e.target.value ? Number(e.target.value) : null
-                                  )
-                                }
-                                disabled={!inlineDraft.categoryId || draftSubs.length === 0}
-                                className="px-2 py-1 bg-white border border-indigo-300 rounded-lg text-xs font-semibold focus:ring-2 focus:ring-indigo-400 outline-none w-full max-w-[120px] disabled:opacity-50"
-                              >
-                                <option value="">None</option>
-                                {draftSubs.map((s) => (
-                                  <option key={s.id} value={s.id}>
-                                    {s.name}
-                                  </option>
-                                ))}
-                              </select>
-                            );
-                          })()
-                        ) : p.subcategory?.name ? (
-                          <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-800 border border-indigo-200/70 text-[11px] font-semibold whitespace-nowrap">
-                            {p.subcategory.name}
-                          </span>
-                        ) : (
-                          <span className="text-slate-300">—</span>
-                        )}
-                      </td>
-
-                      {/* SKU */}
-                      <td className="p-2.5 font-mono text-slate-600 font-semibold max-w-[90px] truncate" title={p.sku}>
-                        {p.sku}
-                      </td>
-
-                      {/* Box */}
-                      <td className="p-2.5 text-center">
-                        {isEditing ? (
-                          <input
-                            type="text"
-                            value={inlineDraft.box}
-                            onChange={(e) => handleDraftChange("box", e.target.value)}
-                            placeholder="Box"
-                            className="w-16 px-1.5 py-1 text-center font-mono font-bold text-xs bg-white border border-emerald-400 rounded-lg uppercase outline-none"
-                          />
-                        ) : (
-                          <span className="font-mono font-bold text-slate-700">
-                            {getProductBox(p) || "—"}
-                          </span>
-                        )}
-                      </td>
-
-                      {/* Rack */}
-                      <td className="p-2.5 text-center">
-                        {isEditing ? (
-                          <input
-                            type="text"
-                            value={inlineDraft.rack}
-                            onChange={(e) => handleDraftChange("rack", e.target.value)}
-                            placeholder="Rack"
-                            className="w-16 px-1.5 py-1 text-center font-mono font-bold text-xs bg-white border border-emerald-400 rounded-lg uppercase outline-none"
-                          />
-                        ) : (
-                          <span className="font-mono font-semibold text-slate-600">
-                            {getProductRack(p) || "—"}
-                          </span>
-                        )}
-                      </td>
-
-                      {/* Company */}
-                      <td className="p-2.5">
-                        {isEditing ? (
-                          <input
-                            type="text"
-                            value={inlineDraft.company}
-                            onChange={(e) => handleDraftChange("company", e.target.value)}
-                            placeholder="Oppo, Vivo, Realme"
-                            title="Comma-separated companies (e.g. Oppo, Vivo, Realme)"
-                            className="w-28 px-1.5 py-1 text-xs font-semibold bg-white border border-emerald-400 rounded-lg outline-none"
-                          />
-                        ) : splitCommaTags(getProductCompany(p)).length > 0 ? (
-                          <div className="flex flex-wrap gap-1 max-w-[140px]" title={getProductCompany(p)}>
-                            {splitCommaTags(getProductCompany(p)).map((comp) => (
-                              <span
-                                key={comp}
-                                className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-800 text-[10px] font-semibold border border-slate-200/70"
-                              >
-                                {comp}
-                              </span>
-                            ))}
-                          </div>
-                        ) : (
-                          <span className="text-slate-400">—</span>
-                        )}
-                      </td>
-
-                      {/* Model */}
-                      <td className="p-2.5">
-                        {isEditing ? (
-                          <input
-                            type="text"
-                            value={inlineDraft.model}
-                            onChange={(e) => handleDraftChange("model", e.target.value)}
-                            placeholder="OPP11, Vivo11, RE112"
-                            title="Comma-separated models (e.g. OPP11, Vivo11, RE112)"
-                            className="w-32 px-1.5 py-1 text-xs font-semibold bg-white border border-emerald-400 rounded-lg outline-none"
-                          />
-                        ) : splitCommaTags(getProductModel(p)).length > 0 ? (
-                          <div className="flex flex-wrap gap-1 max-w-[155px]" title={getProductModel(p)}>
-                            {splitCommaTags(getProductModel(p)).map((mod) => (
-                              <span
-                                key={mod}
-                                className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-900 text-[10px] font-semibold border border-emerald-200/70"
-                              >
-                                {mod}
-                              </span>
-                            ))}
-                          </div>
-                        ) : (
-                          <span className="text-slate-400">—</span>
-                        )}
-                      </td>
-
-                      {/* SHOW: where the product is offered (BOTH / MKT / POS / HIDE) */}
-                      <td className="p-2.5 text-center">
+                      {/* SHOW */}
+                      <td className="px-1 py-2 text-center">
                         <VisibilityBadge
                           value={effectiveVisibility(p)}
                           editable={canEditProducts}
@@ -2155,8 +2181,13 @@ export default function Inventory({
                         />
                       </td>
 
-                      {/* Quantity (Stock) - Direct Input */}
-                      <td className="p-3 text-center">
+                      {/* SKU */}
+                      <td className="px-1.5 py-2 font-mono text-slate-600 font-semibold text-[11px] max-w-[78px] truncate" title={p.sku}>
+                        {p.sku}
+                      </td>
+
+                      {/* Stock */}
+                      <td className="px-1 py-2 text-center">
                         {isEditing ? (
                           <div className="flex items-center justify-center">
                             <input
@@ -2167,7 +2198,7 @@ export default function Inventory({
                               onChange={(e) =>
                                 handleDraftChange("stockQuantity", e.target.value)
                               }
-                              className="w-20 px-2 py-1 text-center font-black text-xs bg-white border border-emerald-400 rounded-xl focus:ring-2 focus:ring-emerald-500 outline-none"
+                              className="w-12 px-1 py-0.5 text-center font-black text-[11px] bg-white border border-emerald-400 rounded-lg focus:ring-2 focus:ring-emerald-500 outline-none"
                               title="Adjust Stock Quantity"
                             />
                           </div>
@@ -2183,13 +2214,99 @@ export default function Inventory({
                         )}
                       </td>
 
-                      {/* Requirement 3: Purchase Price - Editable Inline */}
-                      <td className="p-3 text-right">
+                      {/* Box */}
+                      <td className="px-1 py-2 text-center">
+                        {isEditing ? (
+                          <input
+                            type="text"
+                            value={inlineDraft.box}
+                            onChange={(e) => handleDraftChange("box", e.target.value)}
+                            placeholder="Box"
+                            className="w-12 px-1 py-1 text-center font-mono font-bold text-[11px] bg-white border border-emerald-400 rounded-lg uppercase outline-none"
+                          />
+                        ) : (
+                          <span className="font-mono font-bold text-slate-700 text-[11px]">
+                            {getProductBox(p) || "—"}
+                          </span>
+                        )}
+                      </td>
+
+                      {/* Rack */}
+                      <td className="px-1 py-2 text-center">
+                        {isEditing ? (
+                          <input
+                            type="text"
+                            value={inlineDraft.rack}
+                            onChange={(e) => handleDraftChange("rack", e.target.value)}
+                            placeholder="Rack"
+                            className="w-12 px-1 py-1 text-center font-mono font-bold text-[11px] bg-white border border-emerald-400 rounded-lg uppercase outline-none"
+                          />
+                        ) : (
+                          <span className="font-mono font-semibold text-slate-600 text-[11px]">
+                            {getProductRack(p) || "—"}
+                          </span>
+                        )}
+                      </td>
+
+                      {/* Company */}
+                      <td className="px-1.5 py-2 max-w-[90px]">
+                        {isEditing ? (
+                          <input
+                            type="text"
+                            value={inlineDraft.company}
+                            onChange={(e) => handleDraftChange("company", e.target.value)}
+                            placeholder="Oppo, Vivo"
+                            title="Comma-separated companies (e.g. Oppo, Vivo, Realme)"
+                            className="w-20 px-1 py-1 text-[11px] font-semibold bg-white border border-emerald-400 rounded-lg outline-none"
+                          />
+                        ) : splitCommaTags(getProductCompany(p)).length > 0 ? (
+                          <div className="flex flex-wrap gap-0.5 max-w-[88px]" title={getProductCompany(p)}>
+                            {splitCommaTags(getProductCompany(p)).map((comp) => (
+                              <span
+                                key={comp}
+                                className="px-1 py-px rounded bg-slate-100 text-slate-800 text-[9.5px] font-semibold border border-slate-200/70 truncate max-w-[84px]"
+                              >
+                                {comp}
+                              </span>
+                            ))}
+                          </div>
+                        ) : (
+                          <span className="text-slate-400">—</span>
+                        )}
+                      </td>
+
+                      {/* Model */}
+                      <td className="px-1.5 py-2 max-w-[92px]">
+                        {isEditing ? (
+                          <input
+                            type="text"
+                            value={inlineDraft.model}
+                            onChange={(e) => handleDraftChange("model", e.target.value)}
+                            placeholder="OPP11, Vivo11"
+                            title="Comma-separated models (e.g. OPP11, Vivo11, RE112)"
+                            className="w-20 px-1 py-1 text-[11px] font-semibold bg-white border border-emerald-400 rounded-lg outline-none"
+                          />
+                        ) : splitCommaTags(getProductModel(p)).length > 0 ? (
+                          <div className="flex flex-wrap gap-0.5 max-w-[90px]" title={getProductModel(p)}>
+                            {splitCommaTags(getProductModel(p)).map((mod) => (
+                              <span
+                                key={mod}
+                                className="px-1 py-px rounded bg-emerald-50 text-emerald-900 text-[9.5px] font-semibold border border-emerald-200/70 truncate max-w-[86px]"
+                              >
+                                {mod}
+                              </span>
+                            ))}
+                          </div>
+                        ) : (
+                          <span className="text-slate-400">—</span>
+                        )}
+                      </td>
+
+                      {/* Purchase Price */}
+                      <td className="px-1.5 py-2 text-right whitespace-nowrap tabular">
                         {isEditing ? (
                           <div className="flex items-center justify-end">
-                            <span className="text-slate-400 text-xs mr-0.5 font-bold">
-                              ₹
-                            </span>
+                            <span className="text-slate-400 text-[10px] mr-0.5 font-bold">₹</span>
                             <input
                               type="number"
                               step="0.01"
@@ -2198,7 +2315,7 @@ export default function Inventory({
                               onChange={(e) =>
                                 handleDraftChange("purchasePrice", e.target.value)
                               }
-                              className="w-20 px-1.5 py-1 text-right font-bold text-xs bg-white border border-emerald-400 rounded-lg focus:ring-2 focus:ring-emerald-500 outline-none"
+                              className="w-14 px-1 py-0.5 text-right font-bold text-[11px] bg-white border border-emerald-400 rounded-lg focus:ring-2 focus:ring-emerald-500 outline-none"
                             />
                           </div>
                         ) : (
@@ -2208,13 +2325,11 @@ export default function Inventory({
                         )}
                       </td>
 
-                      {/* Requirement 3: Selling Price - Editable Inline */}
-                      <td className="p-3 text-right">
+                      {/* Selling Price */}
+                      <td className="px-1.5 py-2 text-right whitespace-nowrap tabular">
                         {isEditing ? (
                           <div className="flex items-center justify-end">
-                            <span className="text-slate-400 text-xs mr-0.5 font-bold">
-                              ₹
-                            </span>
+                            <span className="text-slate-400 text-[10px] mr-0.5 font-bold">₹</span>
                             <input
                               type="number"
                               step="0.01"
@@ -2223,7 +2338,7 @@ export default function Inventory({
                               onChange={(e) =>
                                 handleDraftChange("sellingPrice", e.target.value)
                               }
-                              className="w-20 px-1.5 py-1 text-right font-black text-xs bg-white border border-emerald-400 text-emerald-900 rounded-lg focus:ring-2 focus:ring-emerald-500 outline-none"
+                              className="w-14 px-1 py-0.5 text-right font-black text-[11px] bg-white border border-emerald-400 text-emerald-900 rounded-lg focus:ring-2 focus:ring-emerald-500 outline-none"
                             />
                           </div>
                         ) : (
@@ -2234,12 +2349,12 @@ export default function Inventory({
                       </td>
 
                       {/* Arrow Icon Button: Selling Price => Live Price */}
-                      <td className="p-2 text-center w-10 align-middle">
+                      <td className="px-0.5 py-2 text-center w-7 align-middle">
                         <button
                           type="button"
                           disabled={syncingLiveId === p.id}
                           onClick={() => handleQuickSetLivePrice(p)}
-                          className="w-7 h-7 mx-auto rounded-lg bg-emerald-50 hover:bg-emerald-600 hover:text-white text-emerald-700 border border-emerald-300 flex items-center justify-center transition shadow-2xs hover:scale-110 active:scale-95 disabled:opacity-50 cursor-pointer group"
+                          className="w-6 h-6 mx-auto rounded-md bg-emerald-50 hover:bg-emerald-600 hover:text-white text-emerald-700 border border-emerald-300 flex items-center justify-center transition shadow-2xs active:scale-95 disabled:opacity-50 cursor-pointer group"
                           title={
                             isEditing
                               ? "Copy Selling Price to Live Price (Draft)"
@@ -2248,10 +2363,10 @@ export default function Inventory({
                           aria-label={`Set Live Price from Selling Price for ${p.name}`}
                         >
                           {syncingLiveId === p.id ? (
-                            <div className="w-3.5 h-3.5 border-2 border-emerald-600 border-t-transparent rounded-full animate-spin" />
+                            <div className="w-3 h-3 border-2 border-emerald-600 border-t-transparent rounded-full animate-spin" />
                           ) : (
                             <svg
-                              className="w-4 h-4 transform group-hover:translate-x-0.5 transition-transform"
+                              className="w-3.5 h-3.5"
                               viewBox="0 0 24 24"
                               fill="none"
                               stroke="currentColor"
@@ -2266,69 +2381,49 @@ export default function Inventory({
                         </button>
                       </td>
 
-                      {/* Live Price - Online Customer Rate */}
-                      <td className="p-3 text-right">
+                      {/* Live Price */}
+                      <td className="px-1.5 py-2 text-right whitespace-nowrap tabular">
                         {isEditing ? (
                           <div className="flex items-center justify-end">
-                            <span className="text-slate-400 text-xs mr-0.5 font-bold">
-                              ₹
-                            </span>
+                            <span className="text-slate-400 text-[10px] mr-0.5 font-bold">₹</span>
                             <input
                               type="number"
                               step="0.01"
                               min="0"
-                              placeholder="Live ₹"
+                              placeholder="Live"
                               value={inlineDraft.livePrice}
                               onChange={(e) =>
                                 handleDraftChange("livePrice", e.target.value)
                               }
-                              className="w-20 px-1.5 py-1 text-right font-black text-xs bg-white border border-emerald-400 text-emerald-900 rounded-lg focus:ring-2 focus:ring-emerald-500 outline-none"
+                              className="w-14 px-1 py-0.5 text-right font-black text-[11px] bg-white border border-emerald-400 text-emerald-900 rounded-lg focus:ring-2 focus:ring-emerald-500 outline-none"
                             />
                           </div>
                         ) : (
-                          <div className="flex flex-col items-end">
-                            <span
-                              className={`font-bold tabular ${
-                                p.live_price ? "text-emerald-700" : "text-slate-400"
-                              }`}
-                            >
-                              {p.live_price ? formatINR(p.live_price) : "—"}
-                            </span>
-                            {Boolean(p.live_price) && (
-                              <span className="text-[9px] uppercase tracking-wider font-extrabold text-emerald-600 bg-emerald-50 px-1 rounded border border-emerald-200">
-                                Online
-                              </span>
-                            )}
-                          </div>
+                          <span
+                            className={`font-bold tabular ${
+                              p.live_price ? "text-emerald-700" : "text-slate-400"
+                            }`}
+                          >
+                            {p.live_price ? formatINR(p.live_price) : "—"}
+                          </span>
                         )}
                       </td>
 
-                      {/* Requirement 3: Margin (%) - Editable Inline with Real-Time Auto Calculation */}
-                      <td className="p-3 text-right">
+                      {/* Margin (%) */}
+                      <td className="px-1.5 py-2 text-right whitespace-nowrap">
                         {isEditing ? (
-                          <div className="flex flex-col items-end gap-0.5">
-                            <div className="flex items-center justify-end">
-                              <input
-                                type="number"
-                                step="0.1"
-                                value={inlineDraft.marginPercent}
-                                onChange={(e) =>
-                                  handleDraftChange("marginPercent", e.target.value)
-                                }
-                                className="w-16 px-1.5 py-1 text-right font-black text-xs bg-emerald-50 border border-emerald-400 text-emerald-800 rounded-lg focus:ring-2 focus:ring-emerald-500 outline-none"
-                                title="Edit margin % to auto-calculate selling price"
-                              />
-                              <span className="text-xs font-bold text-emerald-700 ml-0.5">
-                                %
-                              </span>
-                            </div>
-                            <span className="text-[10px] text-slate-400 font-mono">
-                              ₹
-                              {(
-                                Number(inlineDraft.sellingPrice || 0) -
-                                Number(inlineDraft.purchasePrice || 0)
-                              ).toFixed(2)}
-                            </span>
+                          <div className="flex items-center justify-end">
+                            <input
+                              type="number"
+                              step="0.1"
+                              value={inlineDraft.marginPercent}
+                              onChange={(e) =>
+                                handleDraftChange("marginPercent", e.target.value)
+                              }
+                              className="w-12 px-1 py-0.5 text-right font-black text-[11px] bg-emerald-50 border border-emerald-400 text-emerald-800 rounded-lg focus:ring-2 focus:ring-emerald-500 outline-none"
+                              title="Edit margin % to auto-calculate selling price"
+                            />
+                            <span className="text-[10px] font-bold text-emerald-700 ml-0.5">%</span>
                           </div>
                         ) : (
                           (() => {
@@ -2341,29 +2436,25 @@ export default function Inventory({
                             const isWarn =
                               Number(marginPct) > 0 && Number(marginPct) < 20;
                             return (
-                              <div className="text-right">
-                                <span
-                                  className={`px-2 py-0.5 rounded-md text-[11px] font-black ${
-                                    isGood
-                                      ? "bg-emerald-50 text-emerald-800 border border-emerald-200/60"
-                                      : isWarn
-                                      ? "bg-amber-50 text-amber-800 border border-amber-200/60"
-                                      : "bg-rose-50 text-rose-700 border border-rose-200/60"
-                                  }`}
-                                >
-                                  {marginPct}%
-                                </span>
-                                <div className="text-[10px] text-slate-400 font-mono mt-0.5">
-                                  {formatINR(profit)}
-                                </div>
-                              </div>
+                              <span
+                                title={`Profit: ${formatINR(profit)}`}
+                                className={`px-1.5 py-0.5 rounded text-[10px] font-black tabular ${
+                                  isGood
+                                    ? "bg-emerald-50 text-emerald-800 border border-emerald-200/60"
+                                    : isWarn
+                                    ? "bg-amber-50 text-amber-800 border border-amber-200/60"
+                                    : "bg-rose-50 text-rose-700 border border-rose-200/60"
+                                }`}
+                              >
+                                {marginPct}%
+                              </span>
                             );
                           })()
                         )}
                       </td>
 
                       {/* Stock Value */}
-                      <td className="p-3 text-right font-black text-emerald-800">
+                      <td className="px-1.5 py-2 text-right font-black text-emerald-800 whitespace-nowrap tabular">
                         {isEditing
                           ? formatINR(
                               Math.max(0, Number(inlineDraft.stockQuantity || 0)) *
@@ -2372,127 +2463,122 @@ export default function Inventory({
                           : formatINR(stockValue)}
                       </td>
 
-                      {/* Requirement 1 & 5: Action Icons (Removed Adjust Button, Added View Details with Image, Edit, Delete) */}
-                      <td className="p-3 text-center">
-                        {isEditing ? (
-                          <div className="flex items-center justify-center gap-1.5">
-                            {/* Save Checkmark Icon */}
-                            <button
-                              type="button"
-                              disabled={inlineSaving}
-                              onClick={() => handleSaveInlineEdit(p)}
-                              className="w-8 h-8 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white flex items-center justify-center transition shadow-xs hover:scale-105 active:scale-95 disabled:opacity-50"
-                              title="Save Changes"
-                              aria-label="Save Changes"
-                            >
-                              {inlineSaving ? (
-                                <div className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                              ) : (
-                                <svg
-                                  className="w-4 h-4"
-                                  viewBox="0 0 24 24"
-                                  fill="none"
-                                  stroke="currentColor"
-                                  strokeWidth="2.5"
-                                >
-                                  <polyline points="20 6 9 17 4 12" />
-                                </svg>
-                              )}
-                            </button>
-                            {/* Cancel Cross Icon */}
-                            <button
-                              type="button"
-                              disabled={inlineSaving}
-                              onClick={handleCancelInlineEdit}
-                              className="w-8 h-8 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 flex items-center justify-center transition shadow-xs hover:scale-105 active:scale-95"
-                              title="Cancel"
-                              aria-label="Cancel"
-                            >
-                              <svg
-                                className="w-4 h-4"
-                                viewBox="0 0 24 24"
-                                fill="none"
-                                stroke="currentColor"
-                                strokeWidth="2.5"
-                              >
-                                <line x1="18" y1="6" x2="6" y2="18" />
-                                <line x1="6" y1="6" x2="18" y2="18" />
-                              </svg>
-                            </button>
-                          </div>
-                        ) : (
-                          <div className="flex items-center justify-center gap-1.5 whitespace-nowrap">
-                            {/* View Full Product Details (Eye) */}
-                            {showViewOption && (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setViewProduct(p);
-                                  setIsEditingView(false);
-                                  const primary =
-                                    p.images?.find((i) => i.is_primary)?.url ||
-                                    p.images?.[0]?.url;
-                                  setActiveDetailImage(primary || null);
-                                }}
-                                className="w-8 h-8 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 flex items-center justify-center transition shadow-xs hover:scale-105 active:scale-95 cursor-pointer"
-                                title="View Full Product Details & Photo"
-                                aria-label="View Full Product Details"
-                              >
-                                <svg
-                                  className="w-4 h-4"
-                                  viewBox="0 0 24 24"
-                                  fill="none"
-                                  stroke="currentColor"
-                                  strokeWidth="2"
-                                >
-                                  <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
-                                  <circle cx="12" cy="12" r="3" />
-                                </svg>
-                              </button>
+                      {/* Product Image & Name */}
+                      <td className="px-1.5 py-2 w-36 max-w-[150px]">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <div
+                            onClick={() => {
+                              setViewProduct(p);
+                              setActiveDetailImage(coverImg || null);
+                            }}
+                            className="w-7 h-7 rounded-lg bg-slate-50 border border-slate-200 flex items-center justify-center overflow-hidden shrink-0 cursor-pointer hover:border-emerald-500 transition"
+                            title="Click to view full details"
+                          >
+                            {imgSrc ? (
+                              <img loading="lazy" decoding="async"
+                                src={imgSrc || undefined}
+                                alt=""
+                                className="w-full h-full object-contain p-0.5 hover:scale-110 transition-transform duration-200"
+                              />
+                            ) : (
+                              <span className="text-slate-400 font-bold text-[11px]">
+                                {p.name.charAt(0)}
+                              </span>
                             )}
-
-                            {/* Inline Edit Action Icon (Pencil) */}
-                            <button
-                              type="button"
-                              onClick={() => handleStartInlineEdit(p)}
-                              className="w-8 h-8 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 flex items-center justify-center transition shadow-xs hover:scale-105 active:scale-95"
-                              title="Quick Inline Edit (Margin, Stock, Category, Prices)"
-                              aria-label="Quick Inline Edit"
-                            >
-                              <svg
-                                className="w-4 h-4"
-                                viewBox="0 0 24 24"
-                                fill="none"
-                                stroke="currentColor"
-                                strokeWidth="2"
-                              >
-                                <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
-                                <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
-                              </svg>
-                            </button>
-
-                            {/* Delete Action Icon (Trash) */}
-                            <button
-                              type="button"
-                              onClick={() => handleDeleteProduct(p)}
-                              className="w-8 h-8 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 flex items-center justify-center transition shadow-xs hover:scale-105 active:scale-95"
-                              title="Delete / Deactivate Product"
-                              aria-label="Delete Product"
-                            >
-                              <svg
-                                className="w-4 h-4"
-                                viewBox="0 0 24 24"
-                                fill="none"
-                                stroke="currentColor"
-                                strokeWidth="2"
-                              >
-                                <polyline points="3 6 5 6 21 6" />
-                                <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
-                                <line x1="10" y1="11" x2="10" y2="17" />
-                                <line x1="14" y1="11" x2="14" y2="17" />
-                              </svg>
-                            </button>
                           </div>
+                          <div className="min-w-0 flex-1">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setViewProduct(p);
+                                setActiveDetailImage(coverImg || null);
+                              }}
+                              className="font-bold text-slate-900 truncate block w-full hover:text-emerald-700 transition text-left text-[11px] leading-snug"
+                              title={p.name}
+                            >
+                              {p.name}
+                            </button>
+                            <div
+                              className="text-[9.5px] text-slate-400 font-medium truncate block w-full"
+                              title={p.brand || undefined}
+                            >
+                              {p.brand || "—"}
+                            </div>
+                            {qtyInPos(p.id) > 0 && (
+                              <span className="mt-0.5 inline-flex items-center rounded-md bg-emerald-100 text-emerald-800 px-1 py-px text-[9px] font-bold" title="Quantity in the POS cart">
+                                🛒 {qtyInPos(p.id)}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      </td>
+
+                      {/* Category */}
+                      <td className="px-1 py-2 text-center">
+                        {isEditing ? (
+                          <select
+                            value={inlineDraft.categoryId || ""}
+                            onChange={(e) =>
+                              handleDraftChange(
+                                "categoryId",
+                                e.target.value ? Number(e.target.value) : null
+                              )
+                            }
+                            className="px-1 py-1 bg-white border border-emerald-400 rounded-lg text-[11px] font-semibold focus:ring-2 focus:ring-emerald-500 outline-none w-full max-w-[95px]"
+                          >
+                            <option value="">None</option>
+                            {categories.map((c) => (
+                              <option key={c.id} value={c.id}>
+                                {getCategoryAlias(c.name, c.alias)} - {c.name}
+                              </option>
+                            ))}
+                          </select>
+                        ) : (
+                          <span
+                            title={p.category?.name ? `Category: ${p.category.name}` : "General"}
+                            className="inline-flex items-center justify-center px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-950 font-black text-[10px] font-mono tracking-wider border border-emerald-300 whitespace-nowrap"
+                          >
+                            {getCategoryAlias(p.category?.name, (p.category as any)?.alias)}
+                          </span>
+                        )}
+                      </td>
+
+                      {/* Subcategory */}
+                      <td className="px-1.5 py-2 max-w-[84px]">
+                        {isEditing ? (
+                          (() => {
+                            const draftCat = categories.find((c) => c.id === inlineDraft.categoryId);
+                            const draftSubs = draftCat?.subcategories || [];
+                            return (
+                              <select
+                                value={inlineDraft.subcategoryId || ""}
+                                onChange={(e) =>
+                                  handleDraftChange(
+                                    "subcategoryId",
+                                    e.target.value ? Number(e.target.value) : null
+                                  )
+                                }
+                                disabled={!inlineDraft.categoryId || draftSubs.length === 0}
+                                className="px-1 py-1 bg-white border border-indigo-300 rounded-lg text-[11px] font-semibold focus:ring-2 focus:ring-indigo-400 outline-none w-full max-w-[84px] disabled:opacity-50"
+                              >
+                                <option value="">None</option>
+                                {draftSubs.map((s) => (
+                                  <option key={s.id} value={s.id}>
+                                    {s.name}
+                                  </option>
+                                ))}
+                              </select>
+                            );
+                          })()
+                        ) : p.subcategory?.name ? (
+                          <span
+                            title={p.subcategory.name}
+                            className="inline-block max-w-[80px] truncate px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-800 border border-indigo-200/70 text-[10px] font-semibold"
+                          >
+                            {p.subcategory.name}
+                          </span>
+                        ) : (
+                          <span className="text-slate-300">—</span>
                         )}
                       </td>
                     </tr>
@@ -2522,8 +2608,15 @@ export default function Inventory({
 
               return (
                 <div key={p.id} className="mobile-card flex flex-col gap-3">
-                  {/* Top Row: Thumbnail + Title + SKU + Category + Live Toggle */}
-                  <div className="flex items-start gap-3">
+                  {/* Top Row: Checkbox + Thumbnail + Title + SKU + Category */}
+                  <div className="flex items-start gap-2.5">
+                    <input
+                      type="checkbox"
+                      checked={selectedIdSet.has(p.id)}
+                      onChange={() => toggleSelectRow(p.id)}
+                      className="mt-1 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500 shrink-0 cursor-pointer"
+                      aria-label={`Select ${p.name}`}
+                    />
                     <div
                       onClick={() => {
                         setViewProduct(p);
@@ -3056,6 +3149,18 @@ export default function Inventory({
                           <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
                         </svg>
                         <span>✏️ Edit Details</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteProduct(viewProduct)}
+                        className="px-3.5 py-2 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold rounded-xl text-xs transition flex items-center gap-1.5 cursor-pointer"
+                        title="Delete or Deactivate Product"
+                      >
+                        <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                          <polyline points="3 6 5 6 21 6" />
+                          <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+                        </svg>
+                        <span>Delete</span>
                       </button>
                     </div>
                     <button
@@ -3703,6 +3808,265 @@ export default function Inventory({
                 >
                   Cancel
                 </button>
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
+
+      {/* CUSTOM EXPORT MODAL */}
+      {showExportModal &&
+        createPortal(
+          <div className="fixed inset-0 z-[9999] bg-navy-950/55 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5 overflow-y-auto">
+            <div className="bg-white rounded-3xl shadow-pop border border-border w-full max-w-2xl max-h-[92dvh] flex flex-col overflow-hidden animate-scale-in">
+              {/* Header */}
+              <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between gap-3 bg-gradient-to-r from-emerald-50/70 to-white">
+                <div>
+                  <h2 className="text-base font-black text-slate-900">Export Inventory Data</h2>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    Choose which rows, columns, and file format to download.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowExportModal(false)}
+                  className="w-8 h-8 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold flex items-center justify-center cursor-pointer"
+                  aria-label="Close"
+                >
+                  ✕
+                </button>
+              </div>
+
+              {/* Body */}
+              <div className="flex-1 overflow-y-auto p-6 space-y-5 text-xs">
+                {/* 1. Row Scope */}
+                <div className="space-y-2">
+                  <div className="text-[11px] font-black uppercase tracking-wider text-slate-500">
+                    1. Select Rows to Export
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() => setExportScope("filtered")}
+                      className={`p-3 rounded-2xl border text-left transition cursor-pointer ${
+                        exportScope === "filtered"
+                          ? "border-emerald-600 bg-emerald-50/60 ring-1 ring-emerald-500"
+                          : "border-slate-200 hover:bg-slate-50"
+                      }`}
+                    >
+                      <div className="font-bold text-slate-900">Filtered Results</div>
+                      <div className="text-[11px] text-slate-500 mt-0.5">
+                        <strong className="text-emerald-800">{filteredProducts.length}</strong> products matching active filters
+                      </div>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setExportScope("all")}
+                      className={`p-3 rounded-2xl border text-left transition cursor-pointer ${
+                        exportScope === "all"
+                          ? "border-emerald-600 bg-emerald-50/60 ring-1 ring-emerald-500"
+                          : "border-slate-200 hover:bg-slate-50"
+                      }`}
+                    >
+                      <div className="font-bold text-slate-900">Complete Inventory</div>
+                      <div className="text-[11px] text-slate-500 mt-0.5">
+                        <strong className="text-emerald-800">{products.length}</strong> total catalog products
+                      </div>
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={selectedRowIds.length === 0}
+                      onClick={() => setExportScope("selected")}
+                      className={`p-3 rounded-2xl border text-left transition ${
+                        selectedRowIds.length === 0
+                          ? "border-slate-200 bg-slate-50/60 opacity-50 cursor-not-allowed"
+                          : exportScope === "selected"
+                          ? "border-emerald-600 bg-emerald-50/60 ring-1 ring-emerald-500 cursor-pointer"
+                          : "border-slate-200 hover:bg-slate-50 cursor-pointer"
+                      }`}
+                    >
+                      <div className="font-bold text-slate-900">Selected Rows Only</div>
+                      <div className="text-[11px] text-slate-500 mt-0.5">
+                        {selectedRowIds.length > 0 ? (
+                          <>
+                            <strong className="text-emerald-800">{selectedRowIds.length}</strong> checked row(s)
+                          </>
+                        ) : (
+                          "Check boxes in table first"
+                        )}
+                      </div>
+                    </button>
+                  </div>
+                </div>
+
+                {/* 2. Field Picker + Presets */}
+                <div className="space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="text-[11px] font-black uppercase tracking-wider text-slate-500">
+                      2. Select Fields ({exportColumns.length} of {EXPORT_COLUMNS.length})
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setExportColumns(CORE_13_EXPORT_KEYS)}
+                        className="px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-900 font-bold text-[11px] hover:bg-emerald-100 cursor-pointer"
+                      >
+                        Core 13 (Re-Import)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setExportColumns([
+                            ...CORE_13_EXPORT_KEYS,
+                            "margin_percent",
+                            "stock_value",
+                          ])
+                        }
+                        className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-[11px] cursor-pointer"
+                      >
+                        Complete (+ Margin & Value)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setExportColumns([
+                            "name",
+                            "sku",
+                            "category",
+                            "stock",
+                            "purchase_price",
+                            "selling_price",
+                            "live_price",
+                          ])
+                        }
+                        className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-[11px] cursor-pointer"
+                      >
+                        Price & Stock
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setExportColumns(EXPORT_COLUMNS.map((c) => c.key))}
+                        className="px-2 py-1 rounded-lg text-emerald-700 font-bold text-[11px] hover:bg-emerald-50 cursor-pointer"
+                      >
+                        All
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setExportColumns([])}
+                        className="px-2 py-1 rounded-lg text-slate-500 font-bold text-[11px] hover:bg-slate-100 cursor-pointer"
+                      >
+                        Clear
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 p-3 rounded-2xl bg-slate-50 border border-slate-200">
+                    {EXPORT_COLUMNS.map((col) => {
+                      const checked = exportColumns.includes(col.key);
+                      return (
+                        <label
+                          key={col.key}
+                          className={`flex items-center gap-2 px-2.5 py-2 rounded-xl border text-xs font-semibold cursor-pointer transition ${
+                            checked
+                              ? "bg-white border-emerald-300 text-slate-900 shadow-2xs"
+                              : "bg-transparent border-transparent text-slate-500 hover:bg-white/70"
+                          }`}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() =>
+                              setExportColumns((prev) =>
+                                prev.includes(col.key)
+                                  ? prev.filter((k) => k !== col.key)
+                                  : EXPORT_COLUMNS.map((c) => c.key).filter(
+                                      (k) => k === col.key || prev.includes(k)
+                                    )
+                              )
+                            }
+                            className="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+                          />
+                          <span className="truncate">{col.label}</span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* 3. Format & Options */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                  <div>
+                    <div className="text-[11px] font-black uppercase tracking-wider text-slate-500 mb-1.5">
+                      3. File Format
+                    </div>
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setExportFormat("xlsx")}
+                        className={`flex-1 py-2 px-3 rounded-xl border font-bold text-xs cursor-pointer ${
+                          exportFormat === "xlsx"
+                            ? "border-emerald-600 bg-emerald-50 text-emerald-900"
+                            : "border-slate-200 text-slate-600 hover:bg-slate-50"
+                        }`}
+                      >
+                        Excel (.xlsx)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setExportFormat("csv")}
+                        className={`flex-1 py-2 px-3 rounded-xl border font-bold text-xs cursor-pointer ${
+                          exportFormat === "csv"
+                            ? "border-emerald-600 bg-emerald-50 text-emerald-900"
+                            : "border-slate-200 text-slate-600 hover:bg-slate-50"
+                        }`}
+                      >
+                        CSV (.csv)
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-col justify-end">
+                    {exportFormat === "xlsx" && (
+                      <label className="flex items-center gap-2 px-3 py-2 rounded-xl border border-slate-200 bg-slate-50/70 font-semibold text-slate-700 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={exportAutoFilter}
+                          onChange={(e) => setExportAutoFilter(e.target.checked)}
+                          className="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+                        />
+                        <span>Enable Excel Header AutoFilter</span>
+                      </label>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              {/* Footer */}
+              <div className="px-6 py-4 border-t border-slate-100 bg-slate-50/70 flex flex-wrap items-center justify-between gap-3">
+                <div className="text-xs text-slate-600 font-medium">
+                  Ready:{" "}
+                  <strong className="text-slate-900 tabular">{exportTargetProducts.length}</strong> row(s) ×{" "}
+                  <strong className="text-slate-900 tabular">{exportColumns.length}</strong> field(s) · Empty values kept blank
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowExportModal(false)}
+                    className="px-4 py-2 rounded-xl border border-slate-200 bg-white text-slate-700 font-bold text-xs hover:bg-slate-50 cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    disabled={exportTargetProducts.length === 0 || exportColumns.length === 0}
+                    onClick={handleRunCustomExport}
+                    className="px-5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs shadow-xs disabled:opacity-50 cursor-pointer"
+                  >
+                    ⬇ Download {exportFormat.toUpperCase()}
+                  </button>
+                </div>
               </div>
             </div>
           </div>,

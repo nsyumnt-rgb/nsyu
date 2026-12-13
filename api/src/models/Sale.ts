@@ -1,7 +1,7 @@
 import { DataTypes, Model, Optional } from "sequelize";
 import sequelize from "../config/database";
 
-export const PAYMENT_METHODS = ["cash", "upi", "bank_transfer", "card", "cheque", "other"] as const;
+export const PAYMENT_METHODS = ["cash", "upi", "bank_transfer", "card", "cheque", "wallet", "khata", "other"] as const;
 export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
 
 export const SALE_STATUSES = [
@@ -31,15 +31,42 @@ export type SaleStatus = (typeof SALE_STATUSES)[number];
  * is ever hard-deleted — cancellation flips `status` and reverses
  * stock/ledger with new offsetting entries, per spec.
  */
-export const BILL_PAYMENT_STATUSES = ["UNPAID", "PARTIAL", "PAID", "CANCELLED"] as const;
+export const BILL_PAYMENT_STATUSES = [
+  "UNPAID",
+  "PARTIAL",
+  "PAID",
+  "OVERPAID",
+  "REFUND_PENDING",
+  "PARTIALLY_REFUNDED",
+  "REFUNDED",
+  "FAILED",
+  "CANCELLED",
+] as const;
 export type BillPaymentStatus = (typeof BILL_PAYMENT_STATUSES)[number];
 
-export function computeBillPaymentStatus(totalAmount: number, paidAmount: number, status?: SaleStatus): BillPaymentStatus {
-  if (status === "cancelled") return "CANCELLED";
+export function computeBillPaymentStatus(
+  totalAmount: number,
+  paidAmount: number,
+  status?: SaleStatus,
+  refundedAmount = 0,
+  flags?: { refundPending?: boolean; failed?: boolean }
+): BillPaymentStatus {
   const total = Math.round(Number(totalAmount || 0) * 100) / 100;
   const paid = Math.round(Number(paidAmount || 0) * 100) / 100;
+  const refunded = Math.round(Number(refundedAmount || 0) * 100) / 100;
+
+  if (refunded > 0.01) {
+    if (paid > 0.01 && refunded >= paid - 0.01) return "REFUNDED";
+    return "PARTIALLY_REFUNDED";
+  }
+  if (flags?.refundPending && paid > 0.01) return "REFUND_PENDING";
+  if (flags?.failed && paid <= 0.01) return "FAILED";
+
+  // Cancelled bills preserve Unpaid vs Paid/Partial (Rule 5: cancelled does NOT auto-refund)
+  if (paid > total + 0.01) return "OVERPAID";
   if (total > 0 && paid >= total - 0.01) return "PAID";
   if (paid > 0.01) return "PARTIAL";
+  if (status === "cancelled") return "UNPAID";
   return "UNPAID";
 }
 
@@ -66,6 +93,9 @@ interface SaleAttributes {
   paid_amount: number;
   due_amount: number;
   returned_amount: number;
+  refunded_amount: number;
+  refund_pending: boolean;
+  payment_failed: boolean;
   payment_method: PaymentMethod;
   is_emi: boolean;
   status: SaleStatus;
@@ -89,6 +119,9 @@ interface SaleCreationAttributes
     | "paid_amount"
     | "due_amount"
     | "returned_amount"
+    | "refunded_amount"
+    | "refund_pending"
+    | "payment_failed"
     | "is_emi"
     | "status"
     | "payment_status"
@@ -113,6 +146,9 @@ export class Sale extends Model<SaleAttributes, SaleCreationAttributes> implemen
   public paid_amount!: number;
   public due_amount!: number;
   public returned_amount!: number;
+  public refunded_amount!: number;
+  public refund_pending!: boolean;
+  public payment_failed!: boolean;
   public payment_method!: PaymentMethod;
   public is_emi!: boolean;
   public status!: SaleStatus;
@@ -143,10 +179,13 @@ Sale.init(
     paid_amount: { type: DataTypes.DECIMAL(12, 2), allowNull: false, defaultValue: 0 },
     due_amount: { type: DataTypes.DECIMAL(12, 2), allowNull: false, defaultValue: 0 },
     returned_amount: { type: DataTypes.DECIMAL(12, 2), allowNull: false, defaultValue: 0 },
+    refunded_amount: { type: DataTypes.DECIMAL(12, 2), allowNull: false, defaultValue: 0 },
+    refund_pending: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
+    payment_failed: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
     payment_method: { type: DataTypes.ENUM(...PAYMENT_METHODS), allowNull: false },
     is_emi: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
     status: { type: DataTypes.ENUM(...SALE_STATUSES), allowNull: false, defaultValue: "unpaid" },
-    payment_status: { type: DataTypes.STRING(20), allowNull: false, defaultValue: "UNPAID" },
+    payment_status: { type: DataTypes.STRING(32), allowNull: false, defaultValue: "UNPAID" },
     notes: { type: DataTypes.STRING(255), allowNull: true },
     cancel_reason: { type: DataTypes.STRING(255), allowNull: true },
     actor_type: { type: DataTypes.ENUM("owner", "employee"), allowNull: false },

@@ -9,7 +9,7 @@ import RequireModule from "../components/RequireModule";
 import ReferenceLink from "../components/ReferenceLink";
 import CustomerViewModal, { BalanceText, CustomerStatusBadge } from "../components/CustomerViewModal";
 import type { Customer } from "../types";
-import { Avatar, ChoiceGroup, EmptyState, Icon, Modal, PageHeader, SearchInput, Segmented, Switch } from "../components/ui";
+import { Avatar, ChoiceGroup, EmptyState, Icon, Modal, SearchInput, Segmented, Switch } from "../components/ui";
 
 type Entry = CustomerLedgerResponse["entries"][number];
 
@@ -77,26 +77,26 @@ function CustomerLedgerList({ onView, onLedger }: { onView: (id: number) => void
   const inactive = customers.filter((c) => c.status === "inactive").length;
 
   return (
-    <div className="space-y-5 pb-10">
-      <PageHeader eyebrow="Khata" title="Customer ledger" subtitle="Balances, bills and payments for every customer." />
-
-      <div className="grid grid-cols-2 lg:grid-cols-3 gap-3">
-        <div className="card p-4 col-span-2 lg:col-span-1">
-          <div className="stat-label">Total outstanding</div>
-          <div className="mt-1.5 text-[22px] font-bold text-rose-600 tabular">{loading ? "—" : inr(totalDue)}</div>
-        </div>
-        <div className="card p-4">
-          <div className="stat-label">Customers with dues</div>
-          <div className="mt-1.5 stat-value">{loading ? "—" : withDue}</div>
-        </div>
-        <div className="card p-4">
-          <div className="stat-label">Customers</div>
-          <div className="mt-1.5 stat-value">{loading ? "—" : customers.length}<span className="ml-1.5 text-[12px] font-medium text-slate-400">{inactive ? `${inactive} inactive` : ""}</span></div>
+    <div className="space-y-3 pb-8">
+      <div className="flex flex-wrap items-center justify-between gap-2.5">
+        <div className="flex flex-wrap items-center gap-2.5 min-w-0">
+          <h1 className="text-[20px] sm:text-[22px] font-extrabold text-navy-900 tracking-tight">Customer ledger</h1>
+          <div className="flex flex-wrap items-center gap-1.5 text-xs">
+            <span className="px-2.5 py-1 rounded-lg bg-rose-50 border border-rose-200 text-rose-800 font-semibold tabular">
+              Outstanding <b>{loading ? "—" : inr(totalDue)}</b>
+            </span>
+            <span className="px-2.5 py-1 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 font-semibold tabular">
+              With dues <b>{loading ? "—" : withDue}</b>
+            </span>
+            <span className="px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-slate-700 font-semibold tabular">
+              Customers <b>{loading ? "—" : customers.length}</b>{inactive ? ` (${inactive} inactive)` : ""}
+            </span>
+          </div>
         </div>
       </div>
 
       <section className="card overflow-hidden">
-        <div className="p-4 sm:px-5 border-b border-slate-100 flex flex-col md:flex-row md:items-center gap-3">
+        <div className="p-2.5 sm:px-4 border-b border-slate-100 flex flex-col md:flex-row md:items-center gap-2.5">
           <SearchInput className="md:flex-1 md:max-w-sm" value={search} onChange={setSearch} placeholder="Name, mobile, email or ID…" />
           <div className="flex flex-wrap items-center gap-3 md:ml-auto">
             <Segmented

@@ -108,45 +108,28 @@ export default function ShopSupportTickets() {
   const resolvedCount = tickets.filter((t) => t.status === "resolved" || t.status === "closed").length;
 
   return (
-    <div className="space-y-6">
-      {/* Top Header & Metrics */}
-      <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
-        <div className="card p-4 sm:p-5 border border-slate-200/80 bg-white">
-          <div className="text-xs font-bold uppercase tracking-wider text-slate-400">Total Tickets</div>
-          <div className="mt-2 text-2xl font-black text-navy-950">{tickets.length}</div>
-          <p className="text-[11px] text-slate-500 mt-0.5">All customer inquiries</p>
-        </div>
-
-        <div className="card p-4 sm:p-5 bg-gradient-to-br from-amber-500 to-orange-600 text-white shadow-soft">
-          <div className="text-xs font-bold uppercase tracking-wider text-amber-100 flex items-center justify-between">
-            <span>Needs Response</span>
-            <span>🔔</span>
-          </div>
-          <div className="mt-2 text-2xl font-black">{openCount}</div>
-          <p className="text-[11px] text-amber-100 mt-0.5">Open & unaddressed</p>
-        </div>
-
-        <div className="card p-4 sm:p-5 bg-gradient-to-br from-blue-600 to-indigo-700 text-white shadow-soft">
-          <div className="text-xs font-bold uppercase tracking-wider text-blue-100 flex items-center justify-between">
-            <span>In Progress</span>
-            <span>⚙️</span>
-          </div>
-          <div className="mt-2 text-2xl font-black">{inProgressCount}</div>
-          <p className="text-[11px] text-blue-100 mt-0.5">Active conversations</p>
-        </div>
-
-        <div className="card p-4 sm:p-5 bg-gradient-to-br from-emerald-600 to-teal-700 text-white shadow-brand">
-          <div className="text-xs font-bold uppercase tracking-wider text-emerald-100 flex items-center justify-between">
-            <span>Resolved</span>
-            <span>✓</span>
-          </div>
-          <div className="mt-2 text-2xl font-black">{resolvedCount}</div>
-          <p className="text-[11px] text-emerald-100 mt-0.5">Closed customer tickets</p>
+    <div className="space-y-3">
+      {/* Compact Support Metrics */}
+      <div className="flex flex-wrap items-center justify-between gap-2.5">
+        <h1 className="text-[20px] sm:text-[22px] font-extrabold text-navy-900 tracking-tight">Support tickets</h1>
+        <div className="flex flex-wrap items-center gap-1.5 text-xs">
+          <span className="px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-slate-700 font-semibold tabular">
+            Total <b>{tickets.length}</b>
+          </span>
+          <span className="px-2.5 py-1 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 font-semibold tabular">
+            Open <b>{openCount}</b>
+          </span>
+          <span className="px-2.5 py-1 rounded-lg bg-blue-50 border border-blue-200 text-blue-800 font-semibold tabular">
+            In Progress <b>{inProgressCount}</b>
+          </span>
+          <span className="px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 font-semibold tabular">
+            Resolved <b>{resolvedCount}</b>
+          </span>
         </div>
       </div>
 
       {/* Filter and Search Bar */}
-      <div className="card p-4 flex flex-wrap items-center justify-between gap-3 border border-slate-200/80">
+      <div className="card p-2.5 sm:px-3.5 flex flex-wrap items-center justify-between gap-2.5 border border-slate-200/80">
         <div className="flex flex-wrap items-center gap-2">
           {["all", "open", "in_progress", "resolved", "closed"].map((st) => (
             <button

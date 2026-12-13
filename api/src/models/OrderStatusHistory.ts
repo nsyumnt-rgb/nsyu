@@ -8,12 +8,14 @@ export interface OrderStatusHistoryAttributes {
   to_status: string;
   changed_by_type: "customer" | "user" | "owner" | "employee";
   changed_by_id: number;
+  changed_by_name?: string | null;
+  history_type?: "order_status" | "payment_status";
   note?: string | null;
   created_at?: Date;
 }
 
 export interface OrderStatusHistoryCreationAttributes
-  extends Optional<OrderStatusHistoryAttributes, "id" | "note" | "created_at"> {}
+  extends Optional<OrderStatusHistoryAttributes, "id" | "changed_by_name" | "history_type" | "note" | "created_at"> {}
 
 export class OrderStatusHistory
   extends Model<OrderStatusHistoryAttributes, OrderStatusHistoryCreationAttributes>
@@ -25,6 +27,8 @@ export class OrderStatusHistory
   public to_status!: string;
   public changed_by_type!: "customer" | "user" | "owner" | "employee";
   public changed_by_id!: number;
+  public changed_by_name?: string | null;
+  public history_type?: "order_status" | "payment_status";
   public note?: string | null;
   public readonly created_at!: Date;
 }
@@ -40,6 +44,8 @@ OrderStatusHistory.init(
       allowNull: false,
     },
     changed_by_id: { type: DataTypes.BIGINT, allowNull: false },
+    changed_by_name: { type: DataTypes.STRING(150), allowNull: true },
+    history_type: { type: DataTypes.STRING(30), allowNull: false, defaultValue: "order_status" },
     note: { type: DataTypes.TEXT, allowNull: true },
   },
   {

@@ -37,9 +37,8 @@ const ProductDetail = lazy(() => import("./pages/details/ProductDetail"));
 const Inventory = lazy(() => import("./pages/Inventory"));
 const InventoryOverview = lazy(() => import("./pages/InventoryOverview"));
 const Billing = lazy(() => import("./pages/Billing"));
-const Sales = lazy(() => import("./pages/Sales"));
+const BillsOrdersHub = lazy(() => import("./pages/BillsOrdersHub"));
 const SaleDetail = lazy(() => import("./pages/details/SaleDetail"));
-const Orders = lazy(() => import("./pages/Orders"));
 const CustomersHub = lazy(() => import("./pages/CustomersHub"));
 const CustomerDetail = lazy(() => import("./pages/details/CustomerDetail"));
 const Settings = lazy(() => import("./pages/Settings"));
@@ -177,7 +176,8 @@ export default function App() {
               {/* ── Main menu ─────────────────────────────────────────── */}
               <Route index element={<Dashboard />} />
               <Route path="billing" element={<Billing />} />
-              <Route path="sales" element={<Sales />} />
+              <Route path="bills-orders" element={<BillsOrdersHub />} />
+              <Route path="sales" element={<BillsOrdersHub defaultMode="bills" />} />
               <Route path="sales/:id" element={<SaleDetail />} />
               {/* Products page: Products | Categories tabs */}
               <Route path="products" element={<ProductsHub />} />
@@ -191,8 +191,8 @@ export default function App() {
               <Route path="settings" element={<Settings />} />
               <Route path="settings/:section" element={<Settings />} />
 
-              {/* Orders: hidden from the menu (FEATURES.showOrdersMenu) but still routable */}
-              <Route path="orders" element={<Orders />} />
+              {/* Orders routes directly into unified Bill / Order hub with Orders filter active */}
+              <Route path="orders" element={<BillsOrdersHub defaultMode="orders" />} />
               <Route path="inventory/overview" element={<InventoryOverview />} />
               <Route path="tickets" element={<RedirectWithQuery to="/app/customers" params={{ tab: "tickets" }} />} />
               <Route path="support" element={<RedirectWithQuery to="/app/customers" params={{ tab: "tickets" }} />} />

@@ -20,6 +20,7 @@ import {
   CashRegisterSession,
 } from "../models";
 import { PAYMENT_METHODS, PaymentMethod, computeBillPaymentStatus } from "../models/Sale";
+import { normalizePaymentMethodCode, formatPaymentMethodLabel } from "../constants/paymentStatus";
 import { recordStockMovement } from "../utils/inventory";
 import { nextPaymentCode, recordCustomerPaymentTransaction, recordLedgerEntry, reverseLedgerEntry } from "../utils/ledger";
 import { nextInvoiceNumber } from "../utils/invoice";
@@ -690,16 +691,47 @@ export async function getSale(req: Request, res: Response) {
 
 /** Record a later (partial or final) payment against an existing sale's due balance. */
 export async function recordSalePayment(req: Request, res: Response) {
-  const { amount, method, transactionId, referenceCode, notes, paymentDate, allowAdvance } = req.body;
-  if (!amount || Number(amount) <= 0) return res.status(400).json({ success: false, message: "amount must be positive" });
-  const cleanMethod = String(method || req.body.paymentMethod || "cash").trim().toLowerCase();
-  if (!PAYMENT_METHODS.includes(cleanMethod as PaymentMethod)) {
-    return res.status(400).json({ success: false, message: `method must be one of: ${PAYMENT_METHODS.join(", ")}` });
-  }
+  const { amount, method, paymentMethod, transactionId, referenceCode, referenceNumber, notes, paymentDate, allowAdvance, status: payAttemptStatus } = req.body;
+  const cleanMethod = normalizePaymentMethodCode(method || paymentMethod || "cash") as PaymentMethod;
 
   const ownerId = req.auth!.ownerId;
   const shopId = req.auth!.shopId!;
   const { actorType, actorId } = actorFromReq(req);
+
+  if (String(payAttemptStatus || "").toLowerCase() === "failed") {
+    try {
+      const targetSale = await Sale.findOne({
+        where: { id: Number(req.params.saleId), owner_id: ownerId },
+      });
+      if (!targetSale) return res.status(404).json({ success: false, message: "Sale not found" });
+      targetSale.payment_failed = Number(targetSale.paid_amount || 0) <= 0.01;
+      targetSale.refund_pending = false;
+      targetSale.payment_status = computeBillPaymentStatus(
+        Number(targetSale.total_amount || 0),
+        Number(targetSale.paid_amount || 0),
+        targetSale.status,
+        Number(targetSale.refunded_amount || 0),
+        { failed: targetSale.payment_failed }
+      );
+      await targetSale.save();
+      await StatusHistory.create({
+        shop_id: targetSale.shop_id,
+        entity_type: "bill",
+        entity_id: targetSale.id,
+        old_status: targetSale.payment_status,
+        new_status: "FAILED",
+        changed_by_id: actorId,
+        changed_by_role: actorType,
+        reason: notes || `Payment attempt failed (${formatPaymentMethodLabel(cleanMethod)})`,
+      });
+      const reloaded = await Sale.findByPk(targetSale.id, { include: saleIncludes });
+      return res.json({ success: true, message: "Failed payment attempt recorded", data: { sale: reloaded } });
+    } catch (err: any) {
+      return res.status(500).json({ success: false, message: err.message });
+    }
+  }
+
+  if (!amount || Number(amount) <= 0) return res.status(400).json({ success: false, message: "amount must be positive" });
   const idempotencyKey =
     String(req.headers["x-idempotency-key"] || req.body.idempotencyKey || req.body.clientRequestId || "").trim() || null;
 
@@ -710,7 +742,7 @@ export async function recordSalePayment(req: Request, res: Response) {
       saleId: Number(req.params.saleId),
       amount: Number(amount),
       paymentMethod: cleanMethod,
-      referenceCode: referenceCode || transactionId || null,
+      referenceCode: referenceCode || referenceNumber || transactionId || null,
       idempotencyKey,
       notes: notes ?? null,
       paymentDate: paymentDate ? new Date(paymentDate) : new Date(),
@@ -873,7 +905,13 @@ export async function cancelSale(req: Request, res: Response) {
 
       sale.due_amount = 0;
       sale.status = "cancelled";
-      sale.payment_status = "CANCELLED";
+      sale.payment_status = computeBillPaymentStatus(
+        sale.total_amount,
+        sale.paid_amount,
+        "cancelled",
+        Number(sale.refunded_amount || 0),
+        { refundPending: Boolean(sale.refund_pending), failed: Boolean(sale.payment_failed) }
+      );
       sale.cancel_reason = reason ?? null;
       await sale.save({ transaction: t });
 
@@ -1346,8 +1384,23 @@ export async function updateSale(req: Request, res: Response) {
       } else if (cleanStatus === "cancelled") {
         sale.status = "cancelled";
         sale.due_amount = 0;
+      } else if (cleanStatus === "refund_pending" || cleanStatus === "refund pending") {
+        if (Number(sale.paid_amount || 0) <= 0.01) {
+          return res.status(400).json({ success: false, message: "Cannot mark Refund Pending without received payments" });
+        }
+        sale.refund_pending = true;
+        sale.payment_failed = false;
+      } else if (cleanStatus === "failed") {
+        sale.payment_failed = Number(sale.paid_amount || 0) <= 0.01;
+        sale.refund_pending = false;
       }
-      sale.payment_status = computeBillPaymentStatus(sale.total_amount, sale.paid_amount, sale.status);
+      sale.payment_status = computeBillPaymentStatus(
+        sale.total_amount,
+        sale.paid_amount,
+        sale.status,
+        Number(sale.refunded_amount || 0),
+        { refundPending: Boolean(sale.refund_pending), failed: Boolean(sale.payment_failed) }
+      );
     }
 
     if (notes !== undefined) {
@@ -1358,6 +1411,136 @@ export async function updateSale(req: Request, res: Response) {
     return res.json({ success: true, data: sale });
   } catch (err: any) {
     return res.status(500).json({ success: false, message: err.message });
+  }
+}
+
+/**
+ * Record a refund payout or mark Refund Pending against a Bill/Sale.
+ * POST /api/sales/:saleId/refunds
+ */
+export async function recordSaleRefund(req: Request, res: Response) {
+  const { saleId } = req.params;
+  const { amount, paymentMethod, method, referenceNumber, referenceCode, notes, markPending, transactionDate } = req.body;
+  const ownerId = req.auth!.ownerId;
+  const { actorType, actorId } = actorFromReq(req);
+  const methodCode = normalizePaymentMethodCode(paymentMethod || method || "cash");
+  const methodLabel = formatPaymentMethodLabel(methodCode);
+
+  try {
+    const updatedSale = await sequelize.transaction(async (t) => {
+      const sale = await Sale.findOne({
+        where: { owner_id: ownerId, [Op.or]: buildSaleLookupConditions(saleId) },
+        transaction: t,
+        lock: t.LOCK.UPDATE,
+      });
+      if (!sale) throw Object.assign(new Error("Sale not found"), { status: 404 });
+
+      const currentPaid = round2(Number(sale.paid_amount || 0));
+      const currentRefunded = round2(Number(sale.refunded_amount || 0));
+      const availableRefund = Math.max(0, round2(currentPaid - currentRefunded));
+
+      if (currentPaid <= 0.01) {
+        throw Object.assign(new Error("Cannot refund a bill that has ₹0 received payments"), { status: 400 });
+      }
+
+      if (markPending) {
+        sale.refund_pending = true;
+        sale.payment_failed = false;
+        sale.payment_status = computeBillPaymentStatus(
+          sale.total_amount,
+          currentPaid,
+          sale.status,
+          currentRefunded,
+          { refundPending: true, failed: false }
+        );
+        await sale.save({ transaction: t });
+        await StatusHistory.create(
+          {
+            shop_id: sale.shop_id,
+            entity_type: "bill",
+            entity_id: sale.id,
+            old_status: sale.payment_status,
+            new_status: "REFUND_PENDING",
+            changed_by_id: actorId,
+            changed_by_role: actorType,
+            reason: notes || "Marked Refund Pending",
+          },
+          { transaction: t }
+        );
+        return sale.id;
+      }
+
+      const numAmount = round2(Number(amount || 0));
+      if (!numAmount || numAmount <= 0) {
+        throw Object.assign(new Error("Refund amount must be positive"), { status: 400 });
+      }
+      if (numAmount > availableRefund + 0.01) {
+        throw Object.assign(new Error(`Refund amount ₹${numAmount} exceeds refundable balance ₹${availableRefund}`), { status: 400 });
+      }
+
+      const newRefunded = round2(currentRefunded + numAmount);
+      sale.refunded_amount = newRefunded;
+      sale.refund_pending = false;
+      sale.payment_failed = false;
+      sale.payment_status = computeBillPaymentStatus(sale.total_amount, currentPaid, sale.status, newRefunded);
+      await sale.save({ transaction: t });
+
+      if (sale.customer_id) {
+        await recordLedgerEntry({
+          ownerId,
+          shopId: sale.shop_id,
+          customerId: sale.customer_id,
+          saleId: sale.id,
+          entryType: "debit",
+          amount: numAmount,
+          referenceType: "SaleRefund",
+          referenceId: sale.id,
+          referenceCode: referenceNumber || referenceCode || undefined,
+          paymentMethod: methodCode,
+          notes: notes || `Refund against ${sale.invoice_number}`,
+          description: `Refund payout for ${sale.invoice_number} (${methodLabel})`,
+          actorType,
+          actorId,
+          entryDate: transactionDate ? new Date(transactionDate) : new Date(),
+          externalTransaction: t,
+        });
+      }
+
+      await StatusHistory.create(
+        {
+          shop_id: sale.shop_id,
+          entity_type: "bill",
+          entity_id: sale.id,
+          old_status: "PAID",
+          new_status: sale.payment_status,
+          changed_by_id: actorId,
+          changed_by_role: actorType,
+          reason: `Refund ₹${numAmount} via ${methodLabel}`,
+        },
+        { transaction: t }
+      );
+
+      if (sale.order_id) {
+        const order = await Order.findByPk(sale.order_id, { transaction: t });
+        if (order) {
+          order.refunded_amount = newRefunded;
+          order.payment_status =
+            newRefunded >= currentPaid - 0.01 ? "Refunded" : "Partially Refunded";
+          await order.save({ transaction: t });
+        }
+      }
+
+      return sale.id;
+    });
+
+    const reloaded = await Sale.findByPk(updatedSale, { include: saleIncludes });
+    return res.status(201).json({
+      success: true,
+      message: markPending ? "Marked bill as Refund Pending" : "Bill refund recorded successfully",
+      data: reloaded,
+    });
+  } catch (err: any) {
+    return res.status(err.status || 500).json({ success: false, message: err.message || "Failed to record refund" });
   }
 }
 

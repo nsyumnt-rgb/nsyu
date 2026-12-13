@@ -10,9 +10,15 @@ import { useAuthStore } from "../store/authStore";
 import RequireModule from "../components/RequireModule";
 import ReferenceLink from "../components/ReferenceLink";
 import type { Sale, Customer, Product } from "../types";
-import { Avatar, EmptyState, Icon, Meter, Modal, PageHeader, SearchInput, Segmented, StatCard, type IconName } from "../components/ui";
+import { Avatar, EmptyState, Icon, Modal, SearchInput, Segmented, type IconName } from "../components/ui";
 
-function SalesInner() {
+interface SalesInnerProps {
+  typeFilterSlot?: React.ReactNode;
+  initialCreate?: boolean;
+  onConsumedInitialCreate?: () => void;
+}
+
+function SalesInner({ typeFilterSlot, initialCreate, onConsumedInitialCreate }: SalesInnerProps) {
   const { can, isOwner } = usePermission();
   const shopId = useAuthStore((s) => s.shopId);
   const activeShop = useAuthStore((s) => s.activeShop);
@@ -25,11 +31,19 @@ function SalesInner() {
 
   // Filters
   const [statusFilter, setStatusFilter] = useState("");
+  const [paymentMethodFilter, setPaymentMethodFilter] = useState("all");
   const [allShopsToggle, setAllShopsToggle] = useState(!shopId);
   const [search, setSearch] = useState("");
 
   // Create Sale Modal State
-  const [showCreate, setShowCreate] = useState(false);
+  const [showCreate, setShowCreate] = useState(Boolean(initialCreate));
+
+  useEffect(() => {
+    if (initialCreate) {
+      setShowCreate(true);
+      onConsumedInitialCreate?.();
+    }
+  }, [initialCreate]);
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
   const [selectedCustomerId, setSelectedCustomerId] = useState<number | "">("");
@@ -245,9 +259,18 @@ function SalesInner() {
   }
 
   const q = search.trim().toLowerCase();
-  const visible = q
-    ? sales.filter((s) => s.invoice_number?.toLowerCase().includes(q) || s.customer?.name?.toLowerCase().includes(q) || String(s.customer?.phone || "").includes(q))
-    : sales;
+  const visible = sales.filter((s) => {
+    if (paymentMethodFilter !== "all") {
+      const pm = String(s.payment_method || "cash").toLowerCase();
+      if (pm !== paymentMethodFilter) return false;
+    }
+    if (!q) return true;
+    return (
+      s.invoice_number?.toLowerCase().includes(q) ||
+      s.customer?.name?.toLowerCase().includes(q) ||
+      String(s.customer?.phone || "").includes(q)
+    );
+  });
   const live = sales.filter((s) => s.status !== "cancelled");
   const stats = {
     billed: live.reduce((a, s) => a + Number(s.total_amount || 0), 0),
@@ -256,84 +279,94 @@ function SalesInner() {
     unpaidCount: live.filter((s) => Number(s.due_amount) > 0).length,
   };
   const collectedPct = stats.billed > 0 ? Math.round((stats.collected / stats.billed) * 100) : 0;
-  const cols = allShopsToggle ? 8 : 7;
+  const cols = allShopsToggle ? 10 : 9;
 
   return (
-    <div className="space-y-6 pb-10">
-      <PageHeader
-        eyebrow="Sales"
-        title="Sales & invoices"
-        subtitle="Every invoice, what's been collected, and what customers still owe."
-        actions={
-          <>
-            <Link to="/app/billing" className="btn-secondary">
-              <Icon name="terminal" className="w-4 h-4 text-slate-500" /> POS billing
-            </Link>
-            {can("sales", "create") && (
-              <button type="button" className="btn-primary" onClick={() => setShowCreate(true)}>
-                <Icon name="plus" /> New sale
-              </button>
-            )}
-          </>
-        }
-      />
+    <div className="space-y-3 pb-8">
+      <div className="flex flex-wrap items-center justify-between gap-2.5">
+        <div className="flex flex-wrap items-center gap-2.5 min-w-0">
+          <h1 className="text-[20px] sm:text-[22px] font-extrabold text-navy-900 tracking-tight">
+            {typeFilterSlot ? "Bill / Order" : "Bills"}
+          </h1>
+          <div className="flex flex-wrap items-center gap-1.5 text-xs">
+            <span className="px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-slate-700 font-semibold tabular">
+              Bills <b className="text-navy-900">{loading ? "—" : live.length.toLocaleString("en-IN")}</b>
+            </span>
+            <span className="px-2.5 py-1 rounded-lg bg-sky-50 border border-sky-200 text-sky-900 font-semibold tabular">
+              Billed <b>{loading ? "—" : inr(stats.billed)}</b>
+            </span>
+            <span className="px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 font-semibold tabular">
+              Collected <b>{loading ? "—" : inr(stats.collected)}</b> ({collectedPct}%)
+            </span>
+            <button
+              type="button"
+              onClick={() => setStatusFilter(statusFilter === "unpaid" ? "" : "unpaid")}
+              className={`px-2.5 py-1 rounded-lg border font-semibold tabular transition cursor-pointer ${
+                statusFilter === "unpaid"
+                  ? "bg-rose-100 border-rose-400 text-rose-900 ring-2 ring-rose-500/20"
+                  : "bg-rose-50 border-rose-200 text-rose-800 hover:bg-rose-100"
+              }`}
+            >
+              Due <b>{loading ? "—" : inr(stats.due)}</b> ({stats.unpaidCount})
+            </button>
+          </div>
+        </div>
 
-      {/* KPIs (from the invoices currently listed) */}
-      <div className="grid grid-cols-1 min-[420px]:grid-cols-2 xl:grid-cols-4 gap-4">
-        <StatCard label="Invoices" icon="receipt" tone="brand" value={live.length.toLocaleString("en-IN")} loading={loading} hint={`${sales.length - live.length} cancelled`} />
-        <StatCard label="Total billed" icon="trend" tone="sky" value={inr(stats.billed)} loading={loading} hint={statusFilter ? `Filter: ${STATUS_LABEL[statusFilter] || statusFilter}` : "All listed invoices"} />
-        <StatCard
-          label="Collected"
-          icon="wallet"
-          tone="emerald"
-          value={inr(stats.collected)}
-          valueClass="text-emerald-600"
-          loading={loading}
-          footer={
-            <div className="flex items-center gap-2">
-              <Meter value={stats.collected} max={stats.billed} tone="emerald" className="flex-1" />
-              <span className="tabular text-slate-500">{collectedPct}%</span>
-            </div>
-          }
-        />
-        <StatCard
-          label="Due"
-          icon="clock"
-          tone="rose"
-          value={inr(stats.due)}
-          valueClass={stats.due > 0 ? "text-rose-600" : undefined}
-          loading={loading}
-          hint={`${stats.unpaidCount} invoice${stats.unpaidCount === 1 ? "" : "s"} pending`}
-          active={statusFilter === "unpaid"}
-          onClick={() => setStatusFilter(statusFilter === "unpaid" ? "" : "unpaid")}
-        />
+        <div className="flex items-center gap-2 shrink-0">
+          <Link to="/app/billing" className="btn-secondary btn-sm">
+            <Icon name="terminal" className="w-3.5 h-3.5 text-slate-500" /> POS billing
+          </Link>
+          {can("sales", "create") && (
+            <button type="button" className="btn-primary btn-sm" onClick={() => setShowCreate(true)}>
+              <Icon name="plus" className="w-3.5 h-3.5" /> New Bill
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Table card */}
       <section className="card overflow-hidden">
-        <div className="p-4 sm:px-5 border-b border-slate-100 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
-          <Segmented
-            value={statusFilter}
-            onChange={setStatusFilter}
-            options={[
-              { key: "", label: "All" },
-              { key: "paid", label: "Paid" },
-              { key: "partially_paid", label: "Partial" },
-              { key: "unpaid", label: "Unpaid" },
-              { key: "cancelled", label: "Cancelled" },
-            ]}
-          />
-          <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+        <div className="p-2.5 sm:px-4 border-b border-slate-100 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5">
+          <div className="flex flex-wrap items-center gap-2">
+            {typeFilterSlot}
+            <Segmented
+              size="sm"
+              value={statusFilter}
+              onChange={setStatusFilter}
+              options={[
+                { key: "", label: "All" },
+                { key: "paid", label: "Paid" },
+                { key: "partially_paid", label: "Partial" },
+                { key: "unpaid", label: "Unpaid" },
+                { key: "cancelled", label: "Cancelled" },
+              ]}
+            />
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              value={paymentMethodFilter}
+              onChange={(e) => setPaymentMethodFilter(e.target.value)}
+              className="input w-auto py-1 pr-7 text-xs font-semibold text-slate-700"
+              aria-label="Filter by payment method"
+            >
+              <option value="all">All Methods</option>
+              <option value="cash">Cash</option>
+              <option value="upi">UPI</option>
+              <option value="card">Card</option>
+              <option value="bank_transfer">Bank Transfer</option>
+              <option value="cheque">Cheque</option>
+              <option value="credit">Credit</option>
+            </select>
             {isOwner && (
-              <label className="inline-flex items-center gap-2 text-[12.5px] font-medium text-slate-600 cursor-pointer select-none">
-                <span className={`relative w-9 h-5 rounded-full transition ${allShopsToggle ? "bg-brand-600" : "bg-slate-300"}`}>
+              <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-600 cursor-pointer select-none">
+                <span className={`relative w-8 h-4.5 rounded-full transition ${allShopsToggle ? "bg-brand-600" : "bg-slate-300"}`}>
                   <input type="checkbox" className="sr-only" checked={allShopsToggle} onChange={(e) => setAllShopsToggle(e.target.checked)} />
-                  <span className={`absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white shadow transition-transform ${allShopsToggle ? "translate-x-4" : ""}`} />
+                  <span className={`absolute top-0.5 left-0.5 w-3.5 h-3.5 rounded-full bg-white shadow transition-transform ${allShopsToggle ? "translate-x-3.5" : ""}`} />
                 </span>
                 All shops
               </label>
             )}
-            <SearchInput className="sm:w-[260px]" value={search} onChange={setSearch} placeholder="Invoice #, customer or phone…" />
+            <SearchInput className="sm:w-[240px]" value={search} onChange={setSearch} placeholder="Bill #, customer or phone…" />
           </div>
         </div>
 
@@ -347,9 +380,11 @@ function SalesInner() {
           <table>
             <thead>
               <tr>
-                <th>Invoice</th>
+                <th>Bill #</th>
                 <th>Customer</th>
+                <th>Items</th>
                 {allShopsToggle && <th>Shop</th>}
+                <th>Method</th>
                 <th className="!text-right">Total</th>
                 <th className="!text-right">Paid</th>
                 <th className="!text-right">Due</th>
@@ -377,17 +412,17 @@ function SalesInner() {
                       <EmptyState
                         icon="receipt"
                         tone="brand"
-                        title={statusFilter ? `No ${(STATUS_LABEL[statusFilter] || statusFilter).toLowerCase()} invoices` : "No sales yet"}
-                        text="Create an invoice here, or ring up a sale on the POS billing screen."
+                        title={statusFilter ? `No ${(STATUS_LABEL[statusFilter] || statusFilter).toLowerCase()} bills` : "No bills yet"}
+                        text="Create a bill here, or ring up a sale on the POS billing screen."
                         action={
                           <div className="flex gap-2 justify-center">
                             <Link to="/app/billing" className="btn-secondary btn-sm"><Icon name="terminal" className="w-3.5 h-3.5" /> POS billing</Link>
-                            {can("sales", "create") && <button type="button" onClick={() => setShowCreate(true)} className="btn-primary btn-sm"><Icon name="plus" className="w-3.5 h-3.5" /> New sale</button>}
+                            {can("sales", "create") && <button type="button" onClick={() => setShowCreate(true)} className="btn-primary btn-sm"><Icon name="plus" className="w-3.5 h-3.5" /> New Bill</button>}
                           </div>
                         }
                       />
                     ) : (
-                      <EmptyState icon="search" title="No invoices match" text="Try a different invoice number or customer name." />
+                      <EmptyState icon="search" title="No bills match" text="Try a different bill number, payment method or customer." />
                     )}
                   </td>
                 </tr>
@@ -395,32 +430,53 @@ function SalesInner() {
                 visible.map((s) => {
                   const due = Number(s.due_amount);
                   const st = statusChip(s);
+                  const billItems = s.items || [];
+                  const totalUnits = billItems.reduce((sum, it) => sum + Number(it.quantity || 0), 0);
+                  const when = s.invoice_date || s.created_at;
+                  const methodLabel = (s.payment_method || "cash").replace(/_/g, " ");
                   return (
                     <tr key={s.id} className={s.status === "cancelled" ? "opacity-60" : ""}>
                       <td className="whitespace-nowrap">
-                        <div className="font-mono text-[12.5px] font-semibold">
-                          <ReferenceLink type="sale" id={s.id} refNumber={s.invoice_number} />
+                        <div className="flex items-center gap-1.5">
+                          <span className="font-mono text-[12.5px] font-bold">
+                            <ReferenceLink type="sale" id={s.id} refNumber={s.invoice_number} />
+                          </span>
+                          {s.is_emi && <span className="badge-brand text-[10px]">EMI</span>}
                         </div>
-                        <div className="text-[11.5px] text-slate-400">
-                          {new Date(s.invoice_date).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })}
+                        <div className="text-[11px] text-slate-400 tabular">
+                          {when
+                            ? `${new Date(when).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })} · ${new Date(when).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })}`
+                            : "—"}
                         </div>
+                        {s.order_id && (
+                          <div className="text-[10.5px] font-semibold text-sky-700 mt-0.5">Order #{s.order_id}</div>
+                        )}
                       </td>
                       <td>
                         {s.customer ? (
-                          <div className="flex items-center gap-2.5 min-w-[160px]">
+                          <div className="flex items-center gap-2 min-w-[155px]">
                             <Avatar name={s.customer.name} size="sm" />
                             <div className="min-w-0">
-                              <ReferenceLink type="customer" id={s.customer.id} className="!font-sans block truncate max-w-[200px] text-[13px] font-semibold text-navy-900 hover:text-brand-700">
+                              <ReferenceLink type="customer" id={s.customer.id} className="!font-sans block truncate max-w-[180px] text-[13px] font-semibold text-navy-900 hover:text-brand-700">
                                 {s.customer.name}
                               </ReferenceLink>
-                              {s.customer.phone && <div className="text-[11.5px] text-slate-400 tabular">{s.customer.phone}</div>}
+                              {s.customer.phone && <div className="text-[11px] text-slate-400 tabular">{s.customer.phone}</div>}
                             </div>
                           </div>
                         ) : (
-                          <div className="flex items-center gap-2.5">
+                          <div className="flex items-center gap-2">
                             <Avatar name="Walk in" size="sm" />
-                            <span className="text-slate-500">Walk-in</span>
+                            <span className="text-slate-500 font-medium">Walk-in</span>
                           </div>
+                        )}
+                      </td>
+                      <td className="whitespace-nowrap">
+                        {totalUnits > 0 ? (
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 text-xs font-semibold tabular">
+                            {totalUnits} {totalUnits === 1 ? "unit" : "units"}
+                          </span>
+                        ) : (
+                          <span className="text-xs text-slate-400">—</span>
                         )}
                       </td>
                       {allShopsToggle && (
@@ -428,16 +484,27 @@ function SalesInner() {
                           <span className="badge-inactive">{s.shop?.name || `Shop #${s.shop_id}`}</span>
                         </td>
                       )}
-                      <td className="text-right font-semibold text-navy-900 tabular whitespace-nowrap">{inr2(s.total_amount)}</td>
-                      <td className="text-right tabular text-emerald-600 whitespace-nowrap">{inr2(s.paid_amount)}</td>
-                      <td className="text-right tabular whitespace-nowrap">
-                        {due > 0 ? <span className="font-semibold text-rose-600">{inr2(due)}</span> : <span className="text-slate-300">—</span>}
+                      <td className="whitespace-nowrap">
+                        <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 border border-slate-200 text-[11px] font-bold capitalize">
+                          {methodLabel}
+                        </span>
                       </td>
-                      <td>
+                      <td className="text-right whitespace-nowrap">
+                        <div className="font-extrabold text-navy-900 tabular">{inr2(s.total_amount)}</div>
+                        {Number(s.tax_amount || 0) > 0 ? (
+                          <div className="text-[10.5px] text-slate-400 tabular">GST {inr2(s.tax_amount)}</div>
+                        ) : Number(s.discount_amount || 0) > 0 ? (
+                          <div className="text-[10.5px] text-emerald-700 tabular">Disc -{inr2(s.discount_amount)}</div>
+                        ) : null}
+                      </td>
+                      <td className="text-right font-semibold tabular text-emerald-600 whitespace-nowrap">{inr2(s.paid_amount)}</td>
+                      <td className="text-right tabular whitespace-nowrap">
+                        {due > 0 ? <span className="font-bold text-rose-600">{inr2(due)}</span> : <span className="text-slate-300">—</span>}
+                      </td>
+                      <td className="whitespace-nowrap">
                         <span className={st.cls}>
                           <span className={`w-1.5 h-1.5 rounded-full ${st.dot}`} /> {st.label}
                         </span>
-                        {s.is_emi && <span className="ml-1 badge-brand">EMI</span>}
                       </td>
                       <td className="text-right whitespace-nowrap">
                         <div className="inline-flex items-center gap-1">
@@ -453,12 +520,12 @@ function SalesInner() {
                               <Icon name="wallet" className="w-3.5 h-3.5" /> Collect
                             </button>
                           )}
-                          <RowBtn title="View invoice" icon="eye" to={`/app/sales/${s.id}`} />
+                          <RowBtn title="View bill" icon="eye" to={`/app/sales/${s.id}`} />
                           <RowBtn title="Download PDF" icon="download" onClick={() => handleDownloadPdf(s.id, s.invoice_number)} />
                           {s.status !== "cancelled" && s.status !== "returned" && can("sales", "edit") && (
                             <RowBtn title="Process return" icon="refresh" onClick={() => openReturnModal(s)} />
                           )}
-                          {s.status !== "cancelled" && <RowBtn title="Cancel sale" icon="ban" tone="rose" onClick={() => handleCancel(s.id)} />}
+                          {s.status !== "cancelled" && <RowBtn title="Cancel bill" icon="ban" tone="rose" onClick={() => handleCancel(s.id)} />}
                         </div>
                       </td>
                     </tr>
@@ -474,6 +541,7 @@ function SalesInner() {
           {visible.map((s) => {
             const due = Number(s.due_amount);
             const st = statusChip(s);
+            const totalUnits = (s.items || []).reduce((sum, it) => sum + Number(it.quantity || 0), 0);
             const when = s.invoice_date || s.created_at || (s as any).createdAt;
             const dt = when ? new Date(when).toLocaleDateString("en-IN", { day: "numeric", month: "short" }) : "—";
 
@@ -486,6 +554,9 @@ function SalesInner() {
                         {s.invoice_number}
                       </Link>
                       <span className="text-[11px] text-slate-400">· {dt}</span>
+                      {totalUnits > 0 && (
+                        <span className="text-[11px] text-slate-500 font-semibold">· {totalUnits} {totalUnits === 1 ? "unit" : "units"}</span>
+                      )}
                     </div>
                     <div className="text-[13.5px] font-bold text-navy-900 mt-0.5">
                       {s.customer?.name || "Walk-in Customer"}
@@ -907,10 +978,10 @@ function MiniFigure({ label, value, tone }: { label: string; value: string; tone
   );
 }
 
-export default function Sales() {
+export default function Sales(props: SalesInnerProps = {}) {
   return (
     <RequireModule module="sales">
-      <SalesInner />
+      <SalesInner {...props} />
     </RequireModule>
   );
 }

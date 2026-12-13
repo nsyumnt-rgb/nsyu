@@ -54,6 +54,8 @@ export function recordSalePayment(
     idempotencyKey?: string;
     paymentDate?: string;
     notes?: string;
+    allowAdvance?: boolean;
+    status?: "completed" | "failed";
   }
 ) {
   const headers = data.idempotencyKey ? { "x-idempotency-key": data.idempotencyKey } : undefined;
@@ -66,6 +68,20 @@ export function cancelSale(saleId: number, reason?: string) {
 
 export function returnSale(saleId: number, items: Array<{ saleItemId: number; quantity: number }>, reason?: string) {
   return api.post<ApiEnvelope<any>>(`/sales/${saleId}/returns`, { items, reason });
+}
+
+export function recordSaleRefund(
+  saleId: number,
+  data: {
+    amount?: number;
+    paymentMethod?: string;
+    referenceNumber?: string;
+    notes?: string;
+    markPending?: boolean;
+    transactionDate?: string;
+  }
+) {
+  return api.post<ApiEnvelope<Sale>>(`/sales/${saleId}/refunds`, data);
 }
 
 export function updateSale(saleId: number | string, data: { status?: string; paidAmount?: number; notes?: string }) {

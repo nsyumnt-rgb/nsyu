@@ -72,6 +72,8 @@ function BillingInner() {
   const [searchQuery, setSearchQuery] = useState("");
   const [category, setCategory] = useState("all");
   const [subcategory, setSubcategory] = useState("all");
+  const [companyFilter, setCompanyFilter] = useState("all");
+  const [showFilter, setShowFilter] = useState<"all" | "both" | "pos">("all");
   const searchRef = useRef<HTMLInputElement>(null);
 
   // Price Source: Selling Price (Counter) vs Live Price (Online)
@@ -355,10 +357,30 @@ function BillingInner() {
     )
   ).sort((a, b) => a.localeCompare(b));
 
+  const companies = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const p of products) {
+      if (category !== "all" && p.category?.name !== category) continue;
+      if (subcategory !== "all" && p.subcategory?.name !== subcategory) continue;
+      const raw = String(p.category_attributes?.company || p.brand || p.category_attributes?.brand || "");
+      for (const part of raw.split(",").map((s) => s.trim()).filter(Boolean)) {
+        const key = part.toLowerCase();
+        if (!map.has(key)) map.set(key, part);
+      }
+    }
+    return Array.from(map.values()).sort((a, b) => a.localeCompare(b));
+  }, [products, category, subcategory]);
+
   const q = searchQuery.trim().toLowerCase();
   const filteredProducts = products.filter((p) => {
     if (category !== "all" && p.category?.name !== category) return false;
     if (subcategory !== "all" && p.subcategory?.name !== subcategory) return false;
+    if (companyFilter !== "all") {
+      const raw = String(p.category_attributes?.company || p.brand || p.category_attributes?.brand || "");
+      const tags = raw.split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
+      if (!tags.includes(companyFilter.toLowerCase())) return false;
+    }
+    if (showFilter !== "all" && (p.visibility || "both") !== showFilter) return false;
     if (!q) return true;
     return (
       p.name.toLowerCase().includes(q) ||
@@ -417,7 +439,7 @@ function BillingInner() {
   if (cartOpen) return <CartPanel onClose={closeCart} />;
 
   return (
-    <div className="space-y-6 pb-24 lg:pb-12 max-w-7xl mx-auto">
+    <div className="space-y-3 pb-20 lg:pb-8">
       {/* Offline POS Notification & Auto-Sync Banner (Feature 184) */}
       {(!isOnline || offlineQueue.length > 0) && (
         <div
@@ -457,234 +479,180 @@ function BillingInner() {
 
       {/* Top Banner: Staged Cart Notification & Quick Checkout */}
       {posCount > 0 && (
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 p-4 bg-emerald-50 border border-emerald-200 rounded-2xl shadow-xs">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-emerald-700 text-white flex items-center justify-center font-bold text-base shadow-2xs">
-              <Icon name="cart" className="w-5 h-5" />
+        <div className="flex flex-wrap items-center justify-between gap-2.5 px-3.5 py-2.5 bg-emerald-50 border border-emerald-200 rounded-xl shadow-2xs">
+          <div className="flex items-center gap-2.5">
+            <div className="w-8 h-8 rounded-lg bg-emerald-700 text-white flex items-center justify-center font-bold shadow-2xs">
+              <Icon name="cart" className="w-4 h-4" />
             </div>
             <div>
-              <div className="text-sm sm:text-base font-extrabold text-navy-900 flex items-center gap-2">
+              <div className="text-xs sm:text-sm font-extrabold text-navy-900 flex items-center gap-2">
                 <span>{posCount} {posCount === 1 ? "Unit" : "Units"} in Cart</span>
                 <span className="text-emerald-800 font-mono">· ₹{cartTotal.toFixed(2)}</span>
               </div>
-              <p className="text-xs text-slate-500">
-                Products staged and ready for bill creation, discount, payment & invoicing
+              <p className="text-[11px] text-slate-500">
+                Ready for bill creation, discount, payment & invoicing
               </p>
             </div>
           </div>
           <button
             type="button"
             onClick={openCart}
-            className="px-5 py-2.5 bg-emerald-700 hover:bg-emerald-800 text-white text-xs sm:text-sm font-bold rounded-xl shadow-xs transition flex items-center justify-center gap-2"
+            className="px-3.5 py-1.5 bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold rounded-lg shadow-2xs transition flex items-center gap-1.5 cursor-pointer"
           >
             <span>Go to Cart & Create Bill</span>
-            <Icon name="arrowRight" className="w-4 h-4" />
+            <Icon name="arrowRight" className="w-3.5 h-3.5" />
           </button>
         </div>
       )}
 
-      {/* Toolbar & Rate Selector */}
-      <div className="flex flex-wrap items-center justify-between gap-3 bg-slate-50 border border-slate-200 p-3.5 rounded-2xl shadow-2xs">
-        <div className="flex items-center gap-2.5">
-          <span className="text-xs font-bold text-slate-700">Billing Rate Mode:</span>
-          <div className="inline-flex items-center p-0.5 rounded-xl bg-white border border-slate-200">
+      {/* Compact Unified POS Command Bar */}
+      <div className="bg-white border border-slate-200 rounded-xl p-2.5 sm:px-3.5 shadow-2xs space-y-2">
+        <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-100">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-[11.5px] font-bold text-slate-700">Billing Rate:</span>
+            <div className="inline-flex items-center p-0.5 rounded-lg bg-slate-100 border border-slate-200">
+              <button
+                type="button"
+                onClick={() => handlePriceSourceChange("selling")}
+                className={`px-2.5 py-1 rounded-md text-[11.5px] font-bold transition cursor-pointer ${
+                  priceSource === "selling"
+                    ? "bg-emerald-700 text-white shadow-2xs"
+                    : "text-slate-600 hover:text-slate-900"
+                }`}
+              >
+                Selling (Counter)
+              </button>
+              <button
+                type="button"
+                onClick={() => handlePriceSourceChange("live")}
+                className={`px-2.5 py-1 rounded-md text-[11.5px] font-bold transition cursor-pointer ${
+                  priceSource === "live"
+                    ? "bg-emerald-700 text-white shadow-2xs"
+                    : "text-slate-600 hover:text-slate-900"
+                }`}
+              >
+                Live (Online)
+              </button>
+            </div>
+            {priceSource === "live" ? (
+              <span className="text-[11px] font-bold text-emerald-800 bg-emerald-100/80 px-2 py-0.5 rounded-md border border-emerald-300">
+                ⚡ Live Online Prices
+              </span>
+            ) : (
+              <span className="hidden sm:inline text-[11px] font-medium text-slate-400">
+                Standard Counter Rate
+              </span>
+            )}
+            <LastRefreshed at={productRefresh.lastRefreshed} minutes={productRefresh.minutes} />
+          </div>
+
+          <div className="flex items-center gap-1.5">
             <button
               type="button"
-              onClick={() => handlePriceSourceChange("selling")}
-              className={`px-3 py-1 rounded-lg text-xs font-bold transition ${
-                priceSource === "selling"
-                  ? "bg-emerald-700 text-white shadow-2xs"
-                  : "text-slate-600 hover:text-slate-900"
-              }`}
+              onClick={() => setCashClosingOpen(true)}
+              className="px-2.5 py-1.5 rounded-lg border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-900 text-[11.5px] font-bold transition flex items-center gap-1 cursor-pointer"
+              title="Reconcile daily cash register & shift summary"
             >
-              Selling Price (Counter)
+              <span>💰</span>
+              <span>Cash Closing</span>
             </button>
+
             <button
               type="button"
-              onClick={() => handlePriceSourceChange("live")}
-              className={`px-3 py-1 rounded-lg text-xs font-bold transition ${
-                priceSource === "live"
-                  ? "bg-emerald-700 text-white shadow-2xs"
-                  : "text-slate-600 hover:text-slate-900"
-              }`}
+              onClick={openCart}
+              className="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-[11.5px] font-bold transition flex items-center gap-1.5 cursor-pointer"
             >
-              Live Price (Online)
+              <Icon name="cart" className="w-3.5 h-3.5 text-emerald-700" />
+              <span>Cart ({posCount})</span>
             </button>
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
-          {priceSource === "live" ? (
-            <span className="text-[11px] font-bold text-emerald-800 bg-emerald-100/80 px-2.5 py-1 rounded-lg border border-emerald-300">
-              ⚡ Active: Billing using Online Live Prices
+        {/* Search, Category & Add Product */}
+        <div className="flex flex-col lg:flex-row gap-2">
+          <div className="relative flex-1 min-w-0">
+            <span className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
+              <Icon name="search" className="w-4 h-4" />
             </span>
-          ) : (
-            <span className="text-[11px] font-semibold text-slate-500">
-              Standard Shop Counter Rate
-            </span>
-          )}
-          <button
-            type="button"
-            onClick={() => setCashClosingOpen(true)}
-            className="px-3.5 py-1.5 rounded-xl border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-900 text-xs font-bold transition shadow-2xs flex items-center gap-1.5"
-            title="Reconcile daily cash register & shift summary"
-          >
-            <span>💰</span>
-            <span>Cash Closing</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={openCart}
-            className="px-3.5 py-1.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold transition shadow-2xs flex items-center gap-1.5"
-          >
-            <Icon name="cart" className="w-3.5 h-3.5 text-slate-500" />
-            <span>View Cart ({posCount})</span>
-          </button>
-        </div>
-      </div>
-
-      <div className="-mb-2 flex justify-end">
-        <LastRefreshed at={productRefresh.lastRefreshed} minutes={productRefresh.minutes} />
-      </div>
-
-      {/* Search, Category & Add Product Toolbar */}
-      <div className="card p-3 sm:p-4 flex flex-col lg:flex-row gap-3">
-        <div className="relative flex-1">
-          <span className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
-            <Icon name="search" className="w-[18px] h-[18px]" />
-          </span>
-          <input
-            ref={searchRef}
-            type="text"
-            placeholder="Search product name, SKU or barcode (Press Enter to quick add)..."
-            className="input h-12 pl-11 text-[14px]"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") {
-                e.preventDefault();
-                handleSearchEnter();
-              }
-            }}
-          />
-        </div>
-        <div className="flex flex-wrap gap-3">
-          <select
-            value={category}
-            onChange={(e) => {
-              setCategory(e.target.value);
-              setSubcategory("all");
-            }}
-            className="input h-12 flex-1 lg:w-52 lg:flex-none font-semibold text-navy-900"
-            aria-label="Category"
-          >
-            <option value="all">All Categories</option>
-            {categories.map((c) => (
-              <option key={c} value={c}>{c}</option>
-            ))}
-          </select>
-          {subcategories.length > 0 && (
-            <select
-              value={subcategory}
-              onChange={(e) => setSubcategory(e.target.value)}
-              className="input h-12 flex-1 lg:w-48 lg:flex-none font-semibold text-indigo-900"
-              aria-label="Subcategory"
-            >
-              <option value="all">All Subcategories</option>
-              {subcategories.map((sc) => (
-                <option key={sc} value={sc}>{sc}</option>
-              ))}
-            </select>
-          )}
-          <Link to="/app/products?add=1" className="btn-primary h-12 px-5 text-[14px] shrink-0">
-            <Icon name="plus" className="w-5 h-5" /> <span className="hidden sm:inline">Add Product</span>
-          </Link>
-        </div>
-      </div>
-
-      {/* Horizontal Scrollable Category Bar (Mobile-first app navigation) */}
-      <div className="w-full flex items-center gap-2 overflow-x-auto no-scrollbar py-1">
-        <button
-          type="button"
-          onClick={() => {
-            setCategory("all");
-            setSubcategory("all");
-          }}
-          className={`shrink-0 px-3.5 py-1.5 rounded-full text-xs font-bold transition-all ${
-            category === "all"
-              ? "bg-[#064E3B] text-white shadow-xs"
-              : "bg-white text-slate-700 hover:bg-slate-100 border border-slate-200"
-          }`}
-        >
-          All Items ({products.length})
-        </button>
-        {categories.map((cat) => {
-          const count = products.filter((p) => p.category?.name === cat).length;
-          const isActive = category === cat;
-          return (
-            <button
-              key={cat}
-              type="button"
-              onClick={() => {
-                setCategory(cat);
-                setSubcategory("all");
+            <input
+              ref={searchRef}
+              type="text"
+              placeholder="Search product name, SKU or barcode (Enter to quick add)…"
+              className="input h-9 pl-9 text-[13px]"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  handleSearchEnter();
+                }
               }}
-              className={`shrink-0 px-3.5 py-1.5 rounded-full text-xs font-bold transition-all flex items-center gap-1.5 ${
-                isActive
-                  ? "bg-[#064E3B] text-white shadow-xs"
-                  : "bg-white text-slate-700 hover:bg-slate-100 border border-slate-200"
-              }`}
+            />
+          </div>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <select
+              value={category}
+              onChange={(e) => {
+                setCategory(e.target.value);
+                setSubcategory("all");
+                setCompanyFilter("all");
+              }}
+              className="input h-9 text-xs flex-1 lg:w-44 lg:flex-none font-semibold text-navy-900"
+              aria-label="Category"
             >
-              <span>{cat}</span>
-              <span className={`text-[10px] px-1.5 py-0.2 rounded-full ${isActive ? "bg-white/20 text-white" : "bg-slate-100 text-slate-500 font-semibold"}`}>
-                {count}
-              </span>
-            </button>
-          );
-        })}
-      </div>
-
-      {/* Subcategory Pills when subcategories exist */}
-      {subcategories.length > 0 && (
-        <div className="w-full flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1">
-          <span className="text-[11px] font-bold text-slate-400 shrink-0 mr-1">Subcategory:</span>
-          <button
-            type="button"
-            onClick={() => setSubcategory("all")}
-            className={`shrink-0 px-3 py-1 rounded-full text-[11px] font-bold transition-all ${
-              subcategory === "all"
-                ? "bg-indigo-700 text-white shadow-xs"
-                : "bg-white text-slate-600 hover:bg-slate-100 border border-slate-200"
-            }`}
-          >
-            All
-          </button>
-          {subcategories.map((sc) => {
-            const count = products.filter(
-              (p) => (category === "all" || p.category?.name === category) && p.subcategory?.name === sc
-            ).length;
-            const isActive = subcategory === sc;
-            return (
-              <button
-                key={sc}
-                type="button"
-                onClick={() => setSubcategory(sc)}
-                className={`shrink-0 px-3 py-1 rounded-full text-[11px] font-bold transition-all flex items-center gap-1 ${
-                  isActive
-                    ? "bg-indigo-700 text-white shadow-xs"
-                    : "bg-white text-slate-600 hover:bg-slate-100 border border-slate-200"
-                }`}
+              <option value="all">All Categories ({products.length})</option>
+              {categories.map((c) => {
+                const count = products.filter((p) => p.category?.name === c).length;
+                return (
+                  <option key={c} value={c}>{c} ({count})</option>
+                );
+              })}
+            </select>
+            {subcategories.length > 0 && (
+              <select
+                value={subcategory}
+                onChange={(e) => {
+                  setSubcategory(e.target.value);
+                  setCompanyFilter("all");
+                }}
+                className="input h-9 text-xs flex-1 lg:w-40 lg:flex-none font-semibold text-indigo-900"
+                aria-label="Subcategory"
               >
-                <span>{sc}</span>
-                <span className={`text-[10px] px-1.5 py-0.2 rounded-full ${isActive ? "bg-white/20 text-white" : "bg-slate-100 text-slate-500"}`}>
-                  {count}
-                </span>
-              </button>
-            );
-          })}
+                <option value="all">All Subcategories</option>
+                {subcategories.map((sc) => (
+                  <option key={sc} value={sc}>{sc}</option>
+                ))}
+              </select>
+            )}
+            {companies.length > 0 && (
+              <select
+                value={companyFilter}
+                onChange={(e) => setCompanyFilter(e.target.value)}
+                className="input h-9 text-xs flex-1 lg:w-36 lg:flex-none font-semibold text-sky-900"
+                aria-label="Company"
+              >
+                <option value="all">All Companies</option>
+                {companies.map((comp) => (
+                  <option key={comp} value={comp}>{comp}</option>
+                ))}
+              </select>
+            )}
+            <select
+              value={showFilter}
+              onChange={(e) => setShowFilter(e.target.value as "all" | "both" | "pos")}
+              className="input h-9 text-xs flex-1 lg:w-32 lg:flex-none font-semibold text-violet-900"
+              aria-label="Show status"
+            >
+              <option value="all">Show: All POS</option>
+              <option value="both">BOTH (MKT + POS)</option>
+              <option value="pos">POS Only</option>
+            </select>
+            <Link to="/app/products?add=1" className="btn-primary h-9 px-3.5 text-xs shrink-0">
+              <Icon name="plus" className="w-3.5 h-3.5" /> <span>Add Product</span>
+            </Link>
+          </div>
         </div>
-      )}
+      </div>
 
       {/* Product Grid (Catalog-style Cards) */}
       {loading ? (

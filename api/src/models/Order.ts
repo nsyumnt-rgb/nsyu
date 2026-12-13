@@ -2,12 +2,17 @@ import { DataTypes, Model, Optional } from "sequelize";
 import sequelize from "../config/database";
 
 export const ORDER_STATUSES = [
+  "draft",
   "pending",
+  "confirmed",
   "processing",
+  "ready_for_pickup",
+  "dispatched",
   "shipped",
   "delivered",
+  "on_hold",
+  "returned",
   "cancelled",
-  "confirmed",
   "converted_to_bill",
   "BILLED",
 ] as const;
@@ -35,6 +40,9 @@ export interface OrderAttributes {
   billed_bill_id?: number | null;
   billed_at?: Date | null;
   advance_amount?: number;
+  paid_amount?: number;
+  due_amount?: number;
+  refunded_amount?: number;
   placed_by?: "customer" | "staff" | null;
   customer_account_id?: number | null;
   client_request_id?: string | null;
@@ -67,6 +75,10 @@ export interface OrderCreationAttributes
     | "converted_sale_id"
     | "billed_bill_id"
     | "billed_at"
+    | "advance_amount"
+    | "paid_amount"
+    | "due_amount"
+    | "refunded_amount"
     | "placed_by"
     | "customer_account_id"
     | "client_request_id"
@@ -103,6 +115,9 @@ export class Order extends Model<OrderAttributes, OrderCreationAttributes> imple
   public billed_bill_id?: number | null;
   public billed_at?: Date | null;
   public advance_amount?: number;
+  public paid_amount!: number;
+  public due_amount!: number;
+  public refunded_amount!: number;
   public placed_by?: "customer" | "staff" | null;
   public customer_account_id?: number | null;
   public client_request_id?: string | null;
@@ -140,6 +155,9 @@ Order.init(
     billed_bill_id: { type: DataTypes.BIGINT, allowNull: true },
     billed_at: { type: DataTypes.DATE, allowNull: true },
     advance_amount: { type: DataTypes.DECIMAL(12, 2), allowNull: false, defaultValue: 0 },
+    paid_amount: { type: DataTypes.DECIMAL(12, 2), allowNull: false, defaultValue: 0 },
+    due_amount: { type: DataTypes.DECIMAL(12, 2), allowNull: false, defaultValue: 0 },
+    refunded_amount: { type: DataTypes.DECIMAL(12, 2), allowNull: false, defaultValue: 0 },
     placed_by: { type: DataTypes.ENUM("customer", "staff"), allowNull: true, defaultValue: "staff" },
     customer_account_id: { type: DataTypes.BIGINT, allowNull: true },
     client_request_id: { type: DataTypes.STRING(100), allowNull: true },

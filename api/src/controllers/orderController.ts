@@ -7,8 +7,11 @@ import {
   Order,
   OrderItem,
   OrderStatusHistory,
+  OrderPaymentTransaction,
   Customer,
   Shop,
+  Owner,
+  Employee,
   Notification,
   Sale,
   SaleItem,
@@ -18,6 +21,20 @@ import {
 } from "../models";
 import { ORDER_STATUSES, OrderStatus } from "../models/Order";
 import { PAYMENT_METHODS, PaymentMethod, computeBillPaymentStatus, computeSaleStatus } from "../models/Sale";
+import {
+  ORDER_STATUS_DEFINITIONS,
+  ORDER_WORKFLOW_TRANSITIONS,
+  PAYMENT_METHODS_MASTER,
+  PAYMENT_STATUS_DEFINITIONS,
+  computeOrderAmounts,
+  formatOrderStatusLabel,
+  formatPaymentMethodLabel,
+  isPermittedOrderTransition,
+  normalizeOrderStatusKey,
+  normalizePaymentMethodCode,
+  normalizePaymentStatusLabel,
+} from "../constants/paymentStatus";
+import { hasModulePermission } from "../middleware/permission";
 import { recordStockMovement } from "../utils/inventory";
 import { nextPaymentCode, recordLedgerEntry } from "../utils/ledger";
 import { nextOrderNumber } from "../utils/orderNumber";
@@ -41,6 +58,43 @@ function withChannel(order: any) {
 
 function round2(n: number): number {
   return Math.round(n * 100) / 100;
+}
+
+async function resolveActorInfo(req: Request): Promise<{
+  actorType: "owner" | "employee";
+  actorId: number;
+  actorName: string;
+}> {
+  if (req.auth!.isOwner) {
+    const owner = await Owner.findByPk(req.auth!.ownerId, { attributes: ["id", "name", "email"] }).catch(() => null);
+    return {
+      actorType: "owner",
+      actorId: req.auth!.ownerId,
+      actorName: owner?.name || owner?.email || `Owner #${req.auth!.ownerId}`,
+    };
+  }
+  const empId = req.auth!.employeeId || req.auth!.ownerId;
+  const emp = empId ? await Employee.findByPk(empId, { attributes: ["id", "name", "email"] }).catch(() => null) : null;
+  return {
+    actorType: "employee",
+    actorId: empId,
+    actorName: emp?.name || emp?.email || req.auth!.roleName || `Employee #${empId}`,
+  };
+}
+
+/**
+ * 0. Status & Payment Method Master Metadata for NSYU Business Suite
+ */
+export async function getOrderMeta(_req: Request, res: Response) {
+  return res.json({
+    success: true,
+    data: {
+      orderStatuses: ORDER_STATUS_DEFINITIONS,
+      orderTransitions: ORDER_WORKFLOW_TRANSITIONS,
+      paymentStatuses: PAYMENT_STATUS_DEFINITIONS,
+      paymentMethods: PAYMENT_METHODS_MASTER,
+    },
+  });
 }
 
 export function buildOrderLookupConditions(idOrNumber: string | number, bodyOrderNum?: string | null): any[] {
@@ -80,18 +134,7 @@ export function buildOrderLookupConditions(idOrNumber: string | number, bodyOrde
   return orList;
 }
 
-const ALLOWED_STATUS_TRANSITIONS: Record<string, string[]> = {
-  pending: ["confirmed", "processing", "shipped", "delivered", "cancelled"],
-  confirmed: ["pending", "processing", "shipped", "delivered", "completed", "cancelled"],
-  processing: ["pending", "confirmed", "shipped", "delivered", "completed", "cancelled"],
-  shipped: ["pending", "confirmed", "processing", "delivered", "completed", "cancelled"],
-  delivered: ["pending", "confirmed", "processing", "completed", "cancelled"],
-  completed: [],
-  converted_to_bill: [],
-  BILLED: [],
-  billed: [],
-  cancelled: ["pending", "confirmed"],
-};
+const ALLOWED_STATUS_TRANSITIONS = ORDER_WORKFLOW_TRANSITIONS;
 
 /**
  * Returns KPI statistics for orders overview matching Image 1
@@ -154,16 +197,12 @@ export async function getOrders(req: Request, res: Response) {
   }
 
   if (status && status !== "all") {
-    const cleanFilter = String(status).trim().toLowerCase();
-    if (cleanFilter === "billed" || cleanFilter === "converted_to_bill") {
+    const cleanFilter = normalizeOrderStatusKey(String(status));
+    if (cleanFilter === "BILLED") {
       where.status = { [Op.in]: ["BILLED", "billed", "converted_to_bill"] };
     } else {
       where.status = { [ILIKE]: cleanFilter };
     }
-  }
-
-  if (paymentStatus && paymentStatus !== "all") {
-    where.payment_status = paymentStatus;
   }
 
   if (startDate || endDate) {
@@ -207,12 +246,34 @@ export async function getOrders(req: Request, res: Response) {
         { model: OrderItem, as: "items" },
         { model: Customer, as: "customer", where: customerWhere, required: false },
         { model: Shop, as: "shop", attributes: ["id", "name"] },
-        { model: Sale, as: "convertedSale", attributes: ["id", "invoice_number", "status", "payment_status", "total_amount", "paid_amount", "due_amount"], required: false },
+        { model: Sale, as: "convertedSale", attributes: CONVERTED_SALE_ATTRS, required: false },
+        { model: OrderPaymentTransaction, as: "paymentTransactions", required: false },
       ],
-      order: [["order_date", "DESC"], ["created_at", "DESC"]],
+      order: [
+        ["order_date", "DESC"],
+        ["created_at", "DESC"],
+        [{ model: OrderPaymentTransaction, as: "paymentTransactions" }, "transaction_date", "DESC"],
+      ],
     });
 
-    return res.json({ success: true, count: orders.length, data: orders.map(withChannel) });
+    let enriched = orders.map(withChannel);
+    if (paymentStatus && paymentStatus !== "all") {
+      const targetPay = normalizePaymentStatusLabel(String(paymentStatus)) || String(paymentStatus).trim();
+      enriched = enriched.filter(
+        (o: any) =>
+          String(o.payment_status || "").toLowerCase() === String(targetPay).toLowerCase()
+      );
+    }
+
+    const paymentMethodFilter = req.query.paymentMethod;
+    if (paymentMethodFilter && paymentMethodFilter !== "all") {
+      const targetCode = normalizePaymentMethodCode(String(paymentMethodFilter));
+      enriched = enriched.filter(
+        (o: any) => normalizePaymentMethodCode(o.payment_method) === targetCode
+      );
+    }
+
+    return res.json({ success: true, count: enriched.length, data: enriched });
   } catch (err: any) {
     console.error("❌ getOrders failed:", err);
     return res.status(500).json({ success: false, message: err.message || "Failed to fetch orders" });
@@ -236,9 +297,13 @@ export async function getOrderById(req: Request, res: Response) {
         { model: Shop, as: "shop", attributes: ["id", "name", "address", "phone", "email", "logo"] },
         // Real status timeline for the order view / tracking screen.
         { model: OrderStatusHistory, as: "statusHistory" },
+        { model: OrderPaymentTransaction, as: "paymentTransactions", required: false },
         { model: Sale, as: "convertedSale", attributes: CONVERTED_SALE_ATTRS, required: false },
       ],
-      order: [[{ model: OrderStatusHistory, as: "statusHistory" }, "created_at", "ASC"]],
+      order: [
+        [{ model: OrderStatusHistory, as: "statusHistory" }, "created_at", "ASC"],
+        [{ model: OrderPaymentTransaction, as: "paymentTransactions" }, "transaction_date", "DESC"],
+      ],
     });
 
     if (!order) {
@@ -265,7 +330,9 @@ export async function createOrder(req: Request, res: Response) {
     expectedDeliveryDate,
     orderType = "Walk-in",
     paymentMethod = "Cash",
-    paymentStatus = "Paid",
+    paymentStatus: requestedPaymentStatus,
+    paidAmount: requestedPaidAmount,
+    advanceAmount: requestedAdvanceAmount,
     shippingAddress,
     discountAmount = 0,
     taxPercent,
@@ -273,6 +340,7 @@ export async function createOrder(req: Request, res: Response) {
     orderNumber: customOrderNumber,
     status = "pending",
   } = req.body;
+  const actorInfo = await resolveActorInfo(req);
 
   if (!Array.isArray(items) || items.length === 0) {
     return res.status(400).json({ success: false, message: "items must be a non-empty array" });
@@ -382,6 +450,30 @@ export async function createOrder(req: Request, res: Response) {
       // 3. Order number: "O" + YYMMDDHHmmss (see utils/orderNumber.ts)
       const orderNumber = await nextOrderNumber({ ownerId, transaction: t, requested: customOrderNumber });
 
+      const normalizedOrderStatus = normalizeOrderStatusKey(status);
+      const canonicalMethodLabel = formatPaymentMethodLabel(paymentMethod);
+      const explicitPaidInput =
+        requestedPaidAmount !== undefined
+          ? Number(requestedPaidAmount)
+          : requestedAdvanceAmount !== undefined
+          ? Number(requestedAdvanceAmount)
+          : null;
+      const requestedFlag = normalizePaymentStatusLabel(requestedPaymentStatus);
+      const initialPaid = round2(
+        explicitPaidInput !== null && Number.isFinite(explicitPaidInput)
+          ? Math.max(0, explicitPaidInput)
+          : requestedFlag === "Paid"
+          ? finalOrderTotal
+          : 0
+      );
+      const computedPay = computeOrderAmounts({
+        totalAmount: finalOrderTotal,
+        paidAmount: initialPaid,
+        refundedAmount: 0,
+        orderStatus: normalizedOrderStatus,
+        currentPaymentStatus: requestedFlag,
+      });
+
       // 4. Save Order Header
       const order = await Order.create(
         {
@@ -392,15 +484,54 @@ export async function createOrder(req: Request, res: Response) {
           order_date: orderDate ? new Date(orderDate) : new Date(),
           expected_delivery_date: expectedDeliveryDate ? new Date(expectedDeliveryDate) : null,
           order_type: orderType,
-          payment_method: paymentMethod,
-          payment_status: paymentStatus,
+          payment_method: canonicalMethodLabel,
+          payment_status: computedPay.paymentStatus,
+          paid_amount: computedPay.paidAmount,
+          due_amount: computedPay.dueAmount,
+          refunded_amount: 0,
+          advance_amount: computedPay.paidAmount,
           shipping_address: shippingAddress || newCustomerInput?.address || null,
           subtotal,
           discount_amount: totalDiscount,
           tax_amount: totalCalculatedTax,
           total_amount: finalOrderTotal,
-          status: status,
+          status: normalizedOrderStatus,
           remarks: remarks || null,
+        },
+        { transaction: t }
+      );
+
+      if (computedPay.paidAmount > 0) {
+        await OrderPaymentTransaction.create(
+          {
+            owner_id: ownerId,
+            shop_id: shopId,
+            order_id: order.id,
+            customer_id: resolvedCustomerId,
+            transaction_type: "payment",
+            amount: computedPay.paidAmount,
+            payment_method: normalizePaymentMethodCode(paymentMethod),
+            status: "completed",
+            notes: `Initial payment with order #${orderNumber}`,
+            actor_type: actorInfo.actorType,
+            actor_id: actorInfo.actorId,
+            actor_name: actorInfo.actorName,
+            transaction_date: order.order_date,
+          },
+          { transaction: t }
+        );
+      }
+
+      await OrderStatusHistory.create(
+        {
+          order_id: order.id,
+          from_status: "new",
+          to_status: normalizedOrderStatus,
+          changed_by_type: actorInfo.actorType,
+          changed_by_id: actorInfo.actorId,
+          changed_by_name: actorInfo.actorName,
+          history_type: "order_status",
+          note: `Order created (${formatOrderStatusLabel(normalizedOrderStatus)}, ${computedPay.paymentStatus})`,
         },
         { transaction: t }
       );
@@ -467,53 +598,48 @@ export async function createOrder(req: Request, res: Response) {
 export async function updateOrderStatus(req: Request, res: Response) {
   const ownerId = req.auth!.ownerId;
   const { id } = req.params;
-  const { status, remarks, payment_status } = req.body;
+  const { status, remarks, payment_status, paymentStatus } = req.body;
+  const requestedPayStatus = payment_status ?? paymentStatus;
 
-  if (!status && !payment_status && !remarks) {
+  if (!status && !requestedPayStatus && remarks === undefined) {
     return res.status(400).json({ success: false, message: "status, payment_status or remarks is required" });
   }
 
+  const actorInfo = await resolveActorInfo(req);
   const orList = buildOrderLookupConditions(id, req.body?.orderNumber || req.body?.order_number);
   const orderWhere: any = { owner_id: ownerId, [Op.or]: orList };
 
   try {
     const order = await Order.findOne({
       where: orderWhere,
-      include: [{ model: Customer, as: "customer" }],
+      include: [
+        { model: Customer, as: "customer" },
+        { model: Sale, as: "convertedSale", attributes: CONVERTED_SALE_ATTRS, required: false },
+      ],
     });
     if (!order) {
       return res.status(404).json({ success: false, message: "Order not found" });
     }
 
-    const currentStatus = String(order.status).toLowerCase().trim();
-    if (
-      currentStatus === "billed" ||
-      currentStatus === "converted_to_bill" ||
-      order.converted_sale_id ||
-      order.billed_bill_id
-    ) {
-      if (status) {
-        return res.status(409).json({
-          success: false,
-          code: "ORDER_ALREADY_BILLED",
-          message: "Order has already been converted to a bill and cannot change status",
-        });
-      }
-    }
-
+    const currentStatus = normalizeOrderStatusKey(order.status);
     let statusChanged = false;
     let targetStatus = currentStatus;
 
     if (status) {
-      targetStatus = String(status).toLowerCase().trim();
+      targetStatus = normalizeOrderStatusKey(status);
       const VALID_STATUSES = [
+        "draft",
         "pending",
         "confirmed",
         "processing",
+        "ready_for_pickup",
+        "dispatched",
         "shipped",
         "delivered",
-        "completed",
+        "on_hold",
+        "returned",
         "cancelled",
+        "BILLED",
       ];
       if (!VALID_STATUSES.includes(targetStatus)) {
         return res.status(400).json({
@@ -525,18 +651,15 @@ export async function updateOrderStatus(req: Request, res: Response) {
       if (currentStatus === targetStatus && !req.body.force) {
         return res.status(400).json({
           success: false,
-          message: `Duplicate status transition: order is already in "${order.status}" status`,
+          message: `Duplicate status transition: order is already in "${formatOrderStatusLabel(order.status)}" status`,
         });
       }
 
-      if (!req.body.force) {
-        const allowedTargets = ALLOWED_STATUS_TRANSITIONS[currentStatus];
-        if (allowedTargets && !allowedTargets.includes(targetStatus)) {
-          return res.status(400).json({
-            success: false,
-            message: `Invalid status transition: cannot change status from "${order.status}" to "${status}"`,
-          });
-        }
+      if (!req.body.force && !isPermittedOrderTransition(currentStatus, targetStatus)) {
+        return res.status(400).json({
+          success: false,
+          message: `Invalid status transition: cannot change status from "${formatOrderStatusLabel(order.status)}" to "${formatOrderStatusLabel(targetStatus)}"`,
+        });
       }
 
       if (currentStatus !== targetStatus) {
@@ -544,9 +667,88 @@ export async function updateOrderStatus(req: Request, res: Response) {
       }
     }
 
+    // Validate payment_status transition rules if requested explicitly
+    let paymentStatusChanged = false;
+    const prevPaySnapshot = withChannel(order);
+    const previousPaymentStatus = prevPaySnapshot.payment_status;
+    let nextPaymentStatus = previousPaymentStatus;
+
+    if (requestedPayStatus !== undefined) {
+      const canBilling =
+        (await hasModulePermission(req, "billing", "create")).allowed ||
+        (await hasModulePermission(req, "orders", "edit")).allowed;
+      if (!canBilling) {
+        return res.status(403).json({ success: false, message: "Not authorized to update payment status" });
+      }
+
+      const normPay = normalizePaymentStatusLabel(requestedPayStatus);
+      if (!normPay) {
+        return res.status(400).json({
+          success: false,
+          message:
+            "Invalid payment_status. Allowed: Unpaid, Partially Paid, Paid, Overpaid, Refund Pending, Partially Refunded, Refunded, Failed",
+        });
+      }
+
+      const paidVal = Number(prevPaySnapshot.paid_amount || 0);
+      const refundedVal = Number(prevPaySnapshot.refunded_amount || 0);
+      if (normPay === "Refund Pending" && paidVal <= 0.01) {
+        return res.status(400).json({
+          success: false,
+          message: "Cannot mark Refund Pending when no payment has been received",
+        });
+      }
+      if ((normPay === "Paid" || normPay === "Partially Paid" || normPay === "Overpaid") && paidVal <= 0.01) {
+        return res.status(400).json({
+          success: false,
+          message: `Payment Status "${normPay}" must be calculated from an actual payment transaction. Record payment via /payments.`,
+        });
+      }
+      if ((normPay === "Partially Refunded" || normPay === "Refunded") && refundedVal <= 0.01) {
+        return res.status(400).json({
+          success: false,
+          message: `Refund status "${normPay}" requires a separate refund transaction record via /refunds.`,
+        });
+      }
+
+      // Compute final canonical status from amounts + requested flag (Refund Pending / Failed / Unpaid restore)
+      const linkedSale: Sale | null = (order as any).convertedSale
+        ? await Sale.findByPk((order as any).convertedSale.id)
+        : null;
+
+      if (linkedSale) {
+        linkedSale.refund_pending = normPay === "Refund Pending";
+        linkedSale.payment_failed = normPay === "Failed";
+        linkedSale.payment_status = computeBillPaymentStatus(
+          linkedSale.total_amount,
+          linkedSale.paid_amount,
+          linkedSale.status,
+          linkedSale.refunded_amount,
+          { refundPending: linkedSale.refund_pending, failed: linkedSale.payment_failed }
+        );
+        await linkedSale.save();
+      }
+
+      const recomputed = computeOrderAmounts({
+        totalAmount: Number(order.total_amount || 0),
+        paidAmount: paidVal,
+        refundedAmount: refundedVal,
+        orderStatus: targetStatus,
+        currentPaymentStatus: normPay,
+      });
+      nextPaymentStatus = recomputed.paymentStatus;
+      order.payment_status = nextPaymentStatus;
+      order.paid_amount = recomputed.paidAmount;
+      order.due_amount = recomputed.dueAmount;
+      order.refunded_amount = recomputed.refundedAmount;
+      paymentStatusChanged = nextPaymentStatus !== previousPaymentStatus;
+    }
+
     const previousStatus = order.status;
     if (statusChanged) {
-      if (targetStatus === "shipped") {
+      if (targetStatus === "dispatched") {
+        order.dispatched_at = new Date();
+      } else if (targetStatus === "shipped") {
         if (!order.delivery_otp) {
           order.delivery_otp = Math.floor(1000 + Math.random() * 9000).toString();
         }
@@ -565,28 +767,42 @@ export async function updateOrderStatus(req: Request, res: Response) {
         order.delivered_at = new Date();
       }
       order.status = targetStatus;
+
+      // Rule 5: Cancelling/returning NEVER auto-refunds payments; preserve paid_amount & recalculate due_amount = 0.
+      const recomputedAfterOrderChange = computeOrderAmounts({
+        totalAmount: Number(order.total_amount || 0),
+        paidAmount: Number(prevPaySnapshot.paid_amount || 0),
+        refundedAmount: Number(prevPaySnapshot.refunded_amount || 0),
+        orderStatus: targetStatus,
+        currentPaymentStatus: order.payment_status,
+      });
+      order.paid_amount = recomputedAfterOrderChange.paidAmount;
+      order.due_amount = recomputedAfterOrderChange.dueAmount;
+      order.refunded_amount = recomputedAfterOrderChange.refundedAmount;
+      order.payment_status = recomputedAfterOrderChange.paymentStatus;
     }
+
     if (remarks !== undefined) order.remarks = remarks;
-    if (payment_status !== undefined) order.payment_status = payment_status;
     await order.save();
 
-    // Record OrderStatusHistory if status actually changed
     if (statusChanged) {
       await OrderStatusHistory.create({
         order_id: order.id,
         from_status: String(previousStatus),
         to_status: targetStatus,
-        changed_by_type: req.auth!.isOwner ? "owner" : "employee",
-        changed_by_id: req.auth!.isOwner ? req.auth!.ownerId : (req.auth!.employeeId || req.auth!.ownerId),
-        note: remarks || `Status changed to ${targetStatus}`,
+        changed_by_type: actorInfo.actorType,
+        changed_by_id: actorInfo.actorId,
+        changed_by_name: actorInfo.actorName,
+        history_type: "order_status",
+        note: remarks || `Order status changed from ${formatOrderStatusLabel(previousStatus)} to ${formatOrderStatusLabel(targetStatus)}`,
       });
 
-      // Notify customer and owner
       try {
+        const labelText = formatOrderStatusLabel(targetStatus);
         const notifMsg =
           targetStatus === "shipped" && order.delivery_otp
             ? `Your order #${order.order_number} is out for delivery! Give OTP ${order.delivery_otp} to delivery person upon arrival.`
-            : `Your order #${order.order_number} status has been updated to ${targetStatus}.`;
+            : `Your order #${order.order_number} status has been updated to ${labelText}.`;
 
         await Notification.create({
           owner_id: ownerId,
@@ -594,7 +810,7 @@ export async function updateOrderStatus(req: Request, res: Response) {
           recipient_type: "customer",
           recipient_id: order.customer_id,
           type: "order_status_changed",
-          title: `Order Status: ${targetStatus}`,
+          title: `Order Status: ${labelText}`,
           message: notifMsg,
           reference_type: "order",
           reference_id: order.id,
@@ -607,13 +823,26 @@ export async function updateOrderStatus(req: Request, res: Response) {
           recipient_type: "owner",
           recipient_id: ownerId,
           type: "order_status_changed",
-          title: `Order ${targetStatus}: ${order.order_number}`,
-          message: `Order #${order.order_number} status changed to ${targetStatus}.`,
+          title: `Order ${labelText}: ${order.order_number}`,
+          message: `Order #${order.order_number} status changed to ${labelText} by ${actorInfo.actorName}.`,
           reference_type: "order",
           reference_id: order.id,
           is_read: false,
         });
       } catch {}
+    }
+
+    if (paymentStatusChanged) {
+      await OrderStatusHistory.create({
+        order_id: order.id,
+        from_status: String(previousPaymentStatus),
+        to_status: String(nextPaymentStatus),
+        changed_by_type: actorInfo.actorType,
+        changed_by_id: actorInfo.actorId,
+        changed_by_name: actorInfo.actorName,
+        history_type: "payment_status",
+        note: remarks || `Payment status changed from ${previousPaymentStatus} to ${nextPaymentStatus}`,
+      });
     }
 
     const updated = await Order.findByPk(order.id, {
@@ -622,6 +851,8 @@ export async function updateOrderStatus(req: Request, res: Response) {
         { model: Customer, as: "customer" },
         { model: Shop, as: "shop", attributes: ["id", "name", "address", "phone"] },
         { model: OrderStatusHistory, as: "statusHistory" },
+        { model: OrderPaymentTransaction, as: "paymentTransactions", required: false },
+        { model: Sale, as: "convertedSale", attributes: CONVERTED_SALE_ATTRS, required: false },
       ],
     });
 
@@ -629,8 +860,8 @@ export async function updateOrderStatus(req: Request, res: Response) {
 
     return res.json({
       success: true,
-      message: `Order status updated to ${order.status}`,
-      data: updated,
+      message: `Order updated (${formatOrderStatusLabel(order.status)} / ${order.payment_status})`,
+      data: withChannel(updated),
     });
   } catch (err: any) {
     return res.status(500).json({ success: false, message: err.message || "Failed to update order status" });
@@ -650,22 +881,10 @@ export async function convertOrderToBill(req: Request, res: Response) {
   const orList = buildOrderLookupConditions(id, req.body?.orderNumber || req.body?.order_number);
   const orderWhere: any = { owner_id: ownerId, [Op.or]: orList };
 
-  const actorType = (req.auth!.isOwner ? "owner" : "employee") as "owner" | "employee";
-  const actorId = req.auth!.isOwner ? req.auth!.ownerId : (req.auth!.employeeId || req.auth!.ownerId);
-  const rawMethod = String(paymentMethod || "cash").trim().toLowerCase();
-  const normalizedMethod: PaymentMethod = (
-    PAYMENT_METHODS.includes(rawMethod as PaymentMethod)
-      ? rawMethod
-      : rawMethod.includes("upi")
-      ? "upi"
-      : rawMethod.includes("card")
-      ? "card"
-      : rawMethod.includes("bank")
-      ? "bank_transfer"
-      : rawMethod.includes("cheque")
-      ? "cheque"
-      : "cash"
-  ) as PaymentMethod;
+  const actorInfo = await resolveActorInfo(req);
+  const actorType = actorInfo.actorType;
+  const actorId = actorInfo.actorId;
+  const normalizedMethod = normalizePaymentMethodCode(paymentMethod) as PaymentMethod;
 
   try {
     const conversionResult = await sequelize.transaction(async (t) => {
@@ -773,23 +992,18 @@ export async function convertOrderToBill(req: Request, res: Response) {
       const invoiceNumber = await nextInvoiceNumber({ ownerId, shopId, transaction: t });
 
       const orderTotal = round2(Number(order.total_amount || 0));
-      const advance = round2(Number(order.advance_amount || 0));
+      const existingPaid = round2(Math.max(Number(order.paid_amount || 0), Number(order.advance_amount || 0)));
       let requestedPaid = round2(Number(paidAmount || 0));
       if ((req.body.paymentStatus === "PAID" || req.body.payment_status === "PAID") && requestedPaid === 0) {
         requestedPaid = orderTotal;
       }
-      if (requestedPaid > orderTotal + 0.01) {
-        throw Object.assign(
-          new Error(`Paid amount (₹${requestedPaid}) cannot exceed order total (₹${orderTotal})`),
-          { status: 400 }
-        );
-      }
 
-      const paid = Math.min(Math.max(requestedPaid, advance), orderTotal);
+      const paid = Math.max(requestedPaid, existingPaid);
       const due = Math.max(0, round2(orderTotal - paid));
       const finalDue = due <= 0.01 ? 0 : due;
       const saleStatus = computeSaleStatus(orderTotal, paid);
-      const salePaymentStatus = computeBillPaymentStatus(orderTotal, paid, saleStatus);
+      const existingRefunded = round2(Number(order.refunded_amount || 0));
+      const salePaymentStatus = computeBillPaymentStatus(orderTotal, paid, saleStatus, existingRefunded);
 
       // Create Sale header linked to Order via order_id FK
       const sale = await Sale.create(
@@ -940,9 +1154,47 @@ export async function convertOrderToBill(req: Request, res: Response) {
         });
       }
 
+      // Link prior OrderPaymentTransaction rows to this Sale and log any additional billing payment
+      await OrderPaymentTransaction.update(
+        { sale_id: sale.id },
+        { where: { order_id: order.id }, transaction: t }
+      );
+      if (paid > existingPaid + 0.01) {
+        await OrderPaymentTransaction.create(
+          {
+            owner_id: ownerId,
+            shop_id: shopId,
+            order_id: order.id,
+            sale_id: sale.id,
+            customer_id: order.customer_id,
+            transaction_type: "payment",
+            amount: round2(paid - existingPaid),
+            payment_method: normalizedMethod,
+            status: "completed",
+            notes: notes || `Payment upon converting order #${order.order_number} to Bill #${invoiceNumber}`,
+            actor_type: actorType,
+            actor_id: actorId,
+            actor_name: actorInfo.actorName,
+            transaction_date: now,
+          },
+          { transaction: t }
+        );
+      }
+
       // Update order status strictly to BILLED with conversion timestamp
+      const computedConvertedPay = computeOrderAmounts({
+        totalAmount: orderTotal,
+        paidAmount: paid,
+        refundedAmount: existingRefunded,
+        orderStatus: "BILLED",
+        currentPaymentStatus: order.payment_status,
+      });
       order.status = "BILLED";
-      order.payment_status = finalDue <= 0 ? "Paid" : paid > 0 ? "Partial" : "Pending";
+      order.payment_method = formatPaymentMethodLabel(normalizedMethod);
+      order.paid_amount = computedConvertedPay.paidAmount;
+      order.due_amount = computedConvertedPay.dueAmount;
+      order.refunded_amount = computedConvertedPay.refundedAmount;
+      order.payment_status = computedConvertedPay.paymentStatus;
       order.converted_sale_id = sale.id;
       order.billed_bill_id = sale.id;
       order.billed_at = now;
@@ -955,6 +1207,8 @@ export async function convertOrderToBill(req: Request, res: Response) {
           to_status: "BILLED",
           changed_by_type: actorType,
           changed_by_id: actorId,
+          changed_by_name: actorInfo.actorName,
+          history_type: "order_status",
           note: `Converted to Bill #${invoiceNumber}`,
         },
         { transaction: t }
@@ -1229,5 +1483,390 @@ export async function getShippingLabel(req: Request, res: Response) {
     });
   } catch (err: any) {
     return res.status(500).json({ success: false, message: err.message || "Failed to generate shipping label" });
+  }
+}
+
+/**
+ * 7. Record an Order Payment Transaction (Full, Partial, Overpayment, or Failed Attempt)
+ *    Computes paid_amount, due_amount, and Payment Status purely from transactions.
+ *    Syncs linked Sale & CustomerLedger when billed.
+ */
+export async function recordOrderPayment(req: Request, res: Response) {
+  const canPay =
+    (await hasModulePermission(req, "billing", "create")).allowed ||
+    (await hasModulePermission(req, "orders", "edit")).allowed;
+  if (!canPay) {
+    return res.status(403).json({ success: false, message: "Not authorized to record payments" });
+  }
+
+  const ownerId = req.auth!.ownerId;
+  const { id } = req.params;
+  const { amount, paymentMethod, payment_method, referenceNumber, reference_number, notes, status = "completed", transactionDate } = req.body;
+  const numAmount = round2(Number(amount || 0));
+  const txStatus = String(status || "completed").toLowerCase();
+
+  if (txStatus !== "failed" && (!numAmount || numAmount <= 0)) {
+    return res.status(400).json({ success: false, message: "Payment amount must be greater than zero" });
+  }
+
+  const methodCode = normalizePaymentMethodCode(paymentMethod ?? payment_method ?? "cash");
+  const methodLabel = formatPaymentMethodLabel(methodCode);
+  const actorInfo = await resolveActorInfo(req);
+  const orList = buildOrderLookupConditions(id);
+
+  try {
+    const updatedOrderId = await sequelize.transaction(async (t) => {
+      const order = await Order.findOne({
+        where: { owner_id: ownerId, [Op.or]: orList },
+        transaction: t,
+        lock: t.LOCK.UPDATE,
+      });
+      if (!order) throw Object.assign(new Error("Order not found"), { status: 404 });
+
+      const currentPaid = round2(Math.max(Number(order.paid_amount || 0), Number(order.advance_amount || 0)));
+      const currentRefunded = round2(Number(order.refunded_amount || 0));
+      const prevPayStatus = computeOrderAmounts({
+        totalAmount: Number(order.total_amount || 0),
+        paidAmount: currentPaid,
+        refundedAmount: currentRefunded,
+        orderStatus: order.status,
+        currentPaymentStatus: order.payment_status,
+      }).paymentStatus;
+
+      const linkedSaleId = order.billed_bill_id || order.converted_sale_id || null;
+      const now = transactionDate ? new Date(transactionDate) : new Date();
+
+      await OrderPaymentTransaction.create(
+        {
+          owner_id: ownerId,
+          shop_id: order.shop_id,
+          order_id: order.id,
+          sale_id: linkedSaleId,
+          customer_id: order.customer_id,
+          transaction_type: "payment",
+          amount: Math.max(0, numAmount),
+          payment_method: methodCode,
+          reference_number: (referenceNumber ?? reference_number ?? null) || null,
+          status: txStatus === "failed" ? "failed" : "completed",
+          notes: notes || null,
+          actor_type: actorInfo.actorType,
+          actor_id: actorInfo.actorId,
+          actor_name: actorInfo.actorName,
+          transaction_date: now,
+        },
+        { transaction: t }
+      );
+
+      const newPaid = txStatus === "failed" ? currentPaid : round2(currentPaid + numAmount);
+      const explicitFlag = txStatus === "failed" ? "Failed" : null;
+      const computed = computeOrderAmounts({
+        totalAmount: Number(order.total_amount || 0),
+        paidAmount: newPaid,
+        refundedAmount: currentRefunded,
+        orderStatus: order.status,
+        currentPaymentStatus: explicitFlag,
+      });
+
+      order.payment_method = methodLabel;
+      order.paid_amount = computed.paidAmount;
+      order.due_amount = computed.dueAmount;
+      order.advance_amount = computed.paidAmount;
+      order.payment_status = computed.paymentStatus;
+      await order.save({ transaction: t });
+
+      if (linkedSaleId) {
+        const sale = await Sale.findByPk(linkedSaleId, { transaction: t, lock: t.LOCK.UPDATE });
+        if (sale) {
+          if (txStatus !== "failed") {
+            const receiptCode = await nextPaymentCode(ownerId, t);
+            await recordLedgerEntry({
+              ownerId,
+              shopId: sale.shop_id,
+              customerId: sale.customer_id,
+              saleId: sale.id,
+              entryType: "credit",
+              amount: numAmount,
+              referenceType: "SalePayment",
+              referenceId: sale.id,
+              referenceCode: (referenceNumber ?? reference_number) || receiptCode,
+              paymentMethod: methodCode,
+              notes: notes || `Payment for Order #${order.order_number}`,
+              description: `Payment for ${sale.invoice_number} (${methodLabel})`,
+              actorType: actorInfo.actorType,
+              actorId: actorInfo.actorId,
+              entryDate: now,
+              externalTransaction: t,
+            });
+            sale.paid_amount = computed.paidAmount;
+            sale.due_amount = Math.max(0, round2(Number(sale.total_amount || 0) - computed.paidAmount));
+            sale.status = computeSaleStatus(Number(sale.total_amount || 0), computed.paidAmount);
+            sale.payment_method = methodCode as PaymentMethod;
+            sale.payment_failed = false;
+            sale.refund_pending = false;
+          } else {
+            sale.payment_failed = computed.paidAmount <= 0.01;
+          }
+          sale.payment_status = computeBillPaymentStatus(
+            Number(sale.total_amount || 0),
+            Number(sale.paid_amount || 0),
+            sale.status,
+            Number(sale.refunded_amount || 0),
+            { refundPending: sale.refund_pending, failed: sale.payment_failed }
+          );
+          await sale.save({ transaction: t });
+        }
+      }
+
+      await OrderStatusHistory.create(
+        {
+          order_id: order.id,
+          from_status: prevPayStatus,
+          to_status: computed.paymentStatus,
+          changed_by_type: actorInfo.actorType,
+          changed_by_id: actorInfo.actorId,
+          changed_by_name: actorInfo.actorName,
+          history_type: "payment_status",
+          note:
+            txStatus === "failed"
+              ? `Payment attempt failed (${methodLabel}${notes ? `: ${notes}` : ""})`
+              : `Received ₹${numAmount} via ${methodLabel}${(referenceNumber ?? reference_number) ? ` (Ref: ${referenceNumber ?? reference_number})` : ""}`,
+        },
+        { transaction: t }
+      );
+
+      return order.id;
+    });
+
+    const refreshed = await Order.findByPk(updatedOrderId, {
+      include: [
+        { model: OrderItem, as: "items" },
+        { model: Customer, as: "customer" },
+        { model: Shop, as: "shop", attributes: ["id", "name", "address", "phone"] },
+        { model: OrderStatusHistory, as: "statusHistory" },
+        { model: OrderPaymentTransaction, as: "paymentTransactions" },
+        { model: Sale, as: "convertedSale", attributes: CONVERTED_SALE_ATTRS, required: false },
+      ],
+    });
+
+    return res.status(201).json({
+      success: true,
+      message:
+        txStatus === "failed"
+          ? "Failed payment attempt recorded"
+          : `Payment of ₹${numAmount} recorded (${withChannel(refreshed).payment_status})`,
+      data: withChannel(refreshed),
+    });
+  } catch (err: any) {
+    return res.status(err.status || 500).json({ success: false, message: err.message || "Failed to record payment" });
+  }
+}
+
+/**
+ * 8. Record a Refund Transaction or mark Refund Pending.
+ *    Refunds always create separate transaction records and calculate Partially Refunded / Refunded.
+ */
+export async function recordOrderRefund(req: Request, res: Response) {
+  const canRefund =
+    (await hasModulePermission(req, "billing", "create")).allowed ||
+    (await hasModulePermission(req, "orders", "edit")).allowed;
+  if (!canRefund) {
+    return res.status(403).json({ success: false, message: "Not authorized to record refunds" });
+  }
+
+  const ownerId = req.auth!.ownerId;
+  const { id } = req.params;
+  const { amount, paymentMethod, payment_method, referenceNumber, reference_number, notes, markPending, transactionDate } = req.body;
+  const numAmount = round2(Number(amount || 0));
+  const methodCode = normalizePaymentMethodCode(paymentMethod ?? payment_method ?? "cash");
+  const methodLabel = formatPaymentMethodLabel(methodCode);
+  const actorInfo = await resolveActorInfo(req);
+  const orList = buildOrderLookupConditions(id);
+
+  try {
+    const updatedOrderId = await sequelize.transaction(async (t) => {
+      const order = await Order.findOne({
+        where: { owner_id: ownerId, [Op.or]: orList },
+        transaction: t,
+        lock: t.LOCK.UPDATE,
+      });
+      if (!order) throw Object.assign(new Error("Order not found"), { status: 404 });
+
+      const currentPaid = round2(Math.max(Number(order.paid_amount || 0), Number(order.advance_amount || 0)));
+      const currentRefunded = round2(Number(order.refunded_amount || 0));
+      const availableToRefund = Math.max(0, round2(currentPaid - currentRefunded));
+
+      if (currentPaid <= 0.01) {
+        throw Object.assign(new Error("Cannot initiate or record a refund when no payment has been received"), { status: 400 });
+      }
+
+      const prevPayStatus = computeOrderAmounts({
+        totalAmount: Number(order.total_amount || 0),
+        paidAmount: currentPaid,
+        refundedAmount: currentRefunded,
+        orderStatus: order.status,
+        currentPaymentStatus: order.payment_status,
+      }).paymentStatus;
+
+      const linkedSaleId = order.billed_bill_id || order.converted_sale_id || null;
+      const now = transactionDate ? new Date(transactionDate) : new Date();
+
+      if (markPending) {
+        const computed = computeOrderAmounts({
+          totalAmount: Number(order.total_amount || 0),
+          paidAmount: currentPaid,
+          refundedAmount: currentRefunded,
+          orderStatus: order.status,
+          currentPaymentStatus: "Refund Pending",
+        });
+        order.payment_status = computed.paymentStatus;
+        await order.save({ transaction: t });
+
+        if (linkedSaleId) {
+          const sale = await Sale.findByPk(linkedSaleId, { transaction: t, lock: t.LOCK.UPDATE });
+          if (sale) {
+            sale.refund_pending = true;
+            sale.payment_status = computeBillPaymentStatus(
+              Number(sale.total_amount || 0),
+              Number(sale.paid_amount || 0),
+              sale.status,
+              Number(sale.refunded_amount || 0),
+              { refundPending: true, failed: false }
+            );
+            await sale.save({ transaction: t });
+          }
+        }
+
+        await OrderStatusHistory.create(
+          {
+            order_id: order.id,
+            from_status: prevPayStatus,
+            to_status: computed.paymentStatus,
+            changed_by_type: actorInfo.actorType,
+            changed_by_id: actorInfo.actorId,
+            changed_by_name: actorInfo.actorName,
+            history_type: "payment_status",
+            note: notes || `Refund initiated / marked as Refund Pending`,
+          },
+          { transaction: t }
+        );
+        return order.id;
+      }
+
+      if (!numAmount || numAmount <= 0) {
+        throw Object.assign(new Error("Refund amount must be greater than zero"), { status: 400 });
+      }
+      if (numAmount > availableToRefund + 0.01) {
+        throw Object.assign(
+          new Error(`Refund amount ₹${numAmount} exceeds refundable paid balance of ₹${availableToRefund}`),
+          { status: 400 }
+        );
+      }
+
+      await OrderPaymentTransaction.create(
+        {
+          owner_id: ownerId,
+          shop_id: order.shop_id,
+          order_id: order.id,
+          sale_id: linkedSaleId,
+          customer_id: order.customer_id,
+          transaction_type: "refund",
+          amount: numAmount,
+          payment_method: methodCode,
+          reference_number: (referenceNumber ?? reference_number ?? null) || null,
+          status: "completed",
+          notes: notes || `Refund issued for order #${order.order_number}`,
+          actor_type: actorInfo.actorType,
+          actor_id: actorInfo.actorId,
+          actor_name: actorInfo.actorName,
+          transaction_date: now,
+        },
+        { transaction: t }
+      );
+
+      const newRefunded = round2(currentRefunded + numAmount);
+      const computed = computeOrderAmounts({
+        totalAmount: Number(order.total_amount || 0),
+        paidAmount: currentPaid,
+        refundedAmount: newRefunded,
+        orderStatus: order.status,
+      });
+
+      order.refunded_amount = computed.refundedAmount;
+      order.payment_status = computed.paymentStatus;
+      order.due_amount = computed.dueAmount;
+      await order.save({ transaction: t });
+
+      if (linkedSaleId) {
+        const sale = await Sale.findByPk(linkedSaleId, { transaction: t, lock: t.LOCK.UPDATE });
+        if (sale) {
+          if (sale.customer_id) {
+            await recordLedgerEntry({
+              ownerId,
+              shopId: sale.shop_id,
+              customerId: sale.customer_id,
+              saleId: sale.id,
+              entryType: "debit",
+              amount: numAmount,
+              referenceType: "OrderRefund",
+              referenceId: order.id,
+              referenceCode: (referenceNumber ?? reference_number) || undefined,
+              paymentMethod: methodCode,
+              notes: notes || `Refund payout for Order #${order.order_number}`,
+              description: `Refund for ${sale.invoice_number} via ${methodLabel}`,
+              actorType: actorInfo.actorType,
+              actorId: actorInfo.actorId,
+              entryDate: now,
+              externalTransaction: t,
+            });
+          }
+          sale.refunded_amount = newRefunded;
+          sale.refund_pending = false;
+          sale.payment_status = computeBillPaymentStatus(
+            Number(sale.total_amount || 0),
+            Number(sale.paid_amount || 0),
+            sale.status,
+            newRefunded
+          );
+          await sale.save({ transaction: t });
+        }
+      }
+
+      await OrderStatusHistory.create(
+        {
+          order_id: order.id,
+          from_status: prevPayStatus,
+          to_status: computed.paymentStatus,
+          changed_by_type: actorInfo.actorType,
+          changed_by_id: actorInfo.actorId,
+          changed_by_name: actorInfo.actorName,
+          history_type: "payment_status",
+          note: `Refunded ₹${numAmount} via ${methodLabel}${(referenceNumber ?? reference_number) ? ` (Ref: ${referenceNumber ?? reference_number})` : ""}`,
+        },
+        { transaction: t }
+      );
+
+      return order.id;
+    });
+
+    const refreshed = await Order.findByPk(updatedOrderId, {
+      include: [
+        { model: OrderItem, as: "items" },
+        { model: Customer, as: "customer" },
+        { model: Shop, as: "shop", attributes: ["id", "name", "address", "phone"] },
+        { model: OrderStatusHistory, as: "statusHistory" },
+        { model: OrderPaymentTransaction, as: "paymentTransactions" },
+        { model: Sale, as: "convertedSale", attributes: CONVERTED_SALE_ATTRS, required: false },
+      ],
+    });
+
+    return res.status(201).json({
+      success: true,
+      message: markPending
+        ? "Order payment marked as Refund Pending"
+        : `Refund of ₹${numAmount} recorded (${withChannel(refreshed).payment_status})`,
+      data: withChannel(refreshed),
+    });
+  } catch (err: any) {
+    return res.status(err.status || 500).json({ success: false, message: err.message || "Failed to process refund" });
   }
 }

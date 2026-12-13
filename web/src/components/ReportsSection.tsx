@@ -508,29 +508,18 @@ export default function ReportsSection() {
   const activeDomainMeta = REPORT_DOMAINS.find((d) => d.id === activeDomain)!;
 
   return (
-    <div className="space-y-6 font-sans antialiased text-slate-800">
-      {/* ─────────────────────────────────────────────────────────────────── */}
-      {/* 5 CORE ENTERPRISE REPORTING MENUS                                   */}
-      {/* ─────────────────────────────────────────────────────────────────── */}
-      <div className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-2xs">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-100 pb-4">
-          <div className="flex items-center gap-3">
-            <div className="w-12 h-12 rounded-2xl bg-[#047857]/10 text-[#047857] flex items-center justify-center text-2xl font-black shrink-0">
-              📊
-            </div>
-            <div>
-              <div className="flex items-center gap-2 flex-wrap">
-                <h1 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
-                  Reports & Analytics
-                </h1>
-                <span className="px-2.5 py-0.5 rounded-full text-[10.5px] font-extrabold uppercase bg-emerald-100 text-emerald-800 border border-emerald-300">
-                  5 Core Reports
-                </span>
-              </div>
-              <p className="text-xs text-slate-500 font-medium mt-0.5">
-                NSYU Shop Management System · Sales, Purchases, Stock, Financial & Business Operations
-              </p>
-            </div>
+    <div className="space-y-3 font-sans antialiased text-slate-800 pb-8">
+      {/* Compact Reports Bar & 5 Menus */}
+      <div className="bg-white border border-slate-200/90 rounded-xl p-3 sm:px-4 shadow-2xs space-y-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-100">
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="text-[20px] sm:text-[22px] font-extrabold text-slate-900 tracking-tight">
+              Reports & Analytics
+            </h1>
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+              Live DB · {activeDomainMeta.reports.join(" · ")}
+            </span>
           </div>
 
           {/* Quick Date Range & Export Actions */}
@@ -646,7 +635,7 @@ export default function ReportsSection() {
         </div>
 
         {/* 5 Core Reporting Menus Quick Bar */}
-        <div className="pt-3 flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none">
+        <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none">
           {REPORT_DOMAINS.map((domain) => {
             const isActive = activeDomain === domain.id;
             return (
@@ -654,16 +643,16 @@ export default function ReportsSection() {
                 key={domain.id}
                 type="button"
                 onClick={() => handleDomainChange(domain.id)}
-                className={`px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-2 shrink-0 transition cursor-pointer ${
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 shrink-0 transition cursor-pointer ${
                   isActive
-                    ? "bg-[#047857] text-white shadow-xs"
+                    ? "bg-[#047857] text-white shadow-2xs"
                     : "bg-slate-100 hover:bg-slate-200 text-slate-700"
                 }`}
               >
                 <span>{domain.icon}</span>
                 <span>{domain.title}</span>
                 <span
-                  className={`px-2 py-0.5 rounded-full text-[10px] ${
+                  className={`px-1.5 py-0.2 rounded-full text-[10px] ${
                     isActive ? "bg-white/20 text-white font-extrabold" : "bg-white text-slate-600 border border-slate-200 font-bold"
                   }`}
                 >
@@ -675,33 +664,9 @@ export default function ReportsSection() {
         </div>
       </div>
 
-      {/* ─────────────────────────────────────────────────────────────────── */}
-      {/* 2-COLUMN DASHBOARD LAYOUT (Sidebar + Main Reporting Canvas)         */}
-      {/* ─────────────────────────────────────────────────────────────────── */}
-      <div className="min-h-[700px]">
-        {/* MAIN REPORTING CANVAS */}
-        <div className="flex-1 min-w-0 space-y-6">
-          {/* Active Report Header Bar */}
-          <div className="bg-white border border-slate-200/90 rounded-2xl p-4 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="text-xs font-bold uppercase tracking-wider text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-100">
-                  {activeDomainMeta.title}
-                </span>
-                <span className="text-slate-300">/</span>
-                <span className="text-xs font-bold text-slate-500">Live Database</span>
-              </div>
-              <h2 className="text-lg sm:text-xl font-black text-slate-900 tracking-tight mt-1">
-                {activeDomainMeta.title}
-              </h2>
-              <p className="text-xs text-slate-500 font-medium mt-0.5">{activeDomainMeta.reports.join(" · ")}</p>
-            </div>
-
-            <div className="text-xs font-bold text-slate-500 flex items-center gap-2">
-              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-              <span>Real-Time Sync</span>
-            </div>
-          </div>
+      {/* MAIN REPORTING CANVAS */}
+      <div className="min-h-[600px]">
+        <div className="flex-1 min-w-0 space-y-3">
 
           {loading ? (
             <div className="bg-white border border-slate-200/90 rounded-2xl p-16 flex flex-col items-center justify-center text-slate-500 space-y-3">
