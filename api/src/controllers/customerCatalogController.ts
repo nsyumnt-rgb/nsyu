@@ -182,6 +182,11 @@ export async function getPortalProducts(req: Request, res: Response) {
       const mrpVal = round2(Number(p.mrp || 0));
       const gstVal = shopDefaultGst > 0 ? round2(Number(p.tax_percent) || shopDefaultGst) : 0;
       const catObj = (p as any).category ? { id: (p as any).category.id, name: (p as any).category.name } : null;
+      const attrs = ((p as any).category_attributes || {}) as Record<string, any>;
+      const boxVal = attrs.box ?? attrs.box_number ?? null;
+      const rackVal = attrs.rack ?? attrs.rack_number ?? null;
+      const companyVal = p.brand ?? attrs.company ?? attrs.brand ?? null;
+      const modelVal = attrs.model ?? null;
 
       return {
         id: p.id,
@@ -190,6 +195,13 @@ export async function getPortalProducts(req: Request, res: Response) {
         sku: p.sku,
         code: p.sku,
         brand: p.brand,
+        company: companyVal,
+        model: modelVal,
+        box_number: boxVal,
+        boxNumber: boxVal,
+        rack_number: rackVal,
+        rackNumber: rackVal,
+        category_attributes: attrs,
         description: p.description,
         spec: p.description,
         sellingPrice: sellingPriceVal,
@@ -308,6 +320,11 @@ export async function getPortalProduct(req: Request, res: Response) {
     const mrpVal = round2(Number(product.mrp || 0));
     const gstVal = shopDefaultGst > 0 ? round2(Number(product.tax_percent) || shopDefaultGst) : 0;
     const catObj = (product as any).category ? { id: (product as any).category.id, name: (product as any).category.name } : null;
+    const attrs = ((product as any).category_attributes || {}) as Record<string, any>;
+    const boxVal = attrs.box ?? attrs.box_number ?? null;
+    const rackVal = attrs.rack ?? attrs.rack_number ?? null;
+    const companyVal = product.brand ?? attrs.company ?? attrs.brand ?? null;
+    const modelVal = attrs.model ?? null;
 
     return res.json({
       success: true,
@@ -319,6 +336,13 @@ export async function getPortalProduct(req: Request, res: Response) {
         code: product.sku,
         barcode: (product as any).barcode || null,
         brand: product.brand,
+        company: companyVal,
+        model: modelVal,
+        box_number: boxVal,
+        boxNumber: boxVal,
+        rack_number: rackVal,
+        rackNumber: rackVal,
+        category_attributes: attrs,
         description: product.description,
         spec: product.description,
         sellingPrice: sellingPriceVal,

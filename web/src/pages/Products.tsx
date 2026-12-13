@@ -1139,11 +1139,14 @@ function ProductsInner() {
         /* 2-Column Grid on Mobile, Scaling to 5-Column on Desktop */
         <div className="grid grid-cols-2 gap-2.5 sm:gap-3.5 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
           {paginatedProducts.map((p) => {
-            const stock = Number(p.stocks?.[0]?.current_stock ?? 0);
+            const stock = Number((p as any).current_stock ?? p.stocks?.[0]?.current_stock ?? 0);
             const coverImg = coverOf(p);
             const isOutOfStock = stock <= 0;
             const isLowStock = stock > 0 && stock <= (Number(p.min_stock ?? 5) || 5);
             const inCart = qtyInPos(p.id);
+            const companyLabel = getProductCompany(p);
+            const boxLabel = getProductBox(p);
+            const rackLabel = getProductRack(p);
 
             return (
               <div
@@ -1167,6 +1170,25 @@ function ProductsInner() {
                     <div className="text-[11px] text-slate-500 mt-0.5 truncate">
                       {[p.sku, p.category?.name].filter(Boolean).join(" · ")}
                     </div>
+                    {(boxLabel || rackLabel || companyLabel) && (
+                      <div className="mt-1 flex flex-wrap gap-1">
+                        {boxLabel && (
+                          <span className="px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-bold">
+                            Box {boxLabel}
+                          </span>
+                        )}
+                        {rackLabel && (
+                          <span className="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-800 border border-indigo-200 text-[10px] font-bold">
+                            Rack {rackLabel}
+                          </span>
+                        )}
+                        {companyLabel && (
+                          <span className="px-1.5 py-0.5 rounded bg-sky-50 text-sky-800 border border-sky-200 text-[10px] font-bold truncate max-w-[120px]">
+                            {companyLabel}
+                          </span>
+                        )}
+                      </div>
+                    )}
                     <div className="mt-1.5 flex items-center justify-between gap-1">
                       <div className="text-[15px] font-extrabold text-slate-900 tabular-nums">
                         ₹{Number(p.selling_price).toLocaleString("en-IN", { maximumFractionDigits: 2 })}
@@ -1227,6 +1249,9 @@ function ProductsInner() {
                 <th className="p-3 cursor-pointer hover:text-emerald-800" onClick={() => handleSort("name")}>Product</th>
                 <th className="p-3 cursor-pointer hover:text-emerald-800" onClick={() => handleSort("sku")}>SKU</th>
                 <th className="p-3 cursor-pointer hover:text-emerald-800" onClick={() => handleSort("category")}>Category</th>
+                <th className="p-3">Company</th>
+                <th className="p-3 text-center">Box</th>
+                <th className="p-3 text-center">Rack</th>
                 <th className="p-3 text-right cursor-pointer hover:text-emerald-800" onClick={() => handleSort("purchase_price")}>Cost</th>
                 <th className="p-3 text-right cursor-pointer hover:text-emerald-800" onClick={() => handleSort("selling_price")}>Selling Price</th>
                 <th className="p-3 text-center cursor-pointer hover:text-emerald-800" onClick={() => handleSort("stock")}>Stock</th>
@@ -1236,9 +1261,12 @@ function ProductsInner() {
             </thead>
             <tbody className="divide-y divide-slate-100">
               {paginatedProducts.map((p) => {
-                const stock = Number(p.stocks?.[0]?.current_stock ?? 0);
+                const stock = Number((p as any).current_stock ?? p.stocks?.[0]?.current_stock ?? 0);
                 const isOutOfStock = stock <= 0;
                 const isLowStock = stock > 0 && stock <= (Number(p.min_stock ?? 5) || 5);
+                const companyLabel = getProductCompany(p);
+                const boxLabel = getProductBox(p);
+                const rackLabel = getProductRack(p);
                 return (
                   <tr key={p.id} className="hover:bg-slate-50 transition">
                     <td className="p-3">
@@ -1269,6 +1297,9 @@ function ProductsInner() {
                     </td>
                     <td className="p-3 font-mono text-slate-500">{p.sku}</td>
                     <td className="p-3 text-slate-600">{p.category?.name || "—"}</td>
+                    <td className="p-3 text-slate-700 font-semibold">{companyLabel || "—"}</td>
+                    <td className="p-3 text-center font-mono font-semibold text-amber-800">{boxLabel || "—"}</td>
+                    <td className="p-3 text-center font-mono font-semibold text-indigo-800">{rackLabel || "—"}</td>
                     <td className="p-3 text-right font-medium text-slate-600">₹{Number(p.purchase_price || 0).toFixed(2)}</td>
                     <td className="p-3 text-right font-black text-slate-900">₹{Number(p.selling_price).toFixed(2)}</td>
                     <td className="p-3 text-center">
@@ -1325,6 +1356,9 @@ function ProductsInner() {
             const isLowStock = stock > 0 && stock <= (Number(p.min_stock ?? 5) || 5);
             const primaryImg = p.images?.find((i) => i.is_primary)?.url || p.images?.[0]?.url;
             const img = primaryImg ? resolveAssetUrl(primaryImg) : null;
+            const companyLabel = getProductCompany(p);
+            const boxLabel = getProductBox(p);
+            const rackLabel = getProductRack(p);
 
             return (
               <div key={p.id} className="mobile-card flex flex-col gap-2.5">
@@ -1341,11 +1375,20 @@ function ProductsInner() {
                     )}
                   </div>
                   <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-1.5 mb-0.5">
+                    <div className="flex flex-wrap items-center gap-1 mb-0.5">
                       <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-slate-100 text-slate-700">
                         {p.category?.name || "General"}
                       </span>
                       <span className="text-[10px] font-mono text-slate-400 truncate">{p.sku}</span>
+                      {companyLabel && (
+                        <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-sky-50 text-sky-800">{companyLabel}</span>
+                      )}
+                      {boxLabel && (
+                        <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-50 text-amber-800">Box {boxLabel}</span>
+                      )}
+                      {rackLabel && (
+                        <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-indigo-50 text-indigo-800">Rack {rackLabel}</span>
+                      )}
                     </div>
                     <button
                       type="button"

@@ -246,6 +246,8 @@ class Product {
     int currentStock = 0;
     if (json['current_stock'] != null) {
       currentStock = int.tryParse(json['current_stock'].toString()) ?? 0;
+    } else if (json['currentStock'] != null) {
+      currentStock = int.tryParse(json['currentStock'].toString()) ?? 0;
     } else if (json['stock'] != null) {
       currentStock = int.tryParse(json['stock'].toString()) ?? 0;
     } else if (json['stocks'] is List && (json['stocks'] as List).isNotEmpty) {

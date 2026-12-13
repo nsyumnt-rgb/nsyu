@@ -890,10 +890,6 @@ class _InventoryScreenState extends State<InventoryScreen> {
                             itemBuilder: (ctx, idx) {
                               final item = filtered[idx];
                               final product = productByCode[item.code];
-                              final boxRack = [
-                                if (item.boxNumber.isNotEmpty) 'B:${item.boxNumber}',
-                                if (item.rackNumber.isNotEmpty) 'R:${item.rackNumber}',
-                              ].join(' ');
                               return ProductGridCard(
                                 topLeft: product == null || product.id == null
                                     ? null
@@ -905,11 +901,12 @@ class _InventoryScreenState extends State<InventoryScreen> {
                                 name: item.name,
                                 spec: ProductGridCard.specLine([
                                   item.code,
-                                  if (boxRack.isNotEmpty) boxRack,
-                                  item.brand,
                                   if (item.model.isNotEmpty) item.model,
                                   'MRG ₹${item.marginAmount.toStringAsFixed(0)}',
                                 ]),
+                                boxNumber: item.boxNumber,
+                                rackNumber: item.rackNumber,
+                                company: item.companies.isNotEmpty ? item.companies.take(2).join(', ') : null,
                                 imageUrl: item.imageUrl,
                                 price: item.slPrice,
                                 stock: item.qty,

@@ -400,6 +400,9 @@ class CustomerPortalService {
   Future<Map<String, dynamic>> getProducts({
     String? search,
     int? categoryId,
+    String? sort,
+    double? minPrice,
+    double? maxPrice,
     int page = 1,
     int limit = 20,
   }) async {
@@ -408,6 +411,9 @@ class CustomerPortalService {
       'limit': limit.toString(),
       if (search != null && search.isNotEmpty) 'search': search,
       if (categoryId != null) 'categoryId': categoryId.toString(),
+      if (sort != null && sort.isNotEmpty) 'sort': sort,
+      if (minPrice != null) 'minPrice': minPrice.toStringAsFixed(0),
+      if (maxPrice != null) 'maxPrice': maxPrice.toStringAsFixed(0),
     };
     final url = Uri.parse('$_portalBaseUrl/catalog/products').replace(queryParameters: qParams);
     final res = await authenticatedGet(url);

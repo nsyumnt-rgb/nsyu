@@ -12,6 +12,7 @@ import 'providers/orders_provider.dart';
 import 'providers/payments_provider.dart';
 import 'providers/settings_provider.dart';
 import 'providers/visibility_provider.dart';
+import 'screens/admin/admin_shell_screen.dart';
 import 'screens/login_screen.dart';
 import 'screens/portal/customer_portal_shell.dart';
 import 'screens/root_shell.dart';
@@ -84,7 +85,13 @@ class _AuthGateState extends State<AuthGate> {
 
     if (auth.isLoggedIn) {
       if (auth.isCustomer) {
-        return const CustomerPortalShell();
+        return CustomerPortalShell(
+          key: ValueKey('customer-${auth.userEmail}-${auth.registeredMobile}'),
+        );
+      }
+
+      if (auth.isSuperAdmin) {
+        return AdminShellScreen(key: ValueKey('admin-${auth.userEmail}'));
       }
 
       // Staff assigned to several shops sign in without a shop: they must
@@ -94,9 +101,9 @@ class _AuthGateState extends State<AuthGate> {
       }
 
       final visibility = context.read<VisibilityProvider>();
-      if (!visibility.loaded) {
+      if (!visibility.loaded || visibility.currentShopId != auth.shopId) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted && !visibility.loaded) {
+          if (mounted) {
             visibility.load(shopId: auth.shopId);
           }
         });
@@ -104,6 +111,16 @@ class _AuthGateState extends State<AuthGate> {
       // Keyed by shop so every screen re-initialises (and reloads its data)
       // after switching shops.
       return RootShell(key: ValueKey('shop-${auth.shopId}'));
+    }
+
+    final visibility = context.read<VisibilityProvider>();
+    if (visibility.loaded) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          context.read<VisibilityProvider>().reset();
+          context.read<CustomerPortalProvider>().reset();
+        }
+      });
     }
 
     return const LoginScreen();

@@ -37,6 +37,13 @@ class ProductGridCard extends StatelessWidget {
   /// Optional small widget over the photo's top-left corner (e.g. "Show in").
   final Widget? topLeft;
 
+  /// Optional badge pills for Shop Products: Box, Rack, Company, and custom stock label (e.g. customer portal "In stock").
+  final String? boxNumber;
+  final String? rackNumber;
+  final String? company;
+  final String? stockLabel;
+  final bool? stockOkOverride;
+
   /// When above 0 the button becomes a "[-] qty [+]" stepper.
   final int cartQty;
   final VoidCallback? onIncrement;
@@ -63,6 +70,11 @@ class ProductGridCard extends StatelessWidget {
     this.isFav,
     this.onToggleFav,
     this.topLeft,
+    this.boxNumber,
+    this.rackNumber,
+    this.company,
+    this.stockLabel,
+    this.stockOkOverride,
     this.cartQty = 0,
     this.onIncrement,
     this.onDecrement,
@@ -106,15 +118,17 @@ class ProductGridCard extends StatelessWidget {
       key: key,
       name: item.desc,
       spec: specLine([
-        if (item.companies.isNotEmpty) item.companies.take(2).join(', '),
+        item.code,
         if (item.models.isNotEmpty) item.models.take(2).join(', '),
-        item.spec,
-        if (item.spec.trim().isEmpty) item.code,
+        if (item.spec.trim().isNotEmpty) item.spec,
         item.category,
       ]),
       imageUrl: item.imageUrl,
       price: priceOverride ?? item.slPrice,
       stock: item.stock,
+      boxNumber: item.boxNumber,
+      rackNumber: item.rackNumber,
+      company: item.companies.isNotEmpty ? item.companies.take(2).join(', ') : null,
       topLeft: autoTopLeft,
       onTap: onTap,
       actionLabel: actionLabel,
@@ -144,15 +158,18 @@ class ProductGridCard extends StatelessWidget {
     return 2;
   }
 
-  /// Card height for the grid (photo is square, details below are fixed).
-  static double extentFor(double cardWidth) => cardWidth + 128;
+  /// Card height for the grid (photo is square, details below fit Stock, Box, Rack, Company + stepper).
+  static double extentFor(double cardWidth) => cardWidth + 186;
 
   @override
   Widget build(BuildContext context) {
-    final low = stock <= 5;
-    final stockText = stock <= 0 ? 'Out' : (low ? 'Low $stock' : '$stock in stock');
+    final low = stockOkOverride != null ? !stockOkOverride! : stock <= 5;
+    final stockText = stockLabel ?? (stock <= 0 ? 'Out' : (low ? 'Low $stock' : '$stock in stock'));
     final stockFg = low ? const Color(0xFFB91C1C) : const Color(0xFF15803D);
     final stockBg = low ? const Color(0xFFFEE2E2) : const Color(0xFFDCFCE7);
+    final hasMetaChips = (boxNumber?.trim().isNotEmpty ?? false) ||
+        (rackNumber?.trim().isNotEmpty ?? false) ||
+        (company?.trim().isNotEmpty ?? false);
 
     return Material(
       color: AppColors.surface,
@@ -229,6 +246,21 @@ class ProductGridCard extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(fontSize: 11, color: AppColors.textSecondary),
                       ),
+                      if (hasMetaChips) ...[
+                        const SizedBox(height: 4),
+                        Wrap(
+                          spacing: 4,
+                          runSpacing: 3,
+                          children: [
+                            if (company != null && company!.trim().isNotEmpty)
+                              _miniPill(company!.trim(), const Color(0xFF0369A1), const Color(0xFFE0F2FE)),
+                            if (boxNumber != null && boxNumber!.trim().isNotEmpty)
+                              _miniPill('Box ${boxNumber!.trim()}', const Color(0xFF92400E), const Color(0xFFFEF3C7)),
+                            if (rackNumber != null && rackNumber!.trim().isNotEmpty)
+                              _miniPill('Rack ${rackNumber!.trim()}', const Color(0xFF3730A3), const Color(0xFFE0E7FF)),
+                          ],
+                        ),
+                      ],
                       const Spacer(),
                       Row(
                         children: [
@@ -358,6 +390,18 @@ class ProductGridCard extends StatelessWidget {
       ),
     );
   }
+
+  Widget _miniPill(String text, Color fg, Color bg) => Container(
+        margin: const EdgeInsets.only(right: 4),
+        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
+        decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(5)),
+        child: Text(
+          text,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w800, color: fg),
+        ),
+      );
 
   Widget _placeholder() {
     final t = name.trim();

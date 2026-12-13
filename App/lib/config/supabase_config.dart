@@ -175,9 +175,13 @@ class SupabaseConfig {
   static Future<void> clearAuth() async {
     _authToken = null;
     _refreshToken = null;
+    _ownerId = 1;
+    _shopId = 1;
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(_prefTokenKey);
     await prefs.remove(_prefRefreshTokenKey);
+    await prefs.remove(_prefOwnerIdKey);
+    await prefs.remove(_prefShopIdKey);
   }
 }
 

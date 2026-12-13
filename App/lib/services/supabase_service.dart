@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
 import '../config/supabase_config.dart';
 import '../models/app_settings.dart';
 import '../models/customer.dart';
@@ -18,6 +19,8 @@ class SupabaseService {
   static final SupabaseService _instance = SupabaseService._internal();
   factory SupabaseService() => _instance;
   SupabaseService._internal();
+
+  String? lastAuthError;
 
   Map<String, String> get _headers {
     final map = <String, String>{
@@ -71,25 +74,41 @@ class SupabaseService {
       return _renewSession();
     }
 
+    lastAuthError = null;
     try {
       final url = Uri.parse('${SupabaseConfig.apiUrl}/auth/login');
       final res = await http.post(
         url,
         headers: {'Content-Type': 'application/json'},
         body: jsonEncode({'email': mobile!.trim(), 'password': password!.trim()}),
-      );
+      ).timeout(const Duration(seconds: 20));
 
-      if (res.statusCode == 200) {
-        final data = jsonDecode(res.body);
-        final token = data['data']?['accessToken'] ?? data['token'];
+      Map<String, dynamic>? body;
+      try {
+        body = jsonDecode(res.body) as Map<String, dynamic>?;
+      } catch (_) {}
+
+      if (res.statusCode == 200 && body != null) {
+        final dataObj = body['data'] as Map<String, dynamic>?;
+        final token = dataObj?['accessToken'] ?? body['token'];
         if (token != null) {
-          await SupabaseConfig.updateConfig(authToken: token.toString());
-          await SupabaseConfig.setRefreshToken(data['data']?['refreshToken']?.toString());
+          final shopId = int.tryParse('${dataObj?['shop']?['id'] ?? ''}');
+          final ownerId = int.tryParse('${dataObj?['owner']?['id'] ?? ''}');
+          await SupabaseConfig.updateConfig(
+            authToken: token.toString(),
+            shopId: shopId,
+            ownerId: ownerId,
+          );
+          await SupabaseConfig.setRefreshToken(dataObj?['refreshToken']?.toString());
           return token.toString();
         }
       }
+      lastAuthError = body?['message']?.toString() ??
+          body?['error']?.toString() ??
+          'Login failed (HTTP ${res.statusCode}).';
     } catch (e) {
       debugPrint('Login request failed: $e');
+      lastAuthError = 'Unable to reach server. Please check your connection.';
     }
     return null;
   }
@@ -104,7 +123,7 @@ class SupabaseService {
         Uri.parse('${SupabaseConfig.apiUrl}/auth/refresh'),
         headers: {'Content-Type': 'application/json'},
         body: jsonEncode({'refreshToken': refresh}),
-      );
+      ).timeout(const Duration(seconds: 15));
       if (res.statusCode != 200) {
         if (res.statusCode == 401) await SupabaseConfig.clearAuth();
         return null;
@@ -113,11 +132,17 @@ class SupabaseService {
       if (token == null) return null;
       await SupabaseConfig.updateConfig(authToken: token);
 
+      final prefs = await SharedPreferences.getInstance();
+      final isSuperAdmin = prefs.getBool('nsyu_is_super_admin') ?? false;
+      if (isSuperAdmin || SupabaseConfig.shopId <= 0) {
+        return token;
+      }
+
       final switchRes = await http.post(
         Uri.parse('${SupabaseConfig.apiUrl}/shops/switch'),
         headers: {'Content-Type': 'application/json', 'Authorization': 'Bearer $token'},
         body: jsonEncode({'shopId': SupabaseConfig.shopId}),
-      );
+      ).timeout(const Duration(seconds: 15));
       if (switchRes.statusCode == 200) {
         final shopToken = jsonDecode(switchRes.body)['data']?['accessToken']?.toString();
         if (shopToken != null) {
@@ -158,9 +183,17 @@ class SupabaseService {
     );
     final data = jsonDecode(res.body) as Map<String, dynamic>;
     if (res.statusCode >= 200 && res.statusCode < 300) {
-      final token = data['data']?['accessToken'];
+      final dataObj = data['data'] as Map<String, dynamic>?;
+      final token = dataObj?['accessToken'];
       if (token != null) {
-        await SupabaseConfig.updateConfig(authToken: token.toString());
+        final shopId = int.tryParse('${dataObj?['shop']?['id'] ?? ''}');
+        final ownerId = int.tryParse('${dataObj?['owner']?['id'] ?? ''}');
+        await SupabaseConfig.updateConfig(
+          authToken: token.toString(),
+          shopId: shopId,
+          ownerId: ownerId,
+        );
+        await SupabaseConfig.setRefreshToken(dataObj?['refreshToken']?.toString());
       }
       return data;
     }

@@ -37,18 +37,33 @@ class _PortalOrdersScreenState extends State<PortalOrdersScreen> {
     }
   }
 
+  String _resolvedOrderStatus(Map<String, dynamic> ord) {
+    final raw = (ord['order_status'] ?? ord['status'] ?? 'pending').toString().trim();
+    return raw.isEmpty ? 'pending' : raw;
+  }
+
   List<Map<String, dynamic>> _getFilteredOrders(List<Map<String, dynamic>> orders) {
     if (_statusFilter == 'all') return orders;
     return orders.where((ord) {
-      final s = (ord['status']?.toString() ?? '').toLowerCase();
+      final s = _resolvedOrderStatus(ord).toLowerCase();
       if (_statusFilter == 'pending') {
-        return s == 'pending';
+        return s == 'pending' || s == 'draft';
       } else if (_statusFilter == 'processing') {
-        return s == 'processing' || s == 'confirmed' || s == 'ready' || s == 'shipped';
+        return s == 'processing' ||
+            s == 'confirmed' ||
+            s == 'ready' ||
+            s == 'ready_for_pickup' ||
+            s == 'dispatched' ||
+            s == 'shipped' ||
+            s == 'on_hold';
       } else if (_statusFilter == 'completed') {
-        return s == 'completed' || s == 'delivered' || s == 'billed' || s == 'converted_to_bill' || ord['converted_sale_id'] != null;
+        return s == 'completed' ||
+            s == 'delivered' ||
+            s == 'billed' ||
+            s == 'converted_to_bill' ||
+            ord['converted_sale_id'] != null;
       } else if (_statusFilter == 'cancelled') {
-        return s == 'cancelled' || s == 'rejected';
+        return s == 'cancelled' || s == 'rejected' || s == 'returned';
       }
       return true;
     }).toList();
@@ -64,16 +79,29 @@ class _PortalOrdersScreenState extends State<PortalOrdersScreen> {
 
   StatusChipVariant _getStatusVariant(String status) {
     final s = status.toLowerCase();
-    if (s == 'pending') return StatusChipVariant.warning;
-    if (s == 'confirmed' || s == 'processing' || s == 'ready' || s == 'shipped') {
+    if (s == 'pending' || s == 'draft' || s == 'on_hold') return StatusChipVariant.warning;
+    if (s == 'confirmed' ||
+        s == 'processing' ||
+        s == 'ready' ||
+        s == 'ready_for_pickup' ||
+        s == 'dispatched' ||
+        s == 'shipped') {
       return StatusChipVariant.info;
     }
     if (s == 'delivered' || s == 'completed' || s == 'billed') {
       return StatusChipVariant.success;
     }
-    if (s == 'cancelled' || s == 'rejected') {
+    if (s == 'cancelled' || s == 'rejected' || s == 'returned') {
       return StatusChipVariant.danger;
     }
+    return StatusChipVariant.neutral;
+  }
+
+  StatusChipVariant _getPaymentVariant(String payStatus) {
+    final s = payStatus.toLowerCase();
+    if (s == 'paid' || s == 'overpaid') return StatusChipVariant.success;
+    if (s.contains('partial') || s.contains('refund_pending')) return StatusChipVariant.warning;
+    if (s == 'unpaid' || s == 'failed' || s == 'refunded') return StatusChipVariant.danger;
     return StatusChipVariant.neutral;
   }
 
@@ -193,7 +221,8 @@ class _PortalOrdersScreenState extends State<PortalOrdersScreen> {
                             final ord = filteredOrders[idx];
                             final id = parseInt(ord['id']);
                             final orderNum = formatOrderNumber(ord['order_number']?.toString() ?? id);
-                            final status = ord['status']?.toString() ?? 'pending';
+                            final status = _resolvedOrderStatus(ord);
+                            final payStatus = (ord['payment_status'] ?? '').toString().trim();
                             final total = parseDouble(ord['total_amount']);
                             final dt = ord['createdAt']?.toString() ?? ord['order_date']?.toString();
                             final dateStr = formatDateSafe(dt, 'dd MMM yyyy, hh:mm a');
@@ -255,20 +284,25 @@ class _PortalOrdersScreenState extends State<PortalOrdersScreen> {
                                           ),
                                         ],
                                       ),
-                                      Row(
-                                        mainAxisSize: MainAxisSize.min,
+                                      Wrap(
+                                        spacing: 6,
+                                        runSpacing: 4,
+                                        crossAxisAlignment: WrapCrossAlignment.center,
                                         children: [
                                           StatusChip(
-                                            label: status.toUpperCase(),
+                                            label: status.replaceAll('_', ' ').toUpperCase(),
                                             variant: _getStatusVariant(status),
                                           ),
-                                          if (isBilled) ...[
-                                            const SizedBox(width: 6),
+                                          if (payStatus.isNotEmpty)
+                                            StatusChip(
+                                              label: payStatus.replaceAll('_', ' ').toUpperCase(),
+                                              variant: _getPaymentVariant(payStatus),
+                                            ),
+                                          if (isBilled && status.toLowerCase() != 'billed')
                                             const StatusChip(
                                               label: 'BILLED',
                                               variant: StatusChipVariant.success,
                                             ),
-                                          ],
                                         ],
                                       ),
                                     ],

@@ -115,6 +115,15 @@ class VisibilityProvider extends ChangeNotifier {
     return false;
   }
 
+  void reset() {
+    _settings = VisibilitySettings.defaults();
+    _loaded = false;
+    _saving = false;
+    _error = null;
+    _currentShopId = 1;
+    notifyListeners();
+  }
+
   // =========================================================================
   // EFFECTIVE VISIBILITY RULES:
   // Effective Visibility = Owner/Shop Visibility Setting AND User Permission

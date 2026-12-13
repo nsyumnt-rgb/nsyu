@@ -219,5 +219,21 @@ class CustomerPortalProvider extends ChangeNotifier {
     }
     return 0;
   }
+
+  void reset() {
+    _customer = null;
+    _cart = null;
+    _dashboardData = null;
+    _orders = [];
+    _bills = [];
+    _payments = [];
+    _ledgerSummary = null;
+    _ledgerEntries = [];
+    _unreadNotifications = 0;
+    _loading = false;
+    _error = null;
+    _selectedTabIndex = 0;
+    notifyListeners();
+  }
 }
 

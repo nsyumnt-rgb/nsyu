@@ -85,13 +85,17 @@ class _PortalOrderDetailScreenState extends State<PortalOrderDetailScreen> {
   int _getStatusStepIndex(String status) {
     final s = status.toLowerCase();
     switch (s) {
+      case 'draft':
       case 'pending':
+      case 'on_hold':
         return 0;
       case 'confirmed':
         return 1;
       case 'processing':
         return 2;
       case 'ready':
+      case 'ready_for_pickup':
+      case 'dispatched':
       case 'shipped':
         return 3;
       case 'completed':
@@ -165,7 +169,8 @@ class _PortalOrderDetailScreenState extends State<PortalOrderDetailScreen> {
     }
 
     final orderNum = _order!['order_number']?.toString() ?? '${widget.orderId}';
-    final status = _order!['status']?.toString() ?? 'pending';
+    final status = (_order!['order_status'] ?? _order!['status'] ?? 'pending').toString();
+    final payStatus = (_order!['payment_status'] ?? '').toString().trim();
     final total = parseDouble(_order!['total_amount']);
     final subtotal = parseDouble(_order!['subtotal'] ?? total);
     final discount = parseDouble(_order!['discount_amount'] ?? _order!['discount']);
@@ -179,7 +184,9 @@ class _PortalOrderDetailScreenState extends State<PortalOrderDetailScreen> {
 
     const workflowSteps = ['Pending', 'Confirmed', 'Processing', 'Ready', 'Completed'];
     final currentStepIdx = _getStatusStepIndex(status);
-    final isCancelled = status.toLowerCase() == 'cancelled' || status.toLowerCase() == 'rejected';
+    final isCancelled = status.toLowerCase() == 'cancelled' ||
+        status.toLowerCase() == 'rejected' ||
+        status.toLowerCase() == 'returned';
 
     return Scaffold(
       backgroundColor: AppColors.bg,
@@ -527,6 +534,31 @@ class _PortalOrderDetailScreenState extends State<PortalOrderDetailScreen> {
                           _buildSummaryLine('Discount', -discount, color: AppColors.success),
                         if (tax > 0)
                           _buildSummaryLine('GST Tax', tax),
+                        if (payStatus.isNotEmpty)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 6),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                const Text(
+                                  'Payment Status',
+                                  style: TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w500,
+                                    color: AppColors.textSecondary,
+                                  ),
+                                ),
+                                Text(
+                                  payStatus.replaceAll('_', ' ').toUpperCase(),
+                                  style: const TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: AppColors.navy900,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
                         const Divider(height: 20, color: AppColors.border),
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,

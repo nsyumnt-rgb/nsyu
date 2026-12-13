@@ -10,6 +10,7 @@ class AuthProvider extends ChangeNotifier {
   static const _mobileKey = 'nsyu_owner_mobile';
   static const _loggedInKey = 'nsyu_logged_in';
   static const _isCustomerKey = 'nsyu_is_customer';
+  static const _isSuperAdminKey = 'nsyu_is_super_admin';
   static const _userNameKey = 'nsyu_user_name';
   static const _userEmailKey = 'nsyu_user_email';
   static const _roleNameKey = 'nsyu_role_name';
@@ -24,7 +25,9 @@ class AuthProvider extends ChangeNotifier {
   String? _registeredMobile;
   bool _isLoggedIn = false;
   bool _isCustomer = false;
+  bool _isSuperAdmin = false;
   bool loaded = false;
+  Map<String, dynamic>? _sellerApproval;
 
   String _userName = '';
   String _userEmail = '';
@@ -61,6 +64,8 @@ class AuthProvider extends ChangeNotifier {
   String? get registeredMobile => _registeredMobile;
   bool get isLoggedIn => _isLoggedIn;
   bool get isCustomer => _isCustomer;
+  bool get isSuperAdmin => _isSuperAdmin;
+  Map<String, dynamic>? get sellerApproval => _sellerApproval;
   bool get hasAccount => _registeredMobile != null && _registeredMobile!.isNotEmpty;
   String get userName => _userName;
   String get userEmail => _userEmail;
@@ -74,7 +79,8 @@ class AuthProvider extends ChangeNotifier {
   String get shopEmail => _shopEmail;
   String get shopLogo => _shopLogo;
   String? get lastError => _lastError;
-  bool get isOwner => _accountType == 'owner' || _roleName.toLowerCase() == 'owner';
+  bool get isOwner =>
+      _isSuperAdmin || _accountType == 'owner' || _roleName.toLowerCase() == 'owner';
   /// Whether this user may open a section (dashboard, billing, products, …).
   /// Unknown sections stay visible so older servers keep working.
   bool canView(String module) => _moduleView[module] ?? true;
@@ -88,7 +94,7 @@ class AuthProvider extends ChangeNotifier {
   bool get isStaff => _accountType == 'employee';
   List<int> get assignedShopIds => List.unmodifiable(_assignedShopIds);
   bool get hasMultipleShops => isStaff && _assignedShopIds.length > 1;
-  bool get needsShopPick => _isLoggedIn && !_isCustomer && _needsShopPick;
+  bool get needsShopPick => _isLoggedIn && !_isCustomer && !_isSuperAdmin && _needsShopPick;
 
   BusinessProfile get currentProfile => BusinessProfile(
         businessName: _shopName.isNotEmpty ? _shopName : 'NSYU Traders',
@@ -114,6 +120,8 @@ class AuthProvider extends ChangeNotifier {
 
     _isLoggedIn = prefs.getBool(_loggedInKey) ?? false;
     _isCustomer = prefs.getBool(_isCustomerKey) ?? false;
+    _isSuperAdmin = prefs.getBool(_isSuperAdminKey) ?? false;
+    _shopId = SupabaseConfig.shopId;
     _userName = prefs.getString(_userNameKey) ?? '';
     _userEmail = prefs.getString(_userEmailKey) ?? '';
     _roleName = prefs.getString(_roleNameKey) ?? 'Owner';
@@ -143,6 +151,9 @@ class AuthProvider extends ChangeNotifier {
       if (me != null) {
         _accountType = me['accountType']?.toString() ?? 'owner';
         _roleName = me['roleName']?.toString() ?? (isOwner ? 'Owner' : 'Staff');
+        _isSuperAdmin = me['isSuperAdmin'] == true ||
+            _accountType == 'super_admin' ||
+            _roleName.toLowerCase() == 'super_admin';
         _assignedShopIds = me['assignedShopIds'] is List
             ? (me['assignedShopIds'] as List)
                 .map((e) => int.tryParse(e.toString()))
@@ -165,13 +176,36 @@ class AuthProvider extends ChangeNotifier {
         _platformAnnouncement = me['platformAnnouncement']?.toString() ?? '';
 
         final actor = me['owner'] ?? me['employee'];
+        int? actorOwnerId;
         if (actor is Map) {
+          actorOwnerId = int.tryParse('${actor['id'] ?? ''}');
           if (actor['name'] != null) _userName = actor['name'].toString();
           if (actor['email'] != null) _userEmail = actor['email'].toString();
           if (actor['phone'] != null && actor['phone'].toString().isNotEmpty) {
             _registeredMobile = actor['phone'].toString();
           }
         }
+
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setBool(_isSuperAdminKey, _isSuperAdmin);
+
+        if (_isSuperAdmin) {
+          _needsShopPick = false;
+          _sellerApproval = null;
+          _shopId = 0;
+          await SupabaseConfig.updateConfig(ownerId: actorOwnerId ?? 0, shopId: 0);
+          await prefs.setString(_userNameKey, _userName);
+          await prefs.setString(_userEmailKey, _userEmail);
+          await prefs.setString(_roleNameKey, _roleName);
+          await prefs.setString(_accountTypeKey, _accountType);
+          _loadingProfile = false;
+          notifyListeners();
+          return;
+        }
+
+        _sellerApproval = me['sellerApproval'] is Map
+            ? Map<String, dynamic>.from(me['sellerApproval'] as Map)
+            : null;
 
         final meShopId = me['shopId'] is int ? me['shopId'] as int : int.tryParse('${me['shopId']}');
         if (isStaff && meShopId == null) {
@@ -183,21 +217,26 @@ class AuthProvider extends ChangeNotifier {
           return;
         }
         _needsShopPick = false;
-        _shopId = meShopId ?? SupabaseConfig.shopId;
-
-        // Fetch current shop details
-        final shop = await SupabaseService().fetchShopDetails(_shopId);
-        if (shop != null) {
-          _shopName = shop['name']?.toString() ?? _shopName;
-          _shopCode = shop['code']?.toString() ?? _shopCode;
-          _shopAddress = shop['address']?.toString() ?? _shopAddress;
-          _shopPhone = shop['phone']?.toString() ?? _shopPhone;
-          _shopEmail = shop['email']?.toString() ?? _shopEmail;
-          _shopLogo = shop['logo']?.toString() ?? _shopLogo;
+        if (meShopId != null) {
+          _shopId = meShopId;
+          await SupabaseConfig.updateConfig(shopId: _shopId, ownerId: actorOwnerId);
+          // Fetch current shop details
+          final shop = await SupabaseService().fetchShopDetails(_shopId);
+          if (shop != null) {
+            _shopName = shop['name']?.toString() ?? _shopName;
+            _shopCode = shop['code']?.toString() ?? _shopCode;
+            _shopAddress = shop['address']?.toString() ?? _shopAddress;
+            _shopPhone = shop['phone']?.toString() ?? _shopPhone;
+            _shopEmail = shop['email']?.toString() ?? _shopEmail;
+            _shopLogo = shop['logo']?.toString() ?? _shopLogo;
+          }
+        } else {
+          if (actorOwnerId != null) {
+            await SupabaseConfig.updateConfig(ownerId: actorOwnerId);
+          }
         }
 
         // Persist to SharedPreferences for fast subsequent offline startups
-        final prefs = await SharedPreferences.getInstance();
         await prefs.setString(_userNameKey, _userName);
         await prefs.setString(_userEmailKey, _userEmail);
         await prefs.setString(_roleNameKey, _roleName);
@@ -433,15 +472,19 @@ class AuthProvider extends ChangeNotifier {
         final prefs = await SharedPreferences.getInstance();
         _isLoggedIn = true;
         _isCustomer = false;
+        _isSuperAdmin = false;
+        _sellerApproval = null;
         _userEmail = trimmed;
         await prefs.setString(_userEmailKey, _userEmail);
         await prefs.setBool(_loggedInKey, true);
         await prefs.setBool(_isCustomerKey, false);
+        await prefs.setBool(_isSuperAdminKey, false);
         await refreshProfile();
         notifyListeners();
         return true;
       }
-      _lastError = 'Invalid email/username or password.';
+      _lastError = SupabaseService().lastAuthError ?? 'Invalid email/username or password.';
+      notifyListeners();
       return false;
     } catch (e) {
       _lastError = e.toString().replaceAll('Exception: ', '');
@@ -528,8 +571,13 @@ class AuthProvider extends ChangeNotifier {
     final prefs = await SharedPreferences.getInstance();
     _isLoggedIn = false;
     _isCustomer = false;
+    _isSuperAdmin = false;
+    _sellerApproval = null;
     await prefs.setBool(_loggedInKey, false);
     await prefs.remove(_isCustomerKey);
+    await prefs.remove(_isSuperAdminKey);
+    await prefs.remove(_roleNameKey);
+    await prefs.remove(_accountTypeKey);
     await prefs.remove(_userNameKey);
     await prefs.remove(_userEmailKey);
     await prefs.remove(_shopNameKey);
@@ -549,6 +597,7 @@ class AuthProvider extends ChangeNotifier {
     _platformAnnouncement = '';
     _accountType = 'owner';
     _roleName = 'Owner';
+    _shopId = 1;
     _userName = '';
     _userEmail = '';
     _shopName = '';
