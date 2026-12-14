@@ -617,10 +617,33 @@ export async function selfRegisterCustomer(req: Request, res: Response) {
       await customer.save();
     }
 
-    // Check if account already exists
+    // Check if account already exists for this customer + shop (or duplicate email in same shop)
     const existingAccount = await CustomerAccount.findOne({
       where: { customer_id: customer.id, shop_id: shop.id },
     });
+
+    if (existingAccount && existingAccount.status === "active") {
+      return res.status(409).json({
+        success: false,
+        message: "An active portal account already exists for this phone number. Please log in or reset your password.",
+      });
+    }
+
+    if (cleanEmail) {
+      const emailTaken = await CustomerAccount.findOne({
+        where: {
+          shop_id: shop.id,
+          email: cleanEmail,
+          status: "active",
+        },
+      });
+      if (emailTaken && (!existingAccount || emailTaken.id !== existingAccount.id)) {
+        return res.status(409).json({
+          success: false,
+          message: "An active portal account already exists with this email. Please log in instead.",
+        });
+      }
+    }
 
     const hashedPassword = password && String(password).trim().length >= 6
       ? await bcrypt.hash(String(password).trim(), 10)
@@ -629,22 +652,10 @@ export async function selfRegisterCustomer(req: Request, res: Response) {
     let targetAccount = existingAccount;
 
     if (existingAccount) {
-      if (existingAccount.status === "active") {
-        if (!hashedPassword) {
-          return res.status(400).json({
-            success: false,
-            message: "An active portal account already exists for this phone. Please log in directly.",
-          });
-        }
-        existingAccount.password_hash = hashedPassword;
-        if (cleanEmail) existingAccount.email = cleanEmail;
-        await existingAccount.save();
-      } else {
-        existingAccount.status = "active";
-        if (hashedPassword) existingAccount.password_hash = hashedPassword;
-        if (cleanEmail) existingAccount.email = cleanEmail;
-        await existingAccount.save();
-      }
+      existingAccount.status = "active";
+      if (hashedPassword) existingAccount.password_hash = hashedPassword;
+      if (cleanEmail) existingAccount.email = cleanEmail;
+      await existingAccount.save();
     } else {
       targetAccount = await CustomerAccount.create({
         customer_id: customer.id,

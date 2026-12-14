@@ -96,15 +96,83 @@ class _PortalOrderDetailScreenState extends State<PortalOrderDetailScreen> {
       case 'ready':
       case 'ready_for_pickup':
       case 'dispatched':
-      case 'shipped':
         return 3;
+      case 'shipped':
+        return 4;
       case 'completed':
       case 'delivered':
       case 'billed':
-        return 4;
+        return 5;
       default:
         return 0;
     }
+  }
+
+  Future<void> _showPayNowDialog(double dueAmount) async {
+    String method = 'upi';
+    final refCtrl = TextEditingController();
+    bool paying = false;
+
+    await showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setD) => AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          title: const Text('Complete Order Payment', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17)),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text('Payable Amount: ₹${dueAmount.toStringAsFixed(2)}', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15, color: AppColors.brand700)),
+              const SizedBox(height: 12),
+              DropdownButtonFormField<String>(
+                initialValue: method,
+                decoration: const InputDecoration(labelText: 'Payment Method', isDense: true),
+                items: const [
+                  DropdownMenuItem(value: 'upi', child: Text('UPI (GPay / PhonePe / Paytm)')),
+                  DropdownMenuItem(value: 'card', child: Text('Debit / Credit Card')),
+                  DropdownMenuItem(value: 'bank_transfer', child: Text('Bank Transfer')),
+                  DropdownMenuItem(value: 'online', child: Text('Online Payment Gateway')),
+                ],
+                onChanged: (v) => setD(() => method = v ?? 'upi'),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: refCtrl,
+                decoration: const InputDecoration(labelText: 'Reference / UTR Number (Optional)', isDense: true),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+            FilledButton(
+              onPressed: paying
+                  ? null
+                  : () async {
+                      setD(() => paying = true);
+                      try {
+                        await _service.payOrder(
+                          widget.orderId,
+                          amount: dueAmount,
+                          paymentMethod: method,
+                          reference: refCtrl.text.trim().isNotEmpty ? refCtrl.text.trim() : null,
+                        );
+                        if (ctx.mounted) Navigator.pop(ctx);
+                        if (mounted) {
+                          showAppSnackBar(context, 'Payment recorded successfully!');
+                          await _fetchOrder();
+                        }
+                      } catch (e) {
+                        setD(() => paying = false);
+                        if (mounted) showAppSnackBar(context, '$e', isError: true);
+                      }
+                    },
+              child: Text(paying ? 'Processing...' : 'Confirm Payment'),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   @override
@@ -182,8 +250,9 @@ class _PortalOrderDetailScreenState extends State<PortalOrderDetailScreen> {
     final shippingAddress = _order!['shipping_address']?.toString() ?? _order!['customer']?['address']?.toString();
     final cancelReason = _order!['rejection_reason']?.toString() ?? _order!['notes']?.toString();
 
-    const workflowSteps = ['Pending', 'Confirmed', 'Processing', 'Ready', 'Completed'];
+    const workflowSteps = ['Placed', 'Confirmed', 'Packing', 'Ready', 'Shipped', 'Delivered'];
     final currentStepIdx = _getStatusStepIndex(status);
+    final dueAmt = parseDouble(_order!['due_amount']);
     final isCancelled = status.toLowerCase() == 'cancelled' ||
         status.toLowerCase() == 'rejected' ||
         status.toLowerCase() == 'returned';
@@ -587,6 +656,15 @@ class _PortalOrderDetailScreenState extends State<PortalOrderDetailScreen> {
             ),
 
             const SizedBox(height: 20),
+
+            if (!isCancelled && dueAmt > 0) ...[
+              PrimaryButton(
+                label: 'Pay Now · ₹${dueAmt.toStringAsFixed(0)}',
+                icon: Icons.payment_rounded,
+                onPressed: () => _showPayNowDialog(dueAmt),
+              ),
+              const SizedBox(height: 10),
+            ],
 
             // ── 5. Cancel Action if Pending ──
             if (status.toLowerCase() == 'pending')

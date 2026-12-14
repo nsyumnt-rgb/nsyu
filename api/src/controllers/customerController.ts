@@ -2,7 +2,7 @@ import { Request, Response } from "express";
 import { onCustomerRegistered } from "../utils/messaging/hooks";
 import { Op } from "sequelize";
 import bcrypt from "bcryptjs";
-import { Customer, Sale, CustomerLedger, CustomerAccount, CustomerRefreshToken, Shop, Notification } from "../models";
+import { Customer, CustomerWishlist, Product, Sale, CustomerLedger, CustomerAccount, CustomerRefreshToken, Shop, Notification } from "../models";
 import { logAudit } from "../utils/audit";
 import { syncCustomerToSupabaseAuth, updateSupabaseAuthPassword } from "../utils/supabaseAuth";
 import { sendOutstandingReminderEmail } from "../utils/mailer";
@@ -200,6 +200,13 @@ export async function getCustomer(req: Request, res: Response) {
         as: "ledgerEntries",
         limit: 20,
         order: [["created_at", "DESC"]],
+      },
+      {
+        model: CustomerWishlist,
+        as: "wishlistItems",
+        include: [{ model: Product, as: "product", attributes: ["id", "name", "sku", "selling_price", "brand"] }],
+        limit: 25,
+        order: [["id", "DESC"]],
       },
     ],
   });

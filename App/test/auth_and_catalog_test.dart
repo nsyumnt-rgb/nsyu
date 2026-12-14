@@ -8,6 +8,8 @@ import 'package:nsyu_catalog_app/providers/auth_provider.dart';
 import 'package:nsyu_catalog_app/providers/customer_portal_provider.dart';
 import 'package:nsyu_catalog_app/providers/visibility_provider.dart';
 import 'package:nsyu_catalog_app/screens/admin/admin_shell_screen.dart';
+import 'package:nsyu_catalog_app/screens/portal/customer_portal_shell.dart';
+import 'package:nsyu_catalog_app/screens/portal/portal_order_confirmation_screen.dart';
 import 'package:nsyu_catalog_app/screens/portal/portal_orders_screen.dart';
 import 'package:nsyu_catalog_app/widgets/product_grid_card.dart';
 
@@ -190,5 +192,60 @@ void main() {
     expect(find.text('Shops'), findsOneWidget);
     expect(find.text('Categories'), findsOneWidget);
     expect(find.text('Owners'), findsOneWidget);
+  });
+
+  testWidgets('CustomerPortalShell displays the 5 required navigation destinations', (tester) async {
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider<AuthProvider>.value(value: _FakeAuthProvider(fakeIsCustomer: true)),
+          ChangeNotifierProvider<CustomerPortalProvider>.value(value: _FakePortalProvider([])),
+          ChangeNotifierProvider(create: (_) => VisibilityProvider()),
+        ],
+        child: const MaterialApp(home: CustomerPortalShell()),
+      ),
+    );
+    await tester.pump();
+
+    final navBar = find.byType(NavigationBar);
+    expect(navBar, findsOneWidget);
+    expect(find.descendant(of: navBar, matching: find.text('Home')), findsOneWidget);
+    expect(find.descendant(of: navBar, matching: find.text('Categories')), findsOneWidget);
+    expect(find.descendant(of: navBar, matching: find.text('My Orders')), findsOneWidget);
+    expect(find.descendant(of: navBar, matching: find.text('Wishlist')), findsOneWidget);
+    expect(find.descendant(of: navBar, matching: find.text('Account')), findsOneWidget);
+  });
+
+  testWidgets('PortalOrderConfirmationScreen renders order number, payment status, and CTAs', (tester) async {
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider<AuthProvider>.value(value: _FakeAuthProvider(fakeIsCustomer: true)),
+          ChangeNotifierProvider<CustomerPortalProvider>.value(value: _FakePortalProvider([])),
+        ],
+        child: const MaterialApp(
+          home: PortalOrderConfirmationScreen(
+            order: {
+              'id': 77,
+              'order_number': 'O261214001',
+              'total_amount': 840,
+              'payment_status': 'Paid',
+              'order_type': 'Delivery',
+              'shipping_address': '42B Green Park, Jaipur',
+              'order_date': '2026-12-14T09:00:00.000Z',
+            },
+            deliveryCharge: 40,
+            couponDiscount: 50,
+            couponCode: 'SAVE50',
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.text('Order Confirmed!'), findsOneWidget);
+    expect(find.text('PAID'), findsOneWidget);
+    expect(find.text('View Order Details & Track'), findsOneWidget);
+    expect(find.text('Continue Shopping'), findsOneWidget);
   });
 }

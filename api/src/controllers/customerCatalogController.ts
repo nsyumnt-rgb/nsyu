@@ -1,7 +1,7 @@
 import { Request, Response } from "express";
 import { marketplaceVisibleWhere } from "../utils/productVisibility";
 import { Op, col, fn, literal } from "sequelize";
-import { Product, ProductStock, Category, ProductImage, ShopPortalSettings, Shop } from "../models";
+import { Product, ProductStock, Category, Subcategory, ProductImage, ShopPortalSettings, Shop } from "../models";
 import { orderedImagesInclude } from "../utils/productImageOrder";
 
 function round2(n: number): number {
@@ -15,16 +15,41 @@ function round2(n: number): number {
 export async function getPortalCategories(req: Request, res: Response) {
   try {
     const ownerId = req.customer!.ownerId;
-    const categories = await Category.findAll({
-      where: { owner_id: ownerId },
-      order: [["name", "ASC"]],
-    });
+    const [categories, subCountRows, countRows] = await Promise.all([
+      Category.findAll({
+        where: { owner_id: ownerId, status: "active" },
+        include: [
+          {
+            model: Subcategory,
+            as: "subcategories",
+            where: { status: "active" },
+            required: false,
+            attributes: ["id", "name", "image_url", "status"],
+          },
+        ],
+        order: [["name", "ASC"]],
+      }),
+      Product.findAll({
+        where: { owner_id: ownerId, status: "active", ...marketplaceVisibleWhere() },
+        attributes: ["subcategory_id", [fn("COUNT", col("id")), "n"]],
+        group: ["subcategory_id"],
+        raw: true,
+      }) as Promise<any[]>,
+      Product.findAll({
+        where: { owner_id: ownerId, status: "active", ...marketplaceVisibleWhere() },
+        attributes: ["category_id", [fn("COUNT", col("id")), "n"]],
+        group: ["category_id"],
+        raw: true,
+      }) as Promise<any[]>,
+    ]);
 
-    // Storefront tile image: the photo of the newest active product in each category that has one.
-    // Real catalog data only — categories without any product photo return imageUrl: null.
     const imageByCategory = new Map<number, string | null>();
     await Promise.all(
-      categories.map(async (c) => {
+      categories.map(async (c: any) => {
+        if (c.image_url) {
+          imageByCategory.set(c.id, c.image_url);
+          return;
+        }
         try {
           const p = await Product.findOne({
             where: { owner_id: ownerId, category_id: c.id, status: "active", ...marketplaceVisibleWhere() },
@@ -40,22 +65,28 @@ export async function getPortalCategories(req: Request, res: Response) {
       })
     );
 
-    // Active products per category, for "Cables (32)" style tiles. One grouped query.
-    const countRows = (await Product.findAll({
-      where: { owner_id: ownerId, status: "active", ...marketplaceVisibleWhere() },
-      attributes: ["category_id", [fn("COUNT", col("id")), "n"]],
-      group: ["category_id"],
-      raw: true,
-    })) as any[];
     const countByCategory = new Map<number, number>(countRows.map((r) => [Number(r.category_id), Number(r.n) || 0]));
+    const countBySubcategory = new Map<number, number>(
+      subCountRows.filter((r) => r.subcategory_id != null).map((r) => [Number(r.subcategory_id), Number(r.n) || 0])
+    );
 
     return res.json({
       success: true,
-      data: categories.map((c) => ({
+      data: categories.map((c: any) => ({
         id: c.id,
         name: c.name,
+        alias: c.alias || null,
         imageUrl: imageByCategory.get(c.id) ?? null,
         productCount: countByCategory.get(c.id) ?? 0,
+        subcategories: (Array.isArray(c.subcategories) ? c.subcategories : [])
+          .map((s: any) => ({
+            id: s.id,
+            categoryId: c.id,
+            name: s.name,
+            imageUrl: s.image_url || null,
+            productCount: countBySubcategory.get(s.id) ?? 0,
+          }))
+          .sort((a: any, b: any) => String(a.name).localeCompare(String(b.name))),
       })),
     });
   } catch (err: any) {
@@ -72,11 +103,16 @@ export async function getPortalProducts(req: Request, res: Response) {
   try {
     const ownerId = req.customer!.ownerId;
     const shopId = req.customer!.shopId;
-    const { search, categoryId, page, limit, sort, minPrice, maxPrice } = req.query;
+    const { search, categoryId, subcategoryId, brand, model, availability: availFilter, page, limit, sort, minPrice, maxPrice } = req.query;
 
     const pageNum = page ? Math.max(1, Number(page) || 1) : 1;
     const limitNum = limit ? Math.min(500, Math.max(1, Number(limit) || 20)) : 500;
-    const offset = page ? (pageNum - 1) * limitNum : 0;
+    const hasPostFilter = Boolean(
+      (brand && String(brand).trim()) ||
+      (model && String(model).trim()) ||
+      (availFilter && String(availFilter).trim() === "in_stock")
+    );
+    const offset = !hasPostFilter && page ? (pageNum - 1) * limitNum : 0;
 
     // Check shop portal settings for stock quantity visibility and shop GST rate
     const [settings, shopRow] = await Promise.all([
@@ -96,6 +132,9 @@ export async function getPortalProducts(req: Request, res: Response) {
 
     if (categoryId) {
       where.category_id = Number(categoryId);
+    }
+    if (subcategoryId) {
+      where.subcategory_id = Number(subcategoryId);
     }
 
     // Optional storefront price range (selling price, inclusive).
@@ -131,8 +170,7 @@ export async function getPortalProducts(req: Request, res: Response) {
 
     const { count, rows } = await Product.findAndCountAll({
       where,
-      limit: limitNum,
-      offset,
+      ...(hasPostFilter ? {} : { limit: limitNum, offset }),
       // Optional ?sort=newest powers the storefront "New Arrivals" rail; default stays alphabetical.
       order:
         sort === "popular"
@@ -150,6 +188,7 @@ export async function getPortalProducts(req: Request, res: Response) {
       ...(sort === "popular" ? { attributes: { include: [[unitsSold, "units_sold"]] } } : {}),
       include: [
         { model: Category, as: "category", attributes: ["id", "name"] },
+        { model: Subcategory, as: "subcategory", attributes: ["id", "name"], required: false },
         orderedImagesInclude(["id", "url", "is_primary"]),
         {
           model: ProductStock,
@@ -161,7 +200,7 @@ export async function getPortalProducts(req: Request, res: Response) {
       ],
     });
 
-    const items = rows.map((p) => {
+    const mapped = rows.map((p) => {
       const stockRow = (p as any).stocks?.[0];
       const currentStock = stockRow ? Number(stockRow.current_stock || 0) : 0;
       const minStock = stockRow?.min_stock ?? p.min_stock ?? 5;
@@ -182,6 +221,7 @@ export async function getPortalProducts(req: Request, res: Response) {
       const mrpVal = round2(Number(p.mrp || 0));
       const gstVal = shopDefaultGst > 0 ? round2(Number(p.tax_percent) || shopDefaultGst) : 0;
       const catObj = (p as any).category ? { id: (p as any).category.id, name: (p as any).category.name } : null;
+      const subObj = (p as any).subcategory ? { id: (p as any).subcategory.id, name: (p as any).subcategory.name } : null;
       const attrs = ((p as any).category_attributes || {}) as Record<string, any>;
       const boxVal = attrs.box ?? attrs.box_number ?? null;
       const rackVal = attrs.rack ?? attrs.rack_number ?? null;
@@ -204,6 +244,7 @@ export async function getPortalProducts(req: Request, res: Response) {
         category_attributes: attrs,
         description: p.description,
         spec: p.description,
+        unit: p.unit,
         sellingPrice: sellingPriceVal,
         selling_price: sellingPriceVal,
         livePrice: livePriceVal,
@@ -215,6 +256,8 @@ export async function getPortalProducts(req: Request, res: Response) {
         gstPercent: gstVal,
         category: catObj,
         categoryName: catObj?.name || p.brand || "General",
+        subcategory: subObj,
+        subcategoryName: subObj?.name || null,
         imageUrl: primaryImg ? primaryImg.url : null,
         images: (p as any).images?.map((img: any) => ({ id: img.id, url: img.url, is_primary: img.is_primary })) || [],
         availability,
@@ -235,27 +278,47 @@ export async function getPortalProducts(req: Request, res: Response) {
           inStock: allowNegativeStock || currentStock > 0,
           isAvailable: allowNegativeStock || currentStock > 0,
           availability,
-          // Shop setting "show stock quantity to customers": the storefront shows the
-          // number only when this is true, otherwise just in / low / out of stock.
           showStockQty: showExactStock,
         },
       };
     });
 
+    const brandQ = brand ? String(brand).trim().toLowerCase() : "";
+    const modelQ = model ? String(model).trim().toLowerCase() : "";
+    const onlyInStock = availFilter && String(availFilter).trim() === "in_stock";
+
+    const filtered = hasPostFilter
+      ? mapped.filter((item) => {
+          if (brandQ) {
+            const hay = `${item.brand || ""} ${item.company || ""}`.toLowerCase();
+            if (!hay.includes(brandQ)) return false;
+          }
+          if (modelQ) {
+            const hay = `${item.model || ""}`.toLowerCase();
+            if (!hay.includes(modelQ)) return false;
+          }
+          if (onlyInStock && item.availability === "out_of_stock") return false;
+          return true;
+        })
+      : mapped;
+
+    const totalCount = hasPostFilter ? filtered.length : count;
+    const items = hasPostFilter ? filtered.slice((pageNum - 1) * limitNum, pageNum * limitNum) : filtered;
+
     return res.json({
       success: true,
       data: items,
       meta: {
-        total: count,
+        total: totalCount,
         page: pageNum,
         limit: limitNum,
-        totalPages: Math.ceil(count / limitNum),
+        totalPages: Math.max(1, Math.ceil(totalCount / limitNum)),
       },
       pagination: {
-        total: count,
+        total: totalCount,
         page: pageNum,
         limit: limitNum,
-        pages: Math.ceil(count / limitNum),
+        pages: Math.max(1, Math.ceil(totalCount / limitNum)),
       },
     });
   } catch (err: any) {
@@ -285,6 +348,7 @@ export async function getPortalProduct(req: Request, res: Response) {
       where: { id: productId, owner_id: ownerId, status: "active", ...marketplaceVisibleWhere() },
       include: [
         { model: Category, as: "category", attributes: ["id", "name"] },
+        { model: Subcategory, as: "subcategory", attributes: ["id", "name"], required: false },
         orderedImagesInclude(["id", "url", "is_primary"]),
         {
           model: ProductStock,
@@ -320,11 +384,52 @@ export async function getPortalProduct(req: Request, res: Response) {
     const mrpVal = round2(Number(product.mrp || 0));
     const gstVal = shopDefaultGst > 0 ? round2(Number(product.tax_percent) || shopDefaultGst) : 0;
     const catObj = (product as any).category ? { id: (product as any).category.id, name: (product as any).category.name } : null;
+    const subObj = (product as any).subcategory ? { id: (product as any).subcategory.id, name: (product as any).subcategory.name } : null;
     const attrs = ((product as any).category_attributes || {}) as Record<string, any>;
     const boxVal = attrs.box ?? attrs.box_number ?? null;
     const rackVal = attrs.rack ?? attrs.rack_number ?? null;
     const companyVal = product.brand ?? attrs.company ?? attrs.brand ?? null;
     const modelVal = attrs.model ?? null;
+
+    // Fetch up to 8 related products from the same category & tenant
+    const relatedRows = await Product.findAll({
+      where: {
+        owner_id: ownerId,
+        id: { [Op.ne]: product.id },
+        status: "active",
+        ...(product.category_id ? { category_id: product.category_id } : {}),
+        ...marketplaceVisibleWhere(),
+      },
+      include: [
+        { model: Category, as: "category", attributes: ["id", "name"] },
+        orderedImagesInclude(["id", "url", "is_primary"]),
+        { model: ProductStock, as: "stocks", where: { shop_id: shopId }, required: false, attributes: ["current_stock", "min_stock"] },
+      ],
+      limit: 8,
+      order: [["id", "DESC"]],
+    });
+
+    const relatedProducts = relatedRows.map((rp: any) => {
+      const rpImg = rp.images?.find((i: any) => i.is_primary) || rp.images?.[0];
+      const rpSell = round2(Number(rp.selling_price || 0));
+      const rpLive = rp.live_price && Number(rp.live_price) > 0 ? round2(Number(rp.live_price)) : null;
+      const rpStock = rp.stocks?.[0] ? Number(rp.stocks[0].current_stock || 0) : 0;
+      const rpAttrs = (rp.category_attributes || {}) as Record<string, any>;
+      return {
+        id: rp.id,
+        name: rp.name,
+        sku: rp.sku,
+        brand: rp.brand ?? rpAttrs.company ?? null,
+        price: rpLive ?? rpSell,
+        sellingPrice: rpSell,
+        livePrice: rpLive,
+        mrp: round2(Number(rp.mrp || 0)),
+        categoryName: rp.category?.name || rp.brand || "General",
+        imageUrl: rpImg ? rpImg.url : null,
+        stock: showExactStock ? rpStock : null,
+        availability: !allowNegativeStock && rpStock <= 0 ? "out_of_stock" : rpStock > 0 && rpStock <= (rp.min_stock ?? 5) ? "low_stock" : "in_stock",
+      };
+    });
 
     return res.json({
       success: true,
@@ -338,11 +443,14 @@ export async function getPortalProduct(req: Request, res: Response) {
         brand: product.brand,
         company: companyVal,
         model: modelVal,
+        compatibleModels: modelVal ? String(modelVal).split(",").map((s) => s.trim()).filter(Boolean) : [],
+        unit: product.unit,
         box_number: boxVal,
         boxNumber: boxVal,
         rack_number: rackVal,
         rackNumber: rackVal,
         category_attributes: attrs,
+        specifications: attrs,
         description: product.description,
         spec: product.description,
         sellingPrice: sellingPriceVal,
@@ -356,12 +464,15 @@ export async function getPortalProduct(req: Request, res: Response) {
         gstPercent: gstVal,
         category: catObj,
         categoryName: catObj?.name || product.brand || "General",
+        subcategory: subObj,
+        subcategoryName: subObj?.name || null,
         imageUrl: primaryImg ? primaryImg.url : null,
         images: (product as any).images?.map((img: any) => ({ id: img.id, url: img.url, is_primary: img.is_primary })) || [],
         availability,
         stock: showExactStock ? currentStock : null,
         stockQuantity: showExactStock ? currentStock : null,
         availableStock: showExactStock ? currentStock : null,
+        relatedProducts,
         pricing: {
           sellingPrice: priceVal,
           sellingPriceInclTax: priceVal,

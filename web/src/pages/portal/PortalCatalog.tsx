@@ -17,6 +17,10 @@ export default function PortalCatalog() {
 
   const [categories, setCategories] = useState<Category[]>([]);
   const [selectedCategory, setSelectedCategory] = useState<number | null>(null);
+  const [selectedSubcategory, setSelectedSubcategory] = useState<number | null>(null);
+  const [brandFilter, setBrandFilter] = useState("");
+  const [modelFilter, setModelFilter] = useState("");
+  const [onlyInStock, setOnlyInStock] = useState(false);
   const [search, setSearch] = useState("");
   const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
@@ -29,14 +33,16 @@ export default function PortalCatalog() {
   // Listing filters (wireframe p3): sort + price range, applied server-side
   const [sort, setSort] = useState<"" | "newest" | "price_asc" | "price_desc" | "popular" | "discount">("");
 
-  // Header search, category links and "View all" rails arrive as URL params (?q=, ?category=, ?sort=).
+  // Header search, category links and "View all" rails arrive as URL params (?q=, ?category=, ?subcategory=, ?sort=).
   const [params] = useSearchParams();
   useEffect(() => {
     const q = params.get("q");
     const cat = params.get("category");
+    const subcat = params.get("subcategory");
     const so = params.get("sort");
     setSearch(q || "");
     setSelectedCategory(cat && Number.isFinite(Number(cat)) ? Number(cat) : null);
+    setSelectedSubcategory(subcat && Number.isFinite(Number(subcat)) ? Number(subcat) : null);
     setSort(so === "newest" || so === "price_asc" || so === "price_desc" || so === "popular" || so === "discount" ? so : "");
     setPage(1);
   }, [params]);
@@ -71,6 +77,10 @@ export default function PortalCatalog() {
       const res = await getPortalProductsApi({
         search: search.trim() || undefined,
         categoryId: selectedCategory ?? undefined,
+        subcategoryId: selectedSubcategory ?? undefined,
+        brand: brandFilter.trim() || undefined,
+        model: modelFilter.trim() || undefined,
+        availability: onlyInStock ? "in_stock" : undefined,
         page,
         limit: 12,
         sort: sort || undefined,
@@ -85,7 +95,7 @@ export default function PortalCatalog() {
     } finally {
       setLoading(false);
     }
-  }, [search, selectedCategory, page, sort, appliedPrice]);
+  }, [search, selectedCategory, selectedSubcategory, brandFilter, modelFilter, onlyInStock, page, sort, appliedPrice]);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -118,12 +128,15 @@ export default function PortalCatalog() {
 
   const pickCategory = (id: number | null) => {
     setSelectedCategory(id);
+    setSelectedSubcategory(null);
     setPage(1);
     requestAnimationFrame(() => gridRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }));
   };
 
-  const activeCategoryName = categories.find((c) => c.id === selectedCategory)?.name;
-  const priceActive = appliedPrice.min !== undefined || appliedPrice.max !== undefined;
+  const activeCategoryObj: any = categories.find((c) => c.id === selectedCategory);
+  const activeCategoryName = activeCategoryObj?.name;
+  const activeSubcategories: any[] = Array.isArray(activeCategoryObj?.subcategories) ? activeCategoryObj.subcategories : [];
+  const priceActive = appliedPrice.min !== undefined || appliedPrice.max !== undefined || Boolean(brandFilter.trim()) || Boolean(modelFilter.trim()) || onlyInStock;
 
   const applyPrice = () => {
     const toNum = (v: string) => (v.trim() === "" || !Number.isFinite(Number(v)) ? undefined : Math.max(0, Number(v)));
@@ -134,6 +147,10 @@ export default function PortalCatalog() {
   const clearAll = () => {
     setSearch("");
     setSelectedCategory(null);
+    setSelectedSubcategory(null);
+    setBrandFilter("");
+    setModelFilter("");
+    setOnlyInStock(false);
     setPriceMin("");
     setPriceMax("");
     setAppliedPrice({});
@@ -166,7 +183,7 @@ export default function PortalCatalog() {
 
       {/* ── Category tiles ─────────────────────────────────── */}
       {categories.length > 0 && (
-        <section className="w-full">
+        <section className="w-full space-y-2.5">
           <div className="w-full flex gap-3 overflow-x-auto pb-1 snap-x no-scrollbar">
             <CategoryTile label="All Products" count={allCount || totalCount} active={selectedCategory === null} onClick={() => pickCategory(null)} icon={<GridIcon className="w-8 h-8" />} />
             {categories.map((cat: any) => (
@@ -180,6 +197,35 @@ export default function PortalCatalog() {
               />
             ))}
           </div>
+          {activeSubcategories.length > 0 && (
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => { setSelectedSubcategory(null); setPage(1); }}
+                className={`px-3 py-1.5 rounded-full text-[12.5px] font-semibold border transition ${
+                  selectedSubcategory === null
+                    ? "bg-brand-700 text-white border-brand-700"
+                    : "bg-white text-slate-600 border-border hover:border-brand-300"
+                }`}
+              >
+                All {activeCategoryName}
+              </button>
+              {activeSubcategories.map((sub: any) => (
+                <button
+                  key={sub.id}
+                  type="button"
+                  onClick={() => { setSelectedSubcategory(sub.id); setPage(1); }}
+                  className={`px-3 py-1.5 rounded-full text-[12.5px] font-semibold border transition ${
+                    selectedSubcategory === sub.id
+                      ? "bg-brand-700 text-white border-brand-700"
+                      : "bg-white text-slate-600 border-border hover:border-brand-300"
+                  }`}
+                >
+                  {sub.name}
+                </button>
+              ))}
+            </div>
+          )}
         </section>
       )}
 
@@ -240,15 +286,27 @@ export default function PortalCatalog() {
           <div className="card p-4 flex flex-wrap items-end gap-3 animate-fade-in">
             <label className="block">
               <span className="label">Min price (₹)</span>
-              <input type="number" min={0} inputMode="numeric" value={priceMin} onChange={(e) => setPriceMin(e.target.value)} className="input w-32" />
+              <input type="number" min={0} inputMode="numeric" value={priceMin} onChange={(e) => setPriceMin(e.target.value)} className="input w-28" />
             </label>
             <label className="block">
               <span className="label">Max price (₹)</span>
-              <input type="number" min={0} inputMode="numeric" value={priceMax} onChange={(e) => setPriceMax(e.target.value)} className="input w-32" />
+              <input type="number" min={0} inputMode="numeric" value={priceMax} onChange={(e) => setPriceMax(e.target.value)} className="input w-28" />
+            </label>
+            <label className="block">
+              <span className="label">Brand</span>
+              <input type="text" value={brandFilter} onChange={(e) => { setBrandFilter(e.target.value); setPage(1); }} placeholder="e.g. Samsung" className="input w-36" />
+            </label>
+            <label className="block">
+              <span className="label">Mobile Model</span>
+              <input type="text" value={modelFilter} onChange={(e) => { setModelFilter(e.target.value); setPage(1); }} placeholder="e.g. A15" className="input w-36" />
+            </label>
+            <label className="inline-flex items-center gap-2 h-10 px-3 rounded-lg border border-border bg-white text-[13px] font-semibold text-navy-900 cursor-pointer">
+              <input type="checkbox" checked={onlyInStock} onChange={(e) => { setOnlyInStock(e.target.checked); setPage(1); }} className="rounded text-brand-600" />
+              In Stock Only
             </label>
             <button type="button" onClick={applyPrice} className="btn-primary h-10">Apply</button>
             {priceActive && (
-              <button type="button" onClick={() => { setAppliedPrice({}); setPriceMin(""); setPriceMax(""); }} className="btn-ghost h-10">Clear price</button>
+              <button type="button" onClick={clearAll} className="btn-ghost h-10">Reset</button>
             )}
           </div>
         )}

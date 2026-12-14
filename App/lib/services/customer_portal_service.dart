@@ -400,6 +400,10 @@ class CustomerPortalService {
   Future<Map<String, dynamic>> getProducts({
     String? search,
     int? categoryId,
+    int? subcategoryId,
+    String? brand,
+    String? model,
+    String? availability,
     String? sort,
     double? minPrice,
     double? maxPrice,
@@ -411,6 +415,10 @@ class CustomerPortalService {
       'limit': limit.toString(),
       if (search != null && search.isNotEmpty) 'search': search,
       if (categoryId != null) 'categoryId': categoryId.toString(),
+      if (subcategoryId != null) 'subcategoryId': subcategoryId.toString(),
+      if (brand != null && brand.isNotEmpty) 'brand': brand,
+      if (model != null && model.isNotEmpty) 'model': model,
+      if (availability != null && availability.isNotEmpty) 'availability': availability,
       if (sort != null && sort.isNotEmpty) 'sort': sort,
       if (minPrice != null) 'minPrice': minPrice.toStringAsFixed(0),
       if (maxPrice != null) 'maxPrice': maxPrice.toStringAsFixed(0),
@@ -421,6 +429,118 @@ class CustomerPortalService {
       return jsonDecode(res.body) as Map<String, dynamic>;
     }
     throw Exception('Failed to load catalog');
+  }
+
+  Future<Map<String, dynamic>> getProduct(int id) async {
+    final url = Uri.parse('$_portalBaseUrl/catalog/products/$id');
+    final res = await authenticatedGet(url);
+    if (res.statusCode == 200) {
+      final body = jsonDecode(res.body) as Map<String, dynamic>;
+      return (body['data'] as Map<String, dynamic>?) ?? {};
+    }
+    throw Exception('Product not found');
+  }
+
+  /* ---------------- Wishlist ---------------- */
+  Future<List<Map<String, dynamic>>> getWishlist() async {
+    final res = await authenticatedGet(Uri.parse('$_portalBaseUrl/wishlist'));
+    if (res.statusCode == 200) {
+      final body = jsonDecode(res.body) as Map<String, dynamic>;
+      final list = body['data'] as List<dynamic>?;
+      return list?.map((e) => Map<String, dynamic>.from(e as Map)).toList() ?? [];
+    }
+    return [];
+  }
+
+  Future<void> addToWishlist(int productId) async {
+    final res = await authenticatedPost(Uri.parse('$_portalBaseUrl/wishlist/$productId'));
+    if (res.statusCode >= 400) {
+      final body = jsonDecode(res.body);
+      throw Exception(body['message'] ?? 'Failed to add to wishlist');
+    }
+  }
+
+  Future<void> removeFromWishlist(int productId) async {
+    final res = await authenticatedDelete(Uri.parse('$_portalBaseUrl/wishlist/$productId'));
+    if (res.statusCode >= 400) {
+      final body = jsonDecode(res.body);
+      throw Exception(body['message'] ?? 'Failed to remove from wishlist');
+    }
+  }
+
+  /* ---------------- Saved Addresses ---------------- */
+  Future<List<Map<String, dynamic>>> listAddresses() async {
+    final res = await authenticatedGet(Uri.parse('$_portalBaseUrl/addresses'));
+    if (res.statusCode == 200) {
+      final body = jsonDecode(res.body) as Map<String, dynamic>;
+      final list = body['data'] as List<dynamic>?;
+      return list?.map((e) => Map<String, dynamic>.from(e as Map)).toList() ?? [];
+    }
+    return [];
+  }
+
+  Future<Map<String, dynamic>> createAddress(Map<String, dynamic> payload) async {
+    final res = await authenticatedPost(Uri.parse('$_portalBaseUrl/addresses'), body: payload);
+    final body = jsonDecode(res.body) as Map<String, dynamic>;
+    if (res.statusCode >= 200 && res.statusCode < 300) {
+      return Map<String, dynamic>.from(body['data'] as Map);
+    }
+    throw Exception(body['message'] ?? 'Failed to save address');
+  }
+
+  Future<Map<String, dynamic>> updateAddress(int id, Map<String, dynamic> payload) async {
+    final res = await authenticatedPut(Uri.parse('$_portalBaseUrl/addresses/$id'), body: payload);
+    final body = jsonDecode(res.body) as Map<String, dynamic>;
+    if (res.statusCode >= 200 && res.statusCode < 300) {
+      return Map<String, dynamic>.from(body['data'] as Map);
+    }
+    throw Exception(body['message'] ?? 'Failed to update address');
+  }
+
+  Future<void> deleteAddress(int id) async {
+    final res = await authenticatedDelete(Uri.parse('$_portalBaseUrl/addresses/$id'));
+    if (res.statusCode >= 400) {
+      final body = jsonDecode(res.body);
+      throw Exception(body['message'] ?? 'Failed to delete address');
+    }
+  }
+
+  /* ---------------- Shops & Policies ---------------- */
+  Future<List<Map<String, dynamic>>> listShops() async {
+    final res = await authenticatedGet(Uri.parse('$_portalBaseUrl/shops'));
+    if (res.statusCode == 200) {
+      final body = jsonDecode(res.body) as Map<String, dynamic>;
+      final list = body['data'] as List<dynamic>?;
+      return list?.map((e) => Map<String, dynamic>.from(e as Map)).toList() ?? [];
+    }
+    return [];
+  }
+
+  Future<Map<String, dynamic>> switchShop(int shopId) async {
+    final res = await authenticatedPost(
+      Uri.parse('$_portalBaseUrl/shops/switch'),
+      body: {'shopId': shopId},
+    );
+    final body = jsonDecode(res.body) as Map<String, dynamic>;
+    if (res.statusCode >= 200 && res.statusCode < 300 && body['success'] == true) {
+      final data = Map<String, dynamic>.from(body['data'] as Map);
+      await _persistSession(
+        data['accessToken'].toString(),
+        data['refreshToken'].toString(),
+        Map<String, dynamic>.from(data['customer'] as Map),
+      );
+      return data;
+    }
+    throw Exception(body['message'] ?? 'Failed to switch shop');
+  }
+
+  Future<Map<String, dynamic>> getShopPolicies() async {
+    final res = await authenticatedGet(Uri.parse('$_portalBaseUrl/shop/policies'));
+    if (res.statusCode == 200) {
+      final body = jsonDecode(res.body) as Map<String, dynamic>;
+      return (body['data'] as Map<String, dynamic>?) ?? {};
+    }
+    return {};
   }
 
   /* ---------------- Cart ---------------- */
@@ -464,12 +584,48 @@ class CustomerPortalService {
     await authenticatedDelete(url);
   }
 
-  /* ---------------- Orders ---------------- */
+  /* ---------------- Checkout & Orders ---------------- */
+  Future<Map<String, dynamic>> getCheckoutOptions() async {
+    final res = await authenticatedGet(Uri.parse('$_portalBaseUrl/checkout/options'));
+    if (res.statusCode == 200) {
+      final body = jsonDecode(res.body) as Map<String, dynamic>;
+      return (body['data'] as Map<String, dynamic>?) ?? {};
+    }
+    return {};
+  }
+
+  Future<Map<String, dynamic>> applyCoupon({
+    required String code,
+    int? shopId,
+    required double subtotal,
+  }) async {
+    final url = Uri.parse('${SupabaseConfig.apiUrl}/marketplace/coupons/apply');
+    final res = await authenticatedPost(
+      url,
+      body: {
+        'code': code.trim().toUpperCase(),
+        if (shopId != null) 'shopId': shopId,
+        'subtotal': subtotal,
+      },
+    );
+    final body = jsonDecode(res.body) as Map<String, dynamic>;
+    if (res.statusCode >= 200 && res.statusCode < 300 && body['success'] == true) {
+      return body;
+    }
+    throw Exception(body['message'] ?? 'Invalid coupon code');
+  }
+
   Future<Map<String, dynamic>> placeOrder({
     required String clientRequestId,
     String? note,
     String? deliveryType,
     String? shippingAddress,
+    int? addressId,
+    Map<String, dynamic>? deliveryAddress,
+    String? paymentMethod,
+    String? couponCode,
+    String? paymentReference,
+    bool markPaid = false,
   }) async {
     final url = Uri.parse('$_portalBaseUrl/orders');
     final res = await authenticatedPost(
@@ -479,6 +635,12 @@ class CustomerPortalService {
         if (note != null && note.isNotEmpty) 'note': note.trim(),
         if (deliveryType != null) 'deliveryType': deliveryType,
         if (shippingAddress != null && shippingAddress.isNotEmpty) 'shippingAddress': shippingAddress.trim(),
+        if (addressId != null) 'addressId': addressId,
+        if (deliveryAddress != null) 'deliveryAddress': deliveryAddress,
+        if (paymentMethod != null) 'paymentMethod': paymentMethod,
+        if (couponCode != null && couponCode.isNotEmpty) 'couponCode': couponCode.trim().toUpperCase(),
+        if (paymentReference != null && paymentReference.isNotEmpty) 'paymentReference': paymentReference.trim(),
+        if (markPaid) 'markPaid': true,
       },
     );
     final data = jsonDecode(res.body) as Map<String, dynamic>;
@@ -486,6 +648,27 @@ class CustomerPortalService {
       return (data['data'] as Map<String, dynamic>?) ?? {};
     }
     throw Exception(data['message'] ?? 'Failed to place order');
+  }
+
+  Future<Map<String, dynamic>> payOrder(
+    int orderId, {
+    double? amount,
+    required String paymentMethod,
+    String? reference,
+  }) async {
+    final res = await authenticatedPost(
+      Uri.parse('$_portalBaseUrl/orders/$orderId/pay'),
+      body: {
+        if (amount != null) 'amount': amount,
+        'paymentMethod': paymentMethod,
+        if (reference != null && reference.isNotEmpty) 'reference': reference.trim(),
+      },
+    );
+    final body = jsonDecode(res.body) as Map<String, dynamic>;
+    if (res.statusCode >= 200 && res.statusCode < 300 && body['success'] == true) {
+      return (body['data'] as Map<String, dynamic>?) ?? {};
+    }
+    throw Exception(body['message'] ?? 'Payment failed');
   }
 
   Future<List<Map<String, dynamic>>> listOrders({String? status, int page = 1, int limit = 20}) async {
@@ -662,6 +845,48 @@ class CustomerPortalService {
     }
     final saved = (body['data'] as Map<String, dynamic>?) ?? {};
     _customerData = {...?_customerData, ...saved};
+  }
+
+  /* ---------------- Support Tickets & Account Deletion ---------------- */
+  Future<List<Map<String, dynamic>>> listTickets() async {
+    final res = await authenticatedGet(Uri.parse('$_portalBaseUrl/tickets'));
+    if (res.statusCode == 200) {
+      final body = jsonDecode(res.body) as Map<String, dynamic>;
+      final list = body['data'] as List<dynamic>?;
+      return list?.map((e) => Map<String, dynamic>.from(e as Map)).toList() ?? [];
+    }
+    return [];
+  }
+
+  Future<Map<String, dynamic>> createTicket({
+    required String subject,
+    required String message,
+    String category = 'general',
+  }) async {
+    final res = await authenticatedPost(
+      Uri.parse('$_portalBaseUrl/tickets'),
+      body: {'subject': subject.trim(), 'message': message.trim(), 'category': category},
+    );
+    final body = jsonDecode(res.body) as Map<String, dynamic>;
+    if (res.statusCode >= 200 && res.statusCode < 300) {
+      return Map<String, dynamic>.from((body['data'] as Map?) ?? {});
+    }
+    throw Exception(body['message'] ?? 'Failed to submit support ticket');
+  }
+
+  Future<void> deleteAccount({String? reason}) async {
+    final url = Uri.parse('$_portalBaseUrl/me');
+    await ensureInitialized();
+    final res = await http.delete(
+      url,
+      headers: _headers,
+      body: jsonEncode({if (reason != null && reason.isNotEmpty) 'reason': reason}),
+    );
+    final body = jsonDecode(res.body) as Map<String, dynamic>;
+    if (res.statusCode < 200 || res.statusCode >= 300 || body['success'] == false) {
+      throw Exception(body['message'] ?? 'Failed to delete account');
+    }
+    await clearSession();
   }
 }
 

@@ -3,9 +3,9 @@ import 'package:provider/provider.dart';
 import '../../providers/customer_portal_provider.dart';
 import '../../theme/app_theme.dart';
 import 'portal_home_screen.dart';
-import 'portal_catalog_screen.dart';
+import 'portal_categories_screen.dart';
 import 'portal_orders_screen.dart';
-import 'portal_ledger_screen.dart';
+import 'portal_wishlist_screen.dart';
 import 'portal_more_screen.dart';
 
 class CustomerPortalShell extends StatefulWidget {
@@ -18,9 +18,9 @@ class CustomerPortalShell extends StatefulWidget {
 class _CustomerPortalShellState extends State<CustomerPortalShell> {
   final List<Widget> _pages = const [
     PortalHomeScreen(),
-    PortalCatalogScreen(),
+    PortalCategoriesScreen(),
     PortalOrdersScreen(),
-    PortalLedgerScreen(),
+    PortalWishlistScreen(),
     PortalMoreScreen(),
   ];
 
@@ -64,19 +64,19 @@ class _CustomerPortalShellState extends State<CustomerPortalShell> {
             label: 'Home',
           ),
           const NavigationDestination(
-            icon: Icon(Icons.grid_view_outlined),
-            selectedIcon: Icon(Icons.grid_view, color: AppColors.navy900),
-            label: 'Catalog',
+            icon: Icon(Icons.category_outlined),
+            selectedIcon: Icon(Icons.category_rounded, color: AppColors.navy900),
+            label: 'Categories',
           ),
           const NavigationDestination(
             icon: Icon(Icons.receipt_long_outlined),
             selectedIcon: Icon(Icons.receipt_long, color: AppColors.navy900),
-            label: 'Orders',
+            label: 'My Orders',
           ),
           const NavigationDestination(
-            icon: Icon(Icons.account_balance_wallet_outlined),
-            selectedIcon: Icon(Icons.account_balance_wallet, color: AppColors.navy900),
-            label: 'Ledger',
+            icon: Icon(Icons.favorite_outline_rounded),
+            selectedIcon: Icon(Icons.favorite_rounded, color: AppColors.navy900),
+            label: 'Wishlist',
           ),
           NavigationDestination(
             icon: Badge(
@@ -91,7 +91,7 @@ class _CustomerPortalShellState extends State<CustomerPortalShell> {
               backgroundColor: AppColors.warning,
               child: const Icon(Icons.person, color: AppColors.navy900),
             ),
-            label: 'Profile',
+            label: 'Account',
           ),
         ],
       ),

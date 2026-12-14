@@ -29,29 +29,31 @@ class AppCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final cardContent = Container(
-      margin: margin,
+    final Widget body = Padding(
       padding: padding ?? const EdgeInsets.all(16),
+      child: child,
+    );
+
+    return Container(
+      margin: margin,
       decoration: BoxDecoration(
-        color: color ?? AppColors.surface,
         borderRadius: BorderRadius.circular(radius),
         border: border ?? Border.all(color: AppColors.border, width: 1.0),
         boxShadow: AppShadows.card, // web `shadow-card`
       ),
-      child: child,
+      child: Material(
+        color: color ?? AppColors.surface,
+        borderRadius: BorderRadius.circular(radius),
+        clipBehavior: Clip.antiAlias,
+        child: onTap != null
+            ? InkWell(
+                onTap: onTap,
+                borderRadius: BorderRadius.circular(radius),
+                child: body,
+              )
+            : body,
+      ),
     );
-
-    if (onTap != null) {
-      return Material(
-        color: Colors.transparent,
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(radius),
-          child: cardContent,
-        ),
-      );
-    }
-    return cardContent;
   }
 }
 

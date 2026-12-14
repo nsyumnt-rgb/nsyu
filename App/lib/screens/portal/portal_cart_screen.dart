@@ -1,10 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:uuid/uuid.dart';
-import '../../models/saved_order.dart';
 import '../../providers/customer_portal_provider.dart';
+import '../../services/customer_portal_service.dart';
 import '../../theme/app_theme.dart';
-import 'portal_order_detail_screen.dart';
+import 'portal_checkout_screen.dart';
 
 class PortalCartScreen extends StatefulWidget {
   const PortalCartScreen({super.key});
@@ -14,9 +13,11 @@ class PortalCartScreen extends StatefulWidget {
 }
 
 class _PortalCartScreenState extends State<PortalCartScreen> {
-  final TextEditingController _noteCtrl = TextEditingController();
   final TextEditingController _addressCtrl = TextEditingController();
-  bool _submitting = false;
+  final TextEditingController _couponCtrl = TextEditingController();
+  bool _applyingCoupon = false;
+  String? _appliedCouponCode;
+  double _couponDiscount = 0;
 
   @override
   void initState() {
@@ -33,139 +34,33 @@ class _PortalCartScreenState extends State<PortalCartScreen> {
 
   @override
   void dispose() {
-    _noteCtrl.dispose();
     _addressCtrl.dispose();
+    _couponCtrl.dispose();
     super.dispose();
   }
 
-  Future<void> _handlePlaceOrder() async {
-    final portal = context.read<CustomerPortalProvider>();
-    final cart = portal.cart;
-    final items = (cart?['items'] as List<dynamic>?) ?? [];
-
-    if (items.isEmpty) {
-      showAppSnackBar(context, 'Your cart is empty. Please add products first.', isError: true);
-      return;
-    }
-
-    // Check for stock errors
-    for (final it in items) {
-      if (it['exceedsStock'] == true || it['isUnavailable'] == true) {
-        showAppSnackBar(
-          context,
-          '${it['name']} exceeds available stock. Please adjust quantity.',
-          isError: true,
-        );
-        return;
-      }
-    }
-
-    setState(() => _submitting = true);
-    final clientRequestId = const Uuid().v4();
-
+  Future<void> _applyCoupon(double subtotal) async {
+    final code = _couponCtrl.text.trim().toUpperCase();
+    if (code.isEmpty) return;
+    setState(() => _applyingCoupon = true);
     try {
-      final res = await portal.placeOrder(
-        clientRequestId: clientRequestId,
-        note: _noteCtrl.text.trim().isNotEmpty ? _noteCtrl.text.trim() : null,
-        shippingAddress: _addressCtrl.text.trim().isNotEmpty ? _addressCtrl.text.trim() : null,
-        deliveryType: 'standard',
+      final portal = context.read<CustomerPortalProvider>();
+      final shopId = parseInt(portal.customer?['shop']?['id']);
+      final res = await CustomerPortalService().applyCoupon(
+        code: code,
+        shopId: shopId > 0 ? shopId : null,
+        subtotal: subtotal,
       );
-
       if (!mounted) return;
-      setState(() => _submitting = false);
-
-      final orderId = parseInt(res['id']);
-      final orderNumber = formatOrderNumber(res['order_number']?.toString() ?? orderId);
-      final total = parseDouble(res['total_amount']);
-
-      // Show professional order confirmation dialog
-      await showDialog(
-        context: context,
-        barrierDismissible: false,
-        builder: (ctx) => AlertDialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const SizedBox(height: 10),
-              Container(
-                width: 64,
-                height: 64,
-                decoration: const BoxDecoration(
-                  color: AppColors.successBg,
-                  shape: BoxShape.circle,
-                ),
-                child: const Icon(Icons.check_circle_rounded, color: AppColors.success, size: 40),
-              ),
-              const SizedBox(height: 16),
-              const Text(
-                'Order Placed Successfully!',
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: AppColors.navy900),
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: 8),
-              Text(
-                'Order $orderNumber',
-                style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: AppColors.navy900),
-              ),
-              const SizedBox(height: 6),
-              const StatusChip(
-                label: 'PENDING CONFIRMATION',
-                variant: StatusChipVariant.warning,
-              ),
-              const SizedBox(height: 12),
-              Text(
-                'Total: ₹${total.toStringAsFixed(2)}',
-                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: AppColors.navy900),
-              ),
-              const SizedBox(height: 6),
-              const Text(
-                'The shop has been notified. They will confirm and fulfill your order soon.',
-                textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 12, color: AppColors.textSecondary, height: 1.3),
-              ),
-              const SizedBox(height: 20),
-              PrimaryButton(
-                label: 'View Order Details',
-                onPressed: () {
-                  Navigator.pop(ctx);
-                  if (orderId > 0) {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => PortalOrderDetailScreen(orderId: orderId),
-                      ),
-                    );
-                  } else {
-                    portal.switchTab(2);
-                    if (Navigator.canPop(context)) {
-                      Navigator.pop(context);
-                    }
-                  }
-                },
-              ),
-              const SizedBox(height: 8),
-              TextButton(
-                onPressed: () {
-                  Navigator.pop(ctx);
-                  portal.switchTab(1); // Back to Catalog
-                  if (Navigator.canPop(context)) {
-                    Navigator.pop(context);
-                  }
-                },
-                child: const Text(
-                  'Continue Shopping',
-                  style: TextStyle(color: AppColors.navy900, fontWeight: FontWeight.bold),
-                ),
-              ),
-            ],
-          ),
-        ),
-      );
+      setState(() {
+        _appliedCouponCode = code;
+        _couponDiscount = parseDouble(res['data']?['discountAmount']);
+      });
+      showAppSnackBar(context, res['message']?.toString() ?? 'Coupon applied!');
     } catch (e) {
-      if (!mounted) return;
-      setState(() => _submitting = false);
-      showAppSnackBar(context, 'Failed to place order: $e', isError: true);
+      if (mounted) showAppSnackBar(context, e.toString().replaceFirst('Exception: ', ''), isError: true);
+    } finally {
+      if (mounted) setState(() => _applyingCoupon = false);
     }
   }
 
@@ -454,6 +349,53 @@ class _PortalCartScreenState extends State<PortalCartScreen> {
 
                   const SizedBox(height: 18),
 
+                  // Coupon Code Card
+                  AppCard(
+                    padding: const EdgeInsets.all(14),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text('Apply Promo Coupon', style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: AppColors.navy900)),
+                        const SizedBox(height: 8),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: TextField(
+                                controller: _couponCtrl,
+                                textCapitalization: TextCapitalization.characters,
+                                decoration: const InputDecoration(hintText: 'Enter coupon code', isDense: true),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            FilledButton(
+                              onPressed: _applyingCoupon ? null : () => _applyCoupon(subtotal),
+                              child: Text(_applyingCoupon ? '...' : 'Apply'),
+                            ),
+                          ],
+                        ),
+                        if (_appliedCouponCode != null)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 8),
+                            child: Row(
+                              children: [
+                                Pill('$_appliedCouponCode (-₹${_couponDiscount.toStringAsFixed(0)})', tone: Tone.success),
+                                TextButton(
+                                  onPressed: () => setState(() {
+                                    _appliedCouponCode = null;
+                                    _couponDiscount = 0;
+                                    _couponCtrl.clear();
+                                  }),
+                                  child: const Text('Remove', style: TextStyle(fontSize: 12, color: AppColors.danger)),
+                                ),
+                              ],
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+
+                  const SizedBox(height: 14),
+
                   // Order Summary Card
                   AppCard(
                     padding: const EdgeInsets.all(16),
@@ -461,70 +403,22 @@ class _PortalCartScreenState extends State<PortalCartScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         const Text(
-                          'Payment & Price Details',
+                          'Price Details',
                           style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: AppColors.navy900),
                         ),
                         const SizedBox(height: 12),
                         _buildSummaryRow('Items Subtotal', subtotal),
                         if (taxTotal > 0)
                           _buildSummaryRow('Estimated Tax / GST', taxTotal),
+                        if (_couponDiscount > 0)
+                          _buildSummaryRow('Coupon Discount', -_couponDiscount, color: AppColors.success),
                         const Divider(height: 16, color: AppColors.border),
                         _buildSummaryRow(
-                          'Grand Total',
-                          grandTotal,
+                          'Estimated Total',
+                          (grandTotal - _couponDiscount).clamp(0.0, double.infinity),
                           isBold: true,
                           fontSize: 16,
                           color: AppColors.navy900,
-                        ),
-                        const SizedBox(height: 8),
-                        Container(
-                          padding: const EdgeInsets.all(10),
-                          decoration: BoxDecoration(
-                            color: AppColors.blue50,
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          child: const Row(
-                            children: [
-                              Icon(Icons.info_outline, size: 16, color: AppColors.blue600),
-                              SizedBox(width: 8),
-                              Expanded(
-                                child: Text(
-                                  'Payment will be recorded to your Ledger balance upon delivery.',
-                                  style: TextStyle(fontSize: 11, color: AppColors.navy900),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-
-                  const SizedBox(height: 14),
-
-                  // Order Note Card
-                  AppCard(
-                    padding: const EdgeInsets.all(14),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text(
-                          'Order Note / Remarks (Optional)',
-                          style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold, color: AppColors.navy900),
-                        ),
-                        const SizedBox(height: 8),
-                        TextField(
-                          controller: _noteCtrl,
-                          decoration: InputDecoration(
-                            hintText: 'Any special instructions for the store...',
-                            hintStyle: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
-                            filled: true,
-                            fillColor: AppColors.bg,
-                            contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: const BorderSide(color: AppColors.border)),
-                            enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: const BorderSide(color: AppColors.border)),
-                            isDense: true,
-                          ),
                         ),
                       ],
                     ),
@@ -532,12 +426,33 @@ class _PortalCartScreenState extends State<PortalCartScreen> {
 
                   const SizedBox(height: 20),
 
-                  // Place Order CTA
+                  // Proceed to Checkout CTA
                   PrimaryButton(
-                    label: 'Place Order',
-                    icon: Icons.check_circle_outline,
-                    loading: _submitting,
-                    onPressed: _submitting ? null : _handlePlaceOrder,
+                    label: 'Proceed to Checkout',
+                    icon: Icons.shopping_bag_outlined,
+                    onPressed: items.isEmpty
+                        ? null
+                        : () {
+                            for (final it in items) {
+                              if (it['exceedsStock'] == true || it['isUnavailable'] == true) {
+                                showAppSnackBar(
+                                  context,
+                                  '${it['name']} exceeds available stock. Please adjust quantity.',
+                                  isError: true,
+                                );
+                                return;
+                              }
+                            }
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => PortalCheckoutScreen(
+                                  initialCouponCode: _appliedCouponCode,
+                                  initialCouponDiscount: _couponDiscount,
+                                ),
+                              ),
+                            );
+                          },
                   ),
                   const SizedBox(height: 28),
                 ],

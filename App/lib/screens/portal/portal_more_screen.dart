@@ -4,7 +4,13 @@ import '../../providers/auth_provider.dart';
 import '../../providers/customer_portal_provider.dart';
 import '../../services/customer_portal_service.dart';
 import '../../theme/app_theme.dart';
+import 'portal_addresses_screen.dart';
+import 'portal_bills_screen.dart';
+import 'portal_ledger_screen.dart';
 import 'portal_message_preferences_screen.dart';
+import 'portal_notifications_screen.dart';
+import 'portal_shop_picker_screen.dart';
+import 'portal_tickets_screen.dart';
 
 class PortalMoreScreen extends StatefulWidget {
   const PortalMoreScreen({super.key});
@@ -379,6 +385,54 @@ class _PortalMoreScreenState extends State<PortalMoreScreen> {
     }
   }
 
+  Future<void> _handleDeleteAccount() async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: const Text('Delete Account?', style: TextStyle(fontWeight: FontWeight.bold, color: AppColors.danger)),
+        content: const Text(
+          'Your login access, saved addresses, cart, and wishlist will be permanently removed. Past invoices and shop ledger records are preserved per statutory retention policy.',
+          style: TextStyle(fontSize: 13, color: AppColors.textSecondary, height: 1.4),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Keep Account')),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: AppColors.danger),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Delete My Account'),
+          ),
+        ],
+      ),
+    );
+    if (confirm != true || !mounted) return;
+    try {
+      await CustomerPortalService().deleteAccount(reason: 'Customer self-service deletion');
+      if (!mounted) return;
+      await context.read<AuthProvider>().logout();
+      if (mounted) Navigator.of(context).popUntil((r) => r.isFirst);
+    } catch (e) {
+      if (mounted) showAppSnackBar(context, e.toString().replaceFirst('Exception: ', ''), isError: true);
+    }
+  }
+
+  void _showPolicyDialog(String title, String? bodyText, String fallbackText) {
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: Text(title, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 17)),
+        content: SingleChildScrollView(
+          child: Text(
+            (bodyText != null && bodyText.trim().isNotEmpty) ? bodyText : fallbackText,
+            style: const TextStyle(fontSize: 13, color: AppColors.textSecondary, height: 1.45),
+          ),
+        ),
+        actions: [FilledButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close'))],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final portal = context.watch<CustomerPortalProvider>();
@@ -661,6 +715,135 @@ class _PortalMoreScreenState extends State<PortalMoreScreen> {
                         color: AppColors.blue50,
                         borderRadius: BorderRadius.circular(10),
                       ),
+                      child: const Icon(Icons.location_on_outlined, color: AppColors.navy900, size: 20),
+                    ),
+                    title: const Text('Saved Addresses', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: AppColors.navy900)),
+                    subtitle: Text('${portal.addresses.length} saved address(es)', style: const TextStyle(fontSize: 11.5, color: AppColors.textSecondary)),
+                    trailing: const Icon(Icons.chevron_right_rounded, color: AppColors.textSecondary),
+                    onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PortalAddressesScreen())),
+                  ),
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(color: AppColors.blue50, borderRadius: BorderRadius.circular(10)),
+                      child: const Icon(Icons.receipt_long_outlined, color: AppColors.navy900, size: 20),
+                    ),
+                    title: const Text('My Orders & Track', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: AppColors.navy900)),
+                    subtitle: const Text('View order history & delivery progress', style: TextStyle(fontSize: 11.5, color: AppColors.textSecondary)),
+                    trailing: const Icon(Icons.chevron_right_rounded, color: AppColors.textSecondary),
+                    onTap: () => portal.switchTab(2),
+                  ),
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(color: AppColors.blue50, borderRadius: BorderRadius.circular(10)),
+                      child: const Icon(Icons.account_balance_wallet_outlined, color: AppColors.navy900, size: 20),
+                    ),
+                    title: const Text('My Ledger (Khata)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: AppColors.navy900)),
+                    subtitle: const Text('View debit/credit balance statement', style: TextStyle(fontSize: 11.5, color: AppColors.textSecondary)),
+                    trailing: const Icon(Icons.chevron_right_rounded, color: AppColors.textSecondary),
+                    onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PortalLedgerScreen())),
+                  ),
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(color: AppColors.blue50, borderRadius: BorderRadius.circular(10)),
+                      child: const Icon(Icons.description_outlined, color: AppColors.navy900, size: 20),
+                    ),
+                    title: const Text('My Bills & Invoices', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: AppColors.navy900)),
+                    subtitle: const Text('Download GST bills & payment receipts', style: TextStyle(fontSize: 11.5, color: AppColors.textSecondary)),
+                    trailing: const Icon(Icons.chevron_right_rounded, color: AppColors.textSecondary),
+                    onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PortalBillsScreen())),
+                  ),
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(color: AppColors.blue50, borderRadius: BorderRadius.circular(10)),
+                      child: const Icon(Icons.favorite_outline_rounded, color: AppColors.navy900, size: 20),
+                    ),
+                    title: const Text('Wishlist', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: AppColors.navy900)),
+                    subtitle: Text('${portal.wishlist.length} saved product(s)', style: const TextStyle(fontSize: 11.5, color: AppColors.textSecondary)),
+                    trailing: const Icon(Icons.chevron_right_rounded, color: AppColors.textSecondary),
+                    onTap: () => portal.switchTab(3),
+                  ),
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(color: AppColors.blue50, borderRadius: BorderRadius.circular(10)),
+                      child: const Icon(Icons.notifications_outlined, color: AppColors.navy900, size: 20),
+                    ),
+                    title: const Text('Notifications', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: AppColors.navy900)),
+                    subtitle: Text('${portal.unreadNotifications} unread alert(s)', style: const TextStyle(fontSize: 11.5, color: AppColors.textSecondary)),
+                    trailing: const Icon(Icons.chevron_right_rounded, color: AppColors.textSecondary),
+                    onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PortalNotificationsScreen())),
+                  ),
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(color: AppColors.blue50, borderRadius: BorderRadius.circular(10)),
+                      child: const Icon(Icons.storefront_outlined, color: AppColors.navy900, size: 20),
+                    ),
+                    title: const Text('Switch Shop', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: AppColors.navy900)),
+                    subtitle: Text('Active: $shopName', style: const TextStyle(fontSize: 11.5, color: AppColors.textSecondary)),
+                    trailing: const Icon(Icons.chevron_right_rounded, color: AppColors.textSecondary),
+                    onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PortalShopPickerScreen())),
+                  ),
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(color: AppColors.blue50, borderRadius: BorderRadius.circular(10)),
+                      child: const Icon(Icons.headset_mic_outlined, color: AppColors.navy900, size: 20),
+                    ),
+                    title: const Text('Help & Support', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: AppColors.navy900)),
+                    subtitle: const Text('Contact shop support or view tickets', style: TextStyle(fontSize: 11.5, color: AppColors.textSecondary)),
+                    trailing: const Icon(Icons.chevron_right_rounded, color: AppColors.textSecondary),
+                    onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PortalTicketsScreen())),
+                  ),
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(color: AppColors.blue50, borderRadius: BorderRadius.circular(10)),
+                      child: const Icon(Icons.privacy_tip_outlined, color: AppColors.navy900, size: 20),
+                    ),
+                    title: const Text('Privacy Policy', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: AppColors.navy900)),
+                    trailing: const Icon(Icons.chevron_right_rounded, color: AppColors.textSecondary),
+                    onTap: () => _showPolicyDialog(
+                      'Privacy Policy',
+                      portal.policies?['privacyPolicy']?.toString(),
+                      'Your profile, addresses, orders, and ledger records are strictly isolated per shop on NSYU and never shared across unrelated tenants.',
+                    ),
+                  ),
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(color: AppColors.blue50, borderRadius: BorderRadius.circular(10)),
+                      child: const Icon(Icons.gavel_outlined, color: AppColors.navy900, size: 20),
+                    ),
+                    title: const Text('Terms & Conditions', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: AppColors.navy900)),
+                    trailing: const Icon(Icons.chevron_right_rounded, color: AppColors.textSecondary),
+                    onTap: () => _showPolicyDialog(
+                      'Terms & Conditions',
+                      portal.policies?['termsConditions']?.toString(),
+                      'Orders are fulfilled subject to product availability and shop policy. Returns or cancellations are handled per the active shop terms.',
+                    ),
+                  ),
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: AppColors.blue50,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
                       child: const Icon(Icons.forum_rounded, color: AppColors.navy900, size: 20),
                     ),
                     title: const Text(
@@ -704,7 +887,7 @@ class _PortalMoreScreenState extends State<PortalMoreScreen> {
 
             const SizedBox(height: 24),
 
-            // ── 5. Sign Out Button ──
+            // ── 5. Sign Out & Delete Account Buttons ──
             SizedBox(
               width: double.infinity,
               child: OutlinedButton.icon(
@@ -721,6 +904,19 @@ class _PortalMoreScreenState extends State<PortalMoreScreen> {
                   style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5),
                 ),
                 onPressed: _handleLogout,
+              ),
+            ),
+            const SizedBox(height: 10),
+            SizedBox(
+              width: double.infinity,
+              child: TextButton.icon(
+                style: TextButton.styleFrom(foregroundColor: AppColors.danger),
+                icon: const Icon(Icons.delete_forever_outlined, size: 18),
+                label: const Text(
+                  'Delete Customer Account',
+                  style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+                ),
+                onPressed: _handleDeleteAccount,
               ),
             ),
             const SizedBox(height: 24),

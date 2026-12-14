@@ -734,6 +734,39 @@ class _LoginScreenState extends State<LoginScreen> {
                       ),
                     ],
                   ),
+                  const SizedBox(height: 6),
+                  Wrap(
+                    alignment: WrapAlignment.center,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      const Text(
+                        'By continuing you agree to our ',
+                        style: TextStyle(fontSize: 11.5, color: AppColors.textSecondary),
+                      ),
+                      GestureDetector(
+                        onTap: () => showDialog(
+                          context: context,
+                          builder: (ctx) => AlertDialog(
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                            title: const Text('Terms & Privacy Policy', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                            content: const SingleChildScrollView(
+                              child: Text(
+                                'Your account credentials, saved delivery addresses, cart items, and order history are stored per shop/tenant on NSYU. You can edit your profile or request account deletion anytime from My Account. Financial invoices and ledger records are retained as required by shop billing regulations.',
+                                style: TextStyle(fontSize: 13, height: 1.45, color: AppColors.textSecondary),
+                              ),
+                            ),
+                            actions: [
+                              FilledButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close')),
+                            ],
+                          ),
+                        ),
+                        child: const Text(
+                          'Terms & Privacy Policy',
+                          style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: AppColors.brand600),
+                        ),
+                      ),
+                    ],
+                  ),
                 ],
               ),
             ),

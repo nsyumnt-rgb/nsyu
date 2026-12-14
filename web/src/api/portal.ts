@@ -135,6 +135,10 @@ export async function getPortalCategoriesApi() {
 export async function getPortalProductsApi(params?: {
   search?: string;
   categoryId?: number;
+  subcategoryId?: number;
+  brand?: string;
+  model?: string;
+  availability?: string;
   page?: number;
   limit?: number;
   sort?: "newest" | "price_asc" | "price_desc" | "popular" | "discount";
@@ -142,6 +146,42 @@ export async function getPortalProductsApi(params?: {
   maxPrice?: number;
 }) {
   const res = await portalApi.get("/customer-portal/catalog/products", { params });
+  return res.data;
+}
+
+export async function getPortalWishlistApi() {
+  const res = await portalApi.get("/customer-portal/wishlist");
+  return res.data?.data || [];
+}
+export async function addPortalWishlistApi(productId: number) {
+  const res = await portalApi.post(`/customer-portal/wishlist/${productId}`);
+  return res.data;
+}
+export async function removePortalWishlistApi(productId: number) {
+  const res = await portalApi.delete(`/customer-portal/wishlist/${productId}`);
+  return res.data;
+}
+
+export async function listPortalAddressesApi() {
+  const res = await portalApi.get("/customer-portal/addresses");
+  return res.data?.data || [];
+}
+export async function createPortalAddressApi(data: Record<string, any>) {
+  const res = await portalApi.post("/customer-portal/addresses", data);
+  return res.data?.data;
+}
+export async function deletePortalAddressApi(id: number) {
+  const res = await portalApi.delete(`/customer-portal/addresses/${id}`);
+  return res.data;
+}
+
+export async function getPortalCheckoutOptionsApi() {
+  const res = await portalApi.get("/customer-portal/checkout/options");
+  return res.data?.data;
+}
+
+export async function payPortalOrderApi(id: number, data: { amount?: number; paymentMethod: string; reference?: string }) {
+  const res = await portalApi.post(`/customer-portal/orders/${id}/pay`, data);
   return res.data;
 }
 
@@ -259,6 +299,11 @@ export async function getPortalDashboardApi() {
 
 export async function updatePortalProfileApi(data: { name?: string; email?: string; address?: string; gstin?: string; whatsappNumber?: string }) {
   const res = await portalApi.patch("/customer-portal/me", data);
+  return res.data;
+}
+
+export async function deletePortalAccountApi(reason?: string) {
+  const res = await portalApi.delete("/customer-portal/me", { data: { reason } });
   return res.data;
 }
 

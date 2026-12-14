@@ -1,7 +1,16 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { usePortalStore } from "../../store/portalStore";
-import { updatePortalProfileApi, getPortalProfileApi, logoutCustomerApi, changePortalPasswordApi } from "../../api/portal";
+import {
+  updatePortalProfileApi,
+  getPortalProfileApi,
+  logoutCustomerApi,
+  changePortalPasswordApi,
+  listPortalAddressesApi,
+  createPortalAddressApi,
+  deletePortalAddressApi,
+  deletePortalAccountApi,
+} from "../../api/portal";
 import { apiErrorMessage } from "../../api/client";
 import { getPortalMessagePrefsApi, updatePortalMessagePrefsApi, type PortalMessagePrefs } from "../../api/portal";
 import { Switch } from "../../components/ui";
@@ -235,8 +244,10 @@ export default function PortalProfile() {
         </div>
       </form>
 
+      <SavedAddressesCard />
       <MessagePrefsCard />
       <ChangePasswordCard />
+      <DeleteAccountCard />
 
       {/* Linked Shop Card */}
       <div className="bg-white rounded-2xl p-6 border border-slate-100 shadow-sm space-y-4">
@@ -389,6 +400,113 @@ function MessagePrefsCard() {
       <div className="flex justify-end">
         <button type="button" disabled={busy} onClick={save} className="btn-primary">{busy ? "Saving…" : "Save preferences"}</button>
       </div>
+    </div>
+  );
+}
+
+function SavedAddressesCard() {
+  const [addrs, setAddrs] = useState<any[]>([]);
+  const [adding, setAdding] = useState(false);
+  const [form, setForm] = useState({ label: "Home", house_building: "", street_area: "", landmark: "", city: "", state: "", pincode: "" });
+  const [err, setErr] = useState<string | null>(null);
+
+  const load = () => listPortalAddressesApi().then(setAddrs).catch(() => setAddrs([]));
+  useEffect(() => { load(); }, []);
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    setErr(null);
+    try {
+      await createPortalAddressApi(form);
+      setForm({ label: "Home", house_building: "", street_area: "", landmark: "", city: "", state: "", pincode: "" });
+      setAdding(false);
+      await load();
+    } catch (error) {
+      setErr(apiErrorMessage(error, "Could not save address"));
+    }
+  }
+
+  return (
+    <div className="bg-white rounded-2xl p-6 border border-slate-100 shadow-sm space-y-4">
+      <div className="flex items-center justify-between pb-2 border-b border-slate-100">
+        <h2 className="text-sm font-bold text-slate-900 uppercase tracking-wider">Saved Delivery Addresses</h2>
+        <button type="button" onClick={() => setAdding((v) => !v)} className="text-xs font-bold text-emerald-700 hover:underline">
+          {adding ? "Cancel" : "+ Add Address"}
+        </button>
+      </div>
+      {adding && (
+        <form onSubmit={submit} className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-4 rounded-xl bg-slate-50 border border-slate-200">
+          <input className="input" placeholder="Label (Home/Work)" value={form.label} onChange={(e) => setForm({ ...form, label: e.target.value })} />
+          <input className="input" placeholder="House / Building *" required value={form.house_building} onChange={(e) => setForm({ ...form, house_building: e.target.value })} />
+          <input className="input sm:col-span-2" placeholder="Street / Area *" required value={form.street_area} onChange={(e) => setForm({ ...form, street_area: e.target.value })} />
+          <input className="input" placeholder="City *" required value={form.city} onChange={(e) => setForm({ ...form, city: e.target.value })} />
+          <input className="input" placeholder="State *" required value={form.state} onChange={(e) => setForm({ ...form, state: e.target.value })} />
+          <input className="input" placeholder="Pincode *" required value={form.pincode} onChange={(e) => setForm({ ...form, pincode: e.target.value })} />
+          <input className="input" placeholder="Landmark (optional)" value={form.landmark} onChange={(e) => setForm({ ...form, landmark: e.target.value })} />
+          {err && <p className="sm:col-span-2 text-xs text-rose-700 font-semibold">{err}</p>}
+          <div className="sm:col-span-2 flex justify-end">
+            <button type="submit" className="btn-primary">Save Address</button>
+          </div>
+        </form>
+      )}
+      {addrs.length === 0 ? (
+        <p className="text-xs text-slate-500">No saved addresses yet.</p>
+      ) : (
+        <div className="space-y-2">
+          {addrs.map((a) => (
+            <div key={a.id} className="flex items-start justify-between p-3 rounded-xl border border-slate-100 bg-slate-50/60 text-xs">
+              <div>
+                <span className="font-bold text-slate-900">{a.label}</span> · <span className="text-slate-600">{a.contact_name} ({a.contact_phone})</span>
+                <p className="text-slate-600 mt-0.5">{a.house_building}, {a.street_area}, {a.city}, {a.state} - {a.pincode}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => deletePortalAddressApi(a.id).then(load).catch(() => {})}
+                className="text-rose-600 hover:underline font-semibold ml-3 shrink-0"
+              >
+                Delete
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function DeleteAccountCard() {
+  const navigate = useNavigate();
+  const [busy, setBusy] = useState(false);
+
+  async function handleDelete() {
+    if (!window.confirm("Delete your customer portal account? Saved addresses, wishlist, and login credentials will be removed while shop billing history stays archived.")) {
+      return;
+    }
+    setBusy(true);
+    try {
+      await deletePortalAccountApi("Self-service deletion");
+      markLoggedOut();
+      usePortalStore.getState().logoutCustomer();
+      navigate("/", { replace: true });
+    } catch {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="bg-white rounded-2xl p-6 border border-rose-200/80 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div>
+        <h2 className="text-sm font-bold text-rose-800">Delete Customer Account</h2>
+        <p className="text-xs text-slate-500 mt-0.5">Deactivate login access and clear saved profile data while retaining shop invoice records.</p>
+      </div>
+      <button
+        type="button"
+        disabled={busy}
+        onClick={handleDelete}
+        className="px-4 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold shrink-0"
+      >
+        {busy ? "Deleting..." : "Delete Account"}
+      </button>
     </div>
   );
 }

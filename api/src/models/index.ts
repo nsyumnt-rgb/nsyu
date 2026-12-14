@@ -62,6 +62,8 @@ import { ProductImportHistory } from "./ProductImportHistory";
 import { StorageBox } from "./StorageBox";
 import { StorageRack } from "./StorageRack";
 import { ProductGroup } from "./ProductGroup";
+import { CustomerAddress } from "./CustomerAddress";
+import { CustomerWishlist } from "./CustomerWishlist";
 
 /* ---------------- Owner ---------------- */
 Owner.hasMany(Shop, { foreignKey: "owner_id", as: "shops" });
@@ -225,6 +227,16 @@ CustomerCart.belongsTo(Customer, { foreignKey: "customer_id", as: "customer" });
 CustomerCart.hasMany(CustomerCartItem, { foreignKey: "cart_id", as: "items" });
 CustomerCartItem.belongsTo(CustomerCart, { foreignKey: "cart_id", as: "cart" });
 CustomerCartItem.belongsTo(Product, { foreignKey: "product_id", as: "product" });
+
+Customer.hasMany(CustomerAddress, { foreignKey: "customer_id", as: "addresses" });
+CustomerAddress.belongsTo(Customer, { foreignKey: "customer_id", as: "customer" });
+Shop.hasMany(CustomerAddress, { foreignKey: "shop_id", as: "customerAddresses" });
+CustomerAddress.belongsTo(Shop, { foreignKey: "shop_id", as: "shop" });
+
+Customer.hasMany(CustomerWishlist, { foreignKey: "customer_id", as: "wishlistItems" });
+CustomerWishlist.belongsTo(Customer, { foreignKey: "customer_id", as: "customer" });
+CustomerWishlist.belongsTo(Product, { foreignKey: "product_id", as: "product" });
+Product.hasMany(CustomerWishlist, { foreignKey: "product_id", as: "wishlistEntries" });
 
 Order.hasMany(OrderStatusHistory, { foreignKey: "order_id", as: "statusHistory" });
 OrderStatusHistory.belongsTo(Order, { foreignKey: "order_id", as: "order" });
@@ -426,4 +438,6 @@ export {
   StorageBox,
   StorageRack,
   ProductGroup,
+  CustomerAddress,
+  CustomerWishlist,
 };

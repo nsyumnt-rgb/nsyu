@@ -10,15 +10,25 @@ import '../../widgets/cart_qty_dialog.dart';
 import '../../widgets/page_chrome.dart';
 import '../../widgets/product_grid_card.dart';
 import 'portal_cart_screen.dart';
+import 'portal_product_detail_screen.dart';
 
-/// Customer Portal Catalog styled to match Shop Products (`CatalogScreen` + website `PortalCatalog`):
-/// - Clean top bar with search, filter/sort sheet, grid/list toggle & cart badge
-/// - Horizontal category chips (`All` + category counts)
-/// - 2-column `ProductGridCard` grid (plus optional List view) with live price,
-///   MRP discount chip, stock badge, emerald `Add` / `[-] qty [+]` stepper, and
-///   full Product Details sheet on tap.
+/// Customer Portal Catalog styled to match Shop Products + E-commerce Storefront:
+/// - Filterable by Category, Subcategory, Brand, Mobile Model, Price Range & Availability
+/// - Sortable by Popularity, Price Low/High, Newest First, Discount
+/// - Synced server-side Wishlist heart & persistent Cart stepper
 class PortalCatalogScreen extends StatefulWidget {
-  const PortalCatalogScreen({super.key});
+  final int? initialCategoryId;
+  final int? initialSubcategoryId;
+  final String? initialSearch;
+  final String? initialSort;
+
+  const PortalCatalogScreen({
+    super.key,
+    this.initialCategoryId,
+    this.initialSubcategoryId,
+    this.initialSearch,
+    this.initialSort,
+  });
 
   @override
   State<PortalCatalogScreen> createState() => _PortalCatalogScreenState();
@@ -31,6 +41,10 @@ class _PortalCatalogScreenState extends State<PortalCatalogScreen> {
 
   List<Map<String, dynamic>> _categories = [];
   int? _selectedCategoryId;
+  int? _selectedSubcategoryId;
+  String _brandFilter = '';
+  String _modelFilter = '';
+  bool _onlyInStock = false;
   List<Map<String, dynamic>> _products = [];
   bool _loading = true;
   bool _isListView = false;
@@ -39,11 +53,16 @@ class _PortalCatalogScreenState extends State<PortalCatalogScreen> {
   double? _maxPrice;
   int _page = 1;
   int _totalPages = 1;
-  final Set<int> _favorites = {};
 
   @override
   void initState() {
     super.initState();
+    _selectedCategoryId = widget.initialCategoryId;
+    _selectedSubcategoryId = widget.initialSubcategoryId;
+    _sort = widget.initialSort ?? '';
+    if (widget.initialSearch != null && widget.initialSearch!.isNotEmpty) {
+      _searchCtrl.text = widget.initialSearch!;
+    }
     _loadCategories();
     _loadProducts();
   }
@@ -68,6 +87,10 @@ class _PortalCatalogScreenState extends State<PortalCatalogScreen> {
       final res = await _service.getProducts(
         search: _searchCtrl.text.trim().isNotEmpty ? _searchCtrl.text.trim() : null,
         categoryId: _selectedCategoryId,
+        subcategoryId: _selectedSubcategoryId,
+        brand: _brandFilter.isNotEmpty ? _brandFilter : null,
+        model: _modelFilter.isNotEmpty ? _modelFilter : null,
+        availability: _onlyInStock ? 'in_stock' : null,
         sort: _sort.isNotEmpty ? _sort : null,
         minPrice: _minPrice,
         maxPrice: _maxPrice,
@@ -200,7 +223,10 @@ class _PortalCatalogScreenState extends State<PortalCatalogScreen> {
   void _openFilterSheet() {
     final minCtrl = TextEditingController(text: _minPrice?.toStringAsFixed(0) ?? '');
     final maxCtrl = TextEditingController(text: _maxPrice?.toStringAsFixed(0) ?? '');
+    final brandCtrl = TextEditingController(text: _brandFilter);
+    final modelCtrl = TextEditingController(text: _modelFilter);
     var tempSort = _sort;
+    var tempInStock = _onlyInStock;
 
     showModalBottomSheet(
       context: context,
@@ -208,7 +234,7 @@ class _PortalCatalogScreenState extends State<PortalCatalogScreen> {
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setD) => SafeArea(
-          child: Padding(
+          child: SingleChildScrollView(
             padding: EdgeInsets.fromLTRB(20, 16, 20, MediaQuery.of(ctx).viewInsets.bottom + 20),
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -228,7 +254,11 @@ class _PortalCatalogScreenState extends State<PortalCatalogScreen> {
                               _sort = '';
                               _minPrice = null;
                               _maxPrice = null;
+                              _brandFilter = '';
+                              _modelFilter = '';
+                              _onlyInStock = false;
                               _selectedCategoryId = null;
+                              _selectedSubcategoryId = null;
                               _page = 1;
                             });
                             _loadProducts();
@@ -242,6 +272,24 @@ class _PortalCatalogScreenState extends State<PortalCatalogScreen> {
                 ),
                 const Divider(),
                 const SizedBox(height: 6),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: brandCtrl,
+                        decoration: const InputDecoration(labelText: 'Brand / Company', hintText: 'e.g. Apple, Oppo', isDense: true),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: TextField(
+                        controller: modelCtrl,
+                        decoration: const InputDecoration(labelText: 'Mobile Model', hintText: 'e.g. iPhone 13', isDense: true),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
                 const Text('PRICE RANGE (₹)', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: AppColors.textSecondary)),
                 const SizedBox(height: 8),
                 Row(
@@ -263,7 +311,15 @@ class _PortalCatalogScreenState extends State<PortalCatalogScreen> {
                     ),
                   ],
                 ),
-                const SizedBox(height: 16),
+                const SizedBox(height: 8),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('In Stock Only', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
+                  value: tempInStock,
+                  activeThumbColor: AppColors.brand600,
+                  onChanged: (v) => setD(() => tempInStock = v),
+                ),
+                const SizedBox(height: 8),
                 const Text('SORT BY', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: AppColors.textSecondary)),
                 const SizedBox(height: 6),
                 Wrap(
@@ -272,11 +328,11 @@ class _PortalCatalogScreenState extends State<PortalCatalogScreen> {
                   children: [
                     for (final opt in const [
                       ('', 'Relevance'),
-                      ('newest', 'Latest'),
+                      ('popular', 'Popularity'),
                       ('price_asc', 'Price: Low → High'),
                       ('price_desc', 'Price: High → Low'),
-                      ('popular', 'Best Selling'),
-                      ('discount', 'Biggest Discount'),
+                      ('newest', 'Newest First'),
+                      ('discount', 'Best Offers'),
                     ])
                       ChoiceChip(
                         label: Text(opt.$2, style: const TextStyle(fontSize: 12)),
@@ -295,11 +351,14 @@ class _PortalCatalogScreenState extends State<PortalCatalogScreen> {
                       _sort = tempSort;
                       _minPrice = double.tryParse(minCtrl.text.trim());
                       _maxPrice = double.tryParse(maxCtrl.text.trim());
+                      _brandFilter = brandCtrl.text.trim();
+                      _modelFilter = modelCtrl.text.trim();
+                      _onlyInStock = tempInStock;
                       _page = 1;
                     });
                     _loadProducts();
                   },
-                  child: const Text('Apply', style: TextStyle(fontWeight: FontWeight.w800)),
+                  child: const Text('Apply Filters', style: TextStyle(fontWeight: FontWeight.w800)),
                 ),
               ],
             ),
@@ -309,177 +368,11 @@ class _PortalCatalogScreenState extends State<PortalCatalogScreen> {
     );
   }
 
-  void _showProductDetails(Map<String, dynamic> prod) {
-    final portal = context.read<CustomerPortalProvider>();
-    final prodId = parseInt(prod['id']);
-    final name = prod['name']?.toString() ?? prod['desc']?.toString() ?? 'Product';
-    final sku = prod['sku']?.toString() ?? prod['code']?.toString() ?? 'N/A';
-    final meta = _extractMeta(prod);
-    final brand = meta.company;
-    final catName = prod['category'] is Map ? prod['category']['name']?.toString() ?? '' : (prod['categoryName']?.toString() ?? '');
-    final desc = prod['description']?.toString() ?? prod['spec']?.toString() ?? 'No description available.';
-    final pricing = prod['pricing'] as Map<String, dynamic>?;
-    final price = _effectivePrice(prod);
-    final mrp = parseDouble(pricing?['mrp'] ?? prod['mrp']);
-    final off = mrp > price && price > 0 ? (((mrp - price) / mrp) * 100).round() : 0;
-    final gst = parseDouble(prod['gstPercent'] ?? pricing?['gstPercent']);
-    final stock = _purchasableStock(prod);
-    final imageUrl = _resolveImageUrl(prod);
-
-    int selectedQty = 1;
-
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setSheetState) => Container(
-          decoration: const BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-          ),
-          padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Center(
-                  child: Container(
-                    width: 40,
-                    height: 4,
-                    decoration: BoxDecoration(color: AppColors.border, borderRadius: BorderRadius.circular(2)),
-                  ),
-                ),
-                const SizedBox(height: 14),
-                Container(
-                  height: 190,
-                  width: double.infinity,
-                  decoration: BoxDecoration(
-                    color: AppColors.bg,
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: AppColors.border),
-                  ),
-                  padding: const EdgeInsets.all(12),
-                  child: imageUrl != null && imageUrl.isNotEmpty
-                      ? Image.network(imageUrl, fit: BoxFit.contain, errorBuilder: (_, __, ___) => const Icon(Icons.image_outlined, size: 56, color: AppColors.textSecondary))
-                      : const Center(child: Icon(Icons.image_outlined, size: 64, color: AppColors.textSecondary)),
-                ),
-                const SizedBox(height: 14),
-                if (catName.isNotEmpty || brand.isNotEmpty || meta.box.isNotEmpty || meta.rack.isNotEmpty)
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 6,
-                    children: [
-                      if (catName.isNotEmpty) Pill(catName, tone: Tone.brand),
-                      if (brand.isNotEmpty) Pill(brand, tone: Tone.neutral),
-                      if (meta.box.isNotEmpty) Pill('Box ${meta.box}', tone: Tone.warning),
-                      if (meta.rack.isNotEmpty) Pill('Rack ${meta.rack}', tone: Tone.info),
-                    ],
-                  ),
-                const SizedBox(height: 8),
-                Text(name, style: const TextStyle(fontSize: 17.5, fontWeight: FontWeight.w800, color: AppColors.forest)),
-                const SizedBox(height: 4),
-                Row(
-                  children: [
-                    Text('SKU: $sku', style: const TextStyle(fontSize: 12, color: AppColors.textSecondary, fontWeight: FontWeight.w600)),
-                    const SizedBox(width: 10),
-                    _buildStockBadge(prod),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.baseline,
-                  textBaseline: TextBaseline.alphabetic,
-                  children: [
-                    AmountText(amount: price, fontSize: 22, fontWeight: FontWeight.w900, color: AppColors.forest),
-                    if (mrp > price) ...[
-                      const SizedBox(width: 8),
-                      Text(
-                        '₹${mrp.toStringAsFixed(0)}',
-                        style: const TextStyle(fontSize: 13.5, color: AppColors.textSecondary, decoration: TextDecoration.lineThrough),
-                      ),
-                    ],
-                    if (off > 0) ...[
-                      const SizedBox(width: 6),
-                      Text('$off% off', style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: AppColors.danger)),
-                    ],
-                    if (gst > 0) ...[
-                      const SizedBox(width: 8),
-                      Text('Incl. ${gst.toStringAsFixed(0)}% GST', style: const TextStyle(fontSize: 11.5, color: AppColors.textSecondary)),
-                    ],
-                  ],
-                ),
-                if (desc.trim().isNotEmpty) ...[
-                  const SizedBox(height: 14),
-                  const Text('Product Details', style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: AppColors.navy900)),
-                  const SizedBox(height: 4),
-                  Text(desc, style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary, height: 1.4)),
-                ],
-                const SizedBox(height: 18),
-                if (stock > 0) ...[
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      const Text('Quantity:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: AppColors.navy900)),
-                      Container(
-                        decoration: BoxDecoration(
-                          color: AppColors.bg,
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(color: AppColors.border),
-                        ),
-                        child: Row(
-                          children: [
-                            IconButton(
-                              icon: const Icon(Icons.remove, size: 18, color: AppColors.navy900),
-                              onPressed: selectedQty > 1 ? () => setSheetState(() => selectedQty--) : null,
-                            ),
-                            Text('$selectedQty', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: AppColors.navy900)),
-                            IconButton(
-                              icon: const Icon(Icons.add, size: 18, color: AppColors.navy900),
-                              onPressed: selectedQty < stock ? () => setSheetState(() => selectedQty++) : null,
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 14),
-                  FilledButton.icon(
-                    style: FilledButton.styleFrom(
-                      backgroundColor: AppColors.brand600,
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                    ),
-                    icon: const Icon(Icons.add_shopping_cart_rounded, size: 18),
-                    label: Text('Add $selectedQty to Cart (₹${(price * selectedQty).toStringAsFixed(0)})',
-                        style: const TextStyle(fontWeight: FontWeight.w800)),
-                    onPressed: () async {
-                      Navigator.pop(ctx);
-                      try {
-                        await portal.setCartItem(prodId, selectedQty);
-                        if (!mounted) return;
-                        showAppSnackBar(context, 'Added $selectedQty unit(s) of $name to cart.');
-                      } catch (err) {
-                        if (!mounted) return;
-                        showAppSnackBar(context, 'Error: $err', isError: true);
-                      }
-                    },
-                  ),
-                ] else
-                  Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(color: AppColors.dangerBg, borderRadius: BorderRadius.circular(10)),
-                    child: const Center(
-                      child: Text('Currently Out of Stock', style: TextStyle(color: AppColors.danger, fontWeight: FontWeight.bold, fontSize: 13)),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        ),
-      ),
+  void _openProductDetail(Map<String, dynamic> prod) {
+    final id = parseInt(prod['id']);
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => PortalProductDetailScreen(productId: id, initialProduct: prod)),
     );
   }
 
@@ -487,15 +380,27 @@ class _PortalCatalogScreenState extends State<PortalCatalogScreen> {
   Widget build(BuildContext context) {
     final portal = context.watch<CustomerPortalProvider>();
     final cartCount = portal.cartItemCount;
-    final filtersOn = _sort.isNotEmpty || _minPrice != null || _maxPrice != null;
-    final activeFilterCount = (_sort.isNotEmpty ? 1 : 0) + ((_minPrice != null || _maxPrice != null) ? 1 : 0);
+    final activeFilterCount = (_sort.isNotEmpty ? 1 : 0) +
+        ((_minPrice != null || _maxPrice != null) ? 1 : 0) +
+        (_brandFilter.isNotEmpty ? 1 : 0) +
+        (_modelFilter.isNotEmpty ? 1 : 0) +
+        (_onlyInStock ? 1 : 0);
+    final filtersOn = activeFilterCount > 0;
+
+    final selectedCatObj = _selectedCategoryId == null
+        ? null
+        : _categories.cast<Map<String, dynamic>?>().firstWhere(
+              (c) => parseInt(c?['id']) == _selectedCategoryId,
+              orElse: () => null,
+            );
+    final subcats = (selectedCatObj?['subcategories'] as List?)?.cast<Map<String, dynamic>>() ?? [];
 
     return Scaffold(
       backgroundColor: AppColors.bg,
       body: Column(
         children: [
           TabTopBar(
-            title: 'Products',
+            title: selectedCatObj != null ? (selectedCatObj['name']?.toString() ?? 'Products') : 'Products',
             subtitle: '${_products.length} products available',
             actions: [
               TopBarIconButton(
@@ -515,7 +420,7 @@ class _PortalCatalogScreenState extends State<PortalCatalogScreen> {
                 Expanded(
                   child: AppSearchField(
                     controller: _searchCtrl,
-                    hint: 'Search product, SKU or brand',
+                    hint: 'Search product, SKU, brand or model',
                     onChanged: (_) {
                       _debouncer.run(() {
                         if (!mounted) return;
@@ -554,6 +459,31 @@ class _PortalCatalogScreenState extends State<PortalCatalogScreen> {
                 onSelected: (id) {
                   setState(() {
                     _selectedCategoryId = id;
+                    _selectedSubcategoryId = null;
+                    _page = 1;
+                  });
+                  _loadProducts();
+                },
+              ),
+            ),
+
+          if (subcats.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 4, bottom: 4),
+              child: FilterChipsRow<int?>(
+                values: [null, ...subcats.map((s) => parseInt(s['id']))],
+                selected: _selectedSubcategoryId,
+                label: (id) {
+                  if (id == null) return 'All Subcategories';
+                  final match = subcats.cast<Map<String, dynamic>?>().firstWhere(
+                        (s) => parseInt(s?['id']) == id,
+                        orElse: () => null,
+                      );
+                  return match?['name']?.toString() ?? 'Subcategory';
+                },
+                onSelected: (id) {
+                  setState(() {
+                    _selectedSubcategoryId = id;
                     _page = 1;
                   });
                   _loadProducts();
@@ -577,6 +507,10 @@ class _PortalCatalogScreenState extends State<PortalCatalogScreen> {
                           _searchCtrl.clear();
                           setState(() {
                             _selectedCategoryId = null;
+                            _selectedSubcategoryId = null;
+                            _brandFilter = '';
+                            _modelFilter = '';
+                            _onlyInStock = false;
                             _sort = '';
                             _minPrice = null;
                             _maxPrice = null;
@@ -670,11 +604,14 @@ class _PortalCatalogScreenState extends State<PortalCatalogScreen> {
                     stock: stockInfo.qty,
                     stockLabel: stockInfo.label,
                     stockOkOverride: stockInfo.ok,
-                    isFav: _favorites.contains(prodId),
-                    onToggleFav: () => setState(() {
-                      if (!_favorites.remove(prodId)) _favorites.add(prodId);
-                    }),
-                    onTap: () => _showProductDetails(prod),
+                    isFav: portal.isWishlisted(prodId),
+                    onToggleFav: () async {
+                      final saved = await portal.toggleWishlist(prod);
+                      if (mounted) {
+                        showAppSnackBar(context, saved ? 'Saved to Wishlist' : 'Removed from Wishlist');
+                      }
+                    },
+                    onTap: () => _openProductDetail(prod),
                     actionLabel: stock > 0 ? 'Add' : 'Out',
                     onAction: stock > 0 ? () => _setQty(prodId, 1, stock) : null,
                     cartQty: qtyInCart,
@@ -713,7 +650,7 @@ class _PortalCatalogScreenState extends State<PortalCatalogScreen> {
 
         return AppCard(
           padding: const EdgeInsets.all(12),
-          onTap: () => _showProductDetails(prod),
+          onTap: () => _openProductDetail(prod),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
